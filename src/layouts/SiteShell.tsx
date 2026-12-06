@@ -6,6 +6,7 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import GitHubIcon from '@mui/icons-material/GitHub';
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
+import CloseIcon from '@mui/icons-material/Close';
 import MenuIcon from '@mui/icons-material/Menu';
 import MovieOutlinedIcon from '@mui/icons-material/MovieOutlined';
 import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined';
@@ -14,11 +15,12 @@ import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
+import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
@@ -50,7 +52,7 @@ function currentLink(pathname: string) {
 export function SiteShell() {
   const location = useLocation();
   const { mode, setMode } = useColorScheme();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const profile = useQuery({
     queryKey: ['profile'],
     queryFn: () => getJson<Profile>('/profile'),
@@ -66,12 +68,12 @@ export function SiteShell() {
       </a>
       <AppBar position="sticky" color="default" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Container maxWidth="lg">
-          <Toolbar disableGutters>
+          <Toolbar disableGutters sx={{ position: 'relative' }}>
             <Typography
               component={Link}
               to="/"
               variant="h6"
-              sx={{ color: 'text.primary', textDecoration: 'none', fontWeight: 600, mr: 2 }}
+              sx={{ color: 'text.primary', textDecoration: 'none', fontWeight: 600 }}
             >
               {name}
             </Typography>
@@ -79,7 +81,13 @@ export function SiteShell() {
               component="nav"
               direction="row"
               aria-label="主导航"
-              sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', minWidth: 0 }}
+              sx={{
+                display: { xs: 'none', md: 'flex' },
+                position: 'absolute',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                alignItems: 'center',
+              }}
             >
               {links.map((link) => {
                 const Icon = link.icon;
@@ -98,43 +106,17 @@ export function SiteShell() {
                 );
               })}
             </Stack>
-            <Button
-              color="inherit"
-              startIcon={<MenuIcon />}
-              aria-haspopup="true"
-              aria-expanded={anchor ? true : undefined}
-              aria-controls={anchor ? 'site-nav' : undefined}
-              sx={{ display: { md: 'none' } }}
-              onClick={(event) => setAnchor(event.currentTarget)}
-            >
-              {current.label}
-            </Button>
-            <Menu
-              id="site-nav"
-              anchorEl={anchor}
-              open={Boolean(anchor)}
-              onClose={() => setAnchor(null)}
-              sx={{ display: { md: 'none' } }}
-            >
-              {links.map((link) => {
-                const Icon = link.icon;
-                return (
-                  <MenuItem
-                    key={link.to}
-                    component={Link}
-                    to={link.to}
-                    selected={link.to === current.to}
-                    onClick={() => setAnchor(null)}
-                  >
-                    <ListItemIcon>
-                      <Icon fontSize="small" />
-                    </ListItemIcon>
-                    <ListItemText>{link.label}</ListItemText>
-                  </MenuItem>
-                );
-              })}
-            </Menu>
             <Box sx={{ flex: 1 }} />
+            <IconButton
+              color="inherit"
+              aria-label="打开菜单"
+              aria-expanded={menuOpen}
+              aria-controls="site-nav"
+              sx={{ display: { md: 'none' } }}
+              onClick={() => setMenuOpen(true)}
+            >
+              <MenuIcon />
+            </IconButton>
             <IconButton
               color="inherit"
               aria-label={dark ? '切换到浅色' : '切换到深色'}
@@ -143,6 +125,40 @@ export function SiteShell() {
               {dark ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
             </IconButton>
           </Toolbar>
+          <Drawer
+            id="site-nav"
+            anchor="top"
+            open={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            slotProps={{ paper: { sx: { width: '100%', height: '100%' } } }}
+          >
+            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1 }}>
+              <Typography variant="h6">{name}</Typography>
+              <IconButton aria-label="关闭菜单" onClick={() => setMenuOpen(false)}>
+                <CloseIcon />
+              </IconButton>
+            </Stack>
+            <List aria-label="主导航">
+              {links.map((link) => {
+                const Icon = link.icon;
+                const selected = link.to === current.to;
+                return (
+                  <ListItemButton
+                    key={link.to}
+                    component={Link}
+                    to={link.to}
+                    selected={selected}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <ListItemIcon>
+                      <Icon />
+                    </ListItemIcon>
+                    <ListItemText primary={link.label} />
+                  </ListItemButton>
+                );
+              })}
+            </List>
+          </Drawer>
         </Container>
       </AppBar>
       <Container component="main" id="content" maxWidth="lg" sx={{ py: 4 }}>
