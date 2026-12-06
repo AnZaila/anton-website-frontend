@@ -1,0 +1,27 @@
+:root {
+  --paper: #e7eef0;
+  --paper-raised: #f4f8f8;
+  --ink: #142126;
+  --ink-soft: #314047;
+  --muted: #3f4e54;
+  --line: #c5d2d6;
+  --pine: #0c5c46;
+  --pine-deep: #084233;
+  --pine-soft: #d5ebe3;
+  --danger: #8d2f2f;
+  --font-display: "Noto Serif SC", "Songti SC", "SimSun", serif;
+  --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.5rem;
+  --space-7: 4.5rem;
+  --space-8: 6.5rem;
+  --radius-s: 2px;
+  --measure: 65ch;
+  --container: 70rem;
+  --nav-h: 4.25rem;
+  --dur-micro: 120ms;
+}
