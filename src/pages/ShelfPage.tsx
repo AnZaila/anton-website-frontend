@@ -1,8 +1,9 @@
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
-import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
@@ -29,32 +30,31 @@ export function ShelfPage({ kind }: { kind: Kind }) {
     queryKey: [kind],
     queryFn: () => getJson<{ items: Array<Game | Anime> }>(meta.path),
   });
-  const items = (query.data?.items ?? []).filter((item) => !status || item.status === status);
+  const selected = meta.statuses.some((item) => item.value === status) ? status : '';
+  const items = (query.data?.items ?? []).filter((item) => !selected || item.status === selected);
 
   return (
     <Stack spacing={2}>
       <PageHeader title={meta.title} />
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-        <Chip
-          label="全部"
-          color={status === '' ? 'primary' : 'default'}
-          variant={status === '' ? 'filled' : 'outlined'}
-          onClick={() => setParams({})}
-        />
+      <Tabs
+        value={selected}
+        aria-label="按状态筛选"
+        variant="scrollable"
+        scrollButtons="auto"
+        onChange={(_event, value: string) => {
+          if (value) setParams({ status: value });
+          else setParams({});
+        }}
+      >
+        <Tab value="" label="全部" />
         {meta.statuses.map((item) => (
-          <Chip
-            key={item.value}
-            label={item.label}
-            color={status === item.value ? 'primary' : 'default'}
-            variant={status === item.value ? 'filled' : 'outlined'}
-            onClick={() => setParams({ status: item.value })}
-          />
+          <Tab key={item.value} value={item.value} label={item.label} />
         ))}
-      </Stack>
+      </Tabs>
       {query.isPending ? <LoadingBlock /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && items.length === 0 ? (
-        <EmptyBlock>{status ? '这个状态下面还没有。' : `还没有收录${meta.title}。`}</EmptyBlock>
+        <EmptyBlock>{selected ? '这个状态下面还没有。' : `还没有收录${meta.title}。`}</EmptyBlock>
       ) : null}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5 }}>
         {items.map((item) => (

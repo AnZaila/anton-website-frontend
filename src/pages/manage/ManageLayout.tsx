@@ -7,16 +7,19 @@ import MovieOutlinedIcon from '@mui/icons-material/MovieOutlined';
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
 import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined';
 import WorkOutlineOutlinedIcon from '@mui/icons-material/WorkOutlineOutlined';
+import MenuIcon from '@mui/icons-material/Menu';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
-import Tab from '@mui/material/Tab';
-import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useMutation } from '@tanstack/react-query';
-import { Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation } from 'react-router';
 
 import { api, errorText } from '../../api/client';
 import { setToken, useAdminToken } from '../../store/auth';
@@ -79,9 +82,9 @@ function LoginGate() {
 export function ManageLayout() {
   const token = useAdminToken();
   const location = useLocation();
-  const navigate = useNavigate();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   useTitle('管理');
-  const current = sections.find((section) => location.pathname.endsWith(`/manage/${section.id}`))?.id ?? 'profile';
+  const current = sections.find((section) => location.pathname.endsWith(`/manage/${section.id}`)) ?? sections[0];
 
   if (!token) return <LoginGate />;
 
@@ -95,19 +98,37 @@ export function ManageLayout() {
           退出
         </Button>
       </Stack>
-      <Tabs
-        value={current}
-        variant="scrollable"
-        scrollButtons="auto"
-        aria-label="管理分区"
-        onChange={(_event, value: string) => navigate(value)}
-        sx={{ borderBottom: 1, borderColor: 'divider' }}
-      >
-        {sections.map((section) => {
-          const Icon = section.icon;
-          return <Tab key={section.id} value={section.id} label={section.label} icon={<Icon />} iconPosition="start" />;
-        })}
-      </Tabs>
+      <Box>
+        <Button
+          variant="outlined"
+          startIcon={<MenuIcon />}
+          aria-haspopup="true"
+          aria-expanded={anchor ? true : undefined}
+          aria-controls={anchor ? 'manage-nav' : undefined}
+          onClick={(event) => setAnchor(event.currentTarget)}
+        >
+          {current.label}
+        </Button>
+        <Menu id="manage-nav" anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+          {sections.map((section) => {
+            const Icon = section.icon;
+            return (
+              <MenuItem
+                key={section.id}
+                component={Link}
+                to={`/manage/${section.id}`}
+                selected={section.id === current.id}
+                onClick={() => setAnchor(null)}
+              >
+                <ListItemIcon>
+                  <Icon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>{section.label}</ListItemText>
+              </MenuItem>
+            );
+          })}
+        </Menu>
+      </Box>
       <Outlet />
     </Stack>
   );

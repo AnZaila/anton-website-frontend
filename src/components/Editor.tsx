@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import Box from '@mui/material/Box';
-import Tab from '@mui/material/Tab';
-import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 
 import { Markdown } from './Markdown';
 
@@ -20,14 +20,18 @@ export function Editor({
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   return (
     <Box>
-      <Tabs
+      <ToggleButtonGroup
+        exclusive
+        size="small"
         value={tab}
-        onChange={(_event, next: 'write' | 'preview') => setTab(next)}
         aria-label={label}
+        onChange={(_event, next: 'write' | 'preview' | null) => {
+          if (next) setTab(next);
+        }}
       >
-        <Tab value="write" label="编写" />
-        <Tab value="preview" label="预览" />
-      </Tabs>
+        <ToggleButton value="write">编写</ToggleButton>
+        <ToggleButton value="preview">预览</ToggleButton>
+      </ToggleButtonGroup>
       {tab === 'write' ? (
         <TextField
           sx={{ mt: 2 }}
