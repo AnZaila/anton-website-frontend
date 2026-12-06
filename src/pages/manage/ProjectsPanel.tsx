@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorText, getJson } from '../../api/client';
 import type { Project } from '../../api/types';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
+import { EntryList } from '../../components/manage/EntryList';
 import { ErrorBlock, LoadingBlock } from '../../components/StateView';
 
 const empty = {
@@ -97,25 +98,21 @@ export function ProjectsPanel() {
 
   return (
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <button className="pick" type="button" onClick={() => { setEditing(null); setForm(empty); }}>
-          新项目
-        </button>
-        {query.data.items.map((project) => (
-          <button
-            className="pick"
-            key={project.id}
-            type="button"
-            aria-current={editing === project.id}
-            onClick={() => {
-              setEditing(project.id);
-              setForm(toForm(project));
-            }}
-          >
-            {project.name}
-          </button>
-        ))}
-      </div>
+      <EntryList
+        createLabel="新项目"
+        activeId={editing}
+        items={query.data.items.map((project) => ({ id: project.id, label: project.name }))}
+        onCreate={() => {
+          setEditing(null);
+          setForm(empty);
+        }}
+        onSelect={(id) => {
+          const project = query.data.items.find((item) => item.id === id);
+          if (!project) return;
+          setEditing(project.id);
+          setForm(toForm(project));
+        }}
+      />
       <form
         className="grid max-w-2xl gap-4"
         onSubmit={(event) => {

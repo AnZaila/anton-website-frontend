@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorText, getJson } from '../../api/client';
 import type { Anime, Game } from '../../api/types';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
+import { EntryList } from '../../components/manage/EntryList';
 import { ErrorBlock, LoadingBlock } from '../../components/StateView';
 import { animeStatuses, gameStatuses } from '../../utils/format';
 
@@ -102,29 +103,19 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
 
   return (
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <button
-          className="pick"
-          type="button"
-          onClick={() => {
-            setEditing(null);
-            setForm({ ...empty, status: meta.initial });
-          }}
-        >
-          新{meta.noun}
-        </button>
-        {query.data.items.map((item) => (
-          <button
-            className="pick"
-            key={item.id}
-            type="button"
-            aria-current={editing === item.id}
-            onClick={() => fill(item)}
-          >
-            {item.title}
-          </button>
-        ))}
-      </div>
+      <EntryList
+        createLabel={`新${meta.noun}`}
+        activeId={editing}
+        items={query.data.items.map((item) => ({ id: item.id, label: item.title }))}
+        onCreate={() => {
+          setEditing(null);
+          setForm({ ...empty, status: meta.initial });
+        }}
+        onSelect={(id) => {
+          const item = query.data.items.find((entry) => entry.id === id);
+          if (item) fill(item);
+        }}
+      />
       <form
         className="grid max-w-2xl gap-4"
         onSubmit={(event) => {

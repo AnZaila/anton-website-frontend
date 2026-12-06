@@ -1,4 +1,8 @@
 import { useState } from 'react';
+import Box from '@mui/material/Box';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
+import TextField from '@mui/material/TextField';
 
 import { Markdown } from './Markdown';
 
@@ -15,35 +19,30 @@ export function Editor({
 }) {
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   return (
-    <div className="editor">
-      <div className="editor-tabs" role="tablist" aria-label={label}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'write'}
-          onClick={() => setTab('write')}
-        >
-          编写
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'preview'}
-          onClick={() => setTab('preview')}
-        >
-          预览
-        </button>
-      </div>
+    <Box>
+      <Tabs
+        value={tab}
+        onChange={(_event, next: 'write' | 'preview') => setTab(next)}
+        aria-label={label}
+      >
+        <Tab value="write" label="编写" />
+        <Tab value="preview" label="预览" />
+      </Tabs>
       {tab === 'write' ? (
-        <textarea
-          aria-label={label}
+        <TextField
+          sx={{ mt: 2 }}
           value={value}
-          rows={rows}
+          multiline
+          minRows={rows}
+          fullWidth
+          aria-label={label}
           onChange={(event) => onChange(event.target.value)}
         />
       ) : (
-        <Markdown text={value || '还没有内容。'} />
+        <Box sx={{ mt: 2 }}>
+          <Markdown text={value || '还没有内容。'} />
+        </Box>
       )}
-    </div>
+    </Box>
   );
 }

@@ -1,7 +1,10 @@
+import { useLayoutEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 
 import { AppRouter } from './router';
+import { useThemeStore } from './store/theme';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -10,25 +13,33 @@ const queryClient = new QueryClient({
 });
 
 const theme = createTheme({
-  palette: {
-    primary: { main: '#0c5c46', contrastText: '#f4f8f8' },
-    error: { main: '#8d2f2f' },
-    text: { primary: '#142126', secondary: '#3f4e54' },
-    background: { default: '#e7eef0', paper: '#f4f8f8' },
-    divider: '#c5d2d6',
-  },
+  cssVariables: { colorSchemeSelector: 'class' },
+  colorSchemes: { light: true, dark: true },
   typography: {
-    fontFamily: '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
+    fontFamily: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
     button: { textTransform: 'none', fontWeight: 500 },
   },
-  shape: { borderRadius: 2 },
 });
+
+function ColorScheme({ children }: { children: ReactNode }) {
+  const mode = useThemeStore((state) => state.mode);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove('light', 'dark');
+    root.classList.add(mode);
+    root.style.colorScheme = mode;
+  }, [mode]);
+  return children;
+}
 
 export function Providers() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider theme={theme}>
-        <AppRouter />
+        <CssBaseline />
+        <ColorScheme>
+          <AppRouter />
+        </ColorScheme>
       </ThemeProvider>
     </QueryClientProvider>
   );

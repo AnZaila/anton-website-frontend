@@ -1,3 +1,6 @@
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+
 import { mediaSrc } from '../api/client';
 
 export function Cover({
@@ -9,13 +12,31 @@ export function Cover({
   title: string;
   wide?: boolean;
 }) {
-  const shape = wide ? 'cover cover-wide' : 'cover cover-poster';
-  if (!src) {
-    return (
-      <div className={`${shape} cover-empty`} aria-hidden="true">
-        <span>{title.slice(0, 1) || '空'}</span>
-      </div>
-    );
-  }
-  return <img className={shape} src={mediaSrc(src)} alt="" />;
+  return (
+    <Box
+      sx={{
+        width: wide ? '100%' : 180,
+        maxWidth: '100%',
+        aspectRatio: wide ? '16 / 9' : '3 / 4',
+        borderRadius: 1,
+        overflow: 'hidden',
+        bgcolor: 'action.hover',
+        display: 'grid',
+        placeItems: 'center',
+      }}
+    >
+      {src ? (
+        <Box
+          component="img"
+          src={mediaSrc(src)}
+          alt=""
+          sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+        />
+      ) : (
+        <Typography variant="h4" color="text.secondary" aria-hidden="true">
+          {title.slice(0, 1) || '空'}
+        </Typography>
+      )}
+    </Box>
+  );
 }

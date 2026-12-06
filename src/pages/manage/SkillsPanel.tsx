@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorText, getJson } from '../../api/client';
 import type { Skill } from '../../api/types';
 import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
+import { EntryList } from '../../components/manage/EntryList';
 import { ErrorBlock, LoadingBlock } from '../../components/StateView';
 import { levelWord } from '../../utils/format';
 
@@ -69,37 +70,26 @@ export function SkillsPanel() {
 
   return (
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <button
-          className="pick"
-          type="button"
-          onClick={() => {
-            setEditing(null);
-            setForm(empty);
-          }}
-        >
-          新技能
-        </button>
-        {query.data.items.map((skill) => (
-          <button
-            className="pick"
-            type="button"
-            key={skill.id}
-            aria-current={editing === skill.id}
-            onClick={() => {
-              setEditing(skill.id);
-              setForm({
-                name: skill.name,
-                category: skill.category,
-                level: String(skill.level),
-                sortOrder: String(skill.sortOrder),
-              });
-            }}
-          >
-            {skill.name}
-          </button>
-        ))}
-      </div>
+      <EntryList
+        createLabel="新技能"
+        activeId={editing}
+        items={query.data.items.map((skill) => ({ id: skill.id, label: skill.name }))}
+        onCreate={() => {
+          setEditing(null);
+          setForm(empty);
+        }}
+        onSelect={(id) => {
+          const skill = query.data.items.find((item) => item.id === id);
+          if (!skill) return;
+          setEditing(skill.id);
+          setForm({
+            name: skill.name,
+            category: skill.category,
+            level: String(skill.level),
+            sortOrder: String(skill.sortOrder),
+          });
+        }}
+      />
       <form
         className="grid max-w-xl gap-4"
         onSubmit={(event) => {

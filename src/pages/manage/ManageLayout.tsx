@@ -1,22 +1,35 @@
 import { useState } from 'react';
+import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
+import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
+import MovieOutlinedIcon from '@mui/icons-material/MovieOutlined';
+import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
+import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined';
+import WorkOutlineOutlinedIcon from '@mui/icons-material/WorkOutlineOutlined';
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
-import { NavLink, Outlet } from 'react-router';
+import Typography from '@mui/material/Typography';
 import { useMutation } from '@tanstack/react-query';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 
 import { api, errorText } from '../../api/client';
 import { setToken, useAdminToken } from '../../store/auth';
 import { useTitle } from '../../utils/format';
 
 const sections = [
-  ['profile', '资料'],
-  ['skills', '技能'],
-  ['posts', '帖子'],
-  ['projects', '项目'],
-  ['games', '游戏'],
-  ['anime', '番剧'],
-  ['resume', '简历'],
+  { id: 'profile', label: '资料', icon: PersonOutlinedIcon },
+  { id: 'skills', label: '技能', icon: CodeOutlinedIcon },
+  { id: 'posts', label: '帖子', icon: ArticleOutlinedIcon },
+  { id: 'projects', label: '项目', icon: WorkOutlineOutlinedIcon },
+  { id: 'games', label: '游戏', icon: SportsEsportsOutlinedIcon },
+  { id: 'anime', label: '番剧', icon: MovieOutlinedIcon },
+  { id: 'resume', label: '简历', icon: DescriptionOutlinedIcon },
 ] as const;
 
 function LoginGate() {
@@ -35,15 +48,18 @@ function LoginGate() {
   });
 
   return (
-    <form
+    <Box
+      component="form"
       className="grid max-w-md gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         login.mutate();
       }}
     >
-      <h1>管理</h1>
-      <p>输入管理密钥后，可以改资料、发帖、维护项目和收藏。</p>
+      <Typography variant="h4" component="h1">
+        管理
+      </Typography>
+      <Typography color="text.secondary">输入管理密钥后，可以改资料、发帖、维护项目和收藏。</Typography>
       <TextField
         label="管理密钥"
         type="password"
@@ -52,45 +68,48 @@ function LoginGate() {
         autoComplete="current-password"
       />
       {error ? <Alert severity="error">{error}</Alert> : null}
-      <div>
+      <Box>
         <Button type="submit" variant="contained" disabled={login.isPending || key.length === 0}>
           进入
         </Button>
-      </div>
-    </form>
+      </Box>
+    </Box>
   );
 }
 
 export function ManageLayout() {
   const token = useAdminToken();
+  const location = useLocation();
+  const navigate = useNavigate();
   useTitle('管理');
+  const current = sections.find((section) => location.pathname.endsWith(`/manage/${section.id}`))?.id ?? 'profile';
+
+  if (!token) return <LoginGate />;
 
   return (
-    <div className="wrap desk-page">
-      {token ? (
-        <>
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-            <h1 className="m-0">管理</h1>
-            <Button variant="outlined" onClick={() => setToken(null)}>
-              退出
-            </Button>
-          </div>
-          <nav className="filter-row" aria-label="管理分区">
-            {sections.map(([id, label]) => (
-              <NavLink
-                key={id}
-                to={id}
-                className={({ isActive }) => (isActive ? 'nav-chip is-on' : 'nav-chip')}
-              >
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-          <Outlet />
-        </>
-      ) : (
-        <LoginGate />
-      )}
-    </div>
+    <Stack spacing={2}>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+        <Typography variant="h4" component="h1">
+          管理
+        </Typography>
+        <Button variant="outlined" startIcon={<LogoutOutlinedIcon />} onClick={() => setToken(null)}>
+          退出
+        </Button>
+      </Stack>
+      <Tabs
+        value={current}
+        variant="scrollable"
+        scrollButtons="auto"
+        aria-label="管理分区"
+        onChange={(_event, value: string) => navigate(value)}
+        sx={{ borderBottom: 1, borderColor: 'divider' }}
+      >
+        {sections.map((section) => {
+          const Icon = section.icon;
+          return <Tab key={section.id} value={section.id} label={section.label} icon={<Icon />} iconPosition="start" />;
+        })}
+      </Tabs>
+      <Outlet />
+    </Stack>
   );
 }

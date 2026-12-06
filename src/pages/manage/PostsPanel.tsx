@@ -10,6 +10,7 @@ import { api, errorText, getJson } from '../../api/client';
 import type { Page, Post } from '../../api/types';
 import { Editor } from '../../components/Editor';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
+import { EntryList } from '../../components/manage/EntryList';
 import { ErrorBlock, LoadingBlock } from '../../components/StateView';
 
 const empty = {
@@ -104,34 +105,24 @@ export function PostsPanel() {
 
   return (
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <div>
-        <button
-          className="pick"
-          type="button"
-          onClick={() => {
-            setEditing(null);
-            setDraftKey('new');
-            setDraft(empty);
-          }}
-        >
-          新帖子
-        </button>
-        {list.data.items.map((post) => (
-          <button
-            className="pick"
-            key={post.id}
-            type="button"
-            aria-current={editing === post.id}
-            onClick={() => {
-              setEditing(post.id);
-              setDraft(null);
-              setDraftKey(null);
-            }}
-          >
-            {post.published ? post.title : `${post.title}（草稿）`}
-          </button>
-        ))}
-      </div>
+      <EntryList
+        createLabel="新帖子"
+        activeId={editing}
+        items={list.data.items.map((post) => ({
+          id: post.id,
+          label: post.published ? post.title : `${post.title}（草稿）`,
+        }))}
+        onCreate={() => {
+          setEditing(null);
+          setDraftKey('new');
+          setDraft(empty);
+        }}
+        onSelect={(id) => {
+          setEditing(id);
+          setDraft(null);
+          setDraftKey(null);
+        }}
+      />
       <form
         className="grid max-w-3xl gap-4"
         onSubmit={(event) => {

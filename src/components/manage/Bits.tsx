@@ -5,6 +5,8 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import Snackbar from '@mui/material/Snackbar';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 
 import { mediaSrc, errorText, uploadImage } from '../../api/client';
 
@@ -42,9 +44,11 @@ export function ConfirmDelete({
 export function ImageField({
   url,
   onChange,
+  label = '封面',
 }: {
   url: string;
   onChange: (url: string) => void;
+  label?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,23 +67,36 @@ export function ImageField({
   }
 
   return (
-    <div className="image-field">
-      <span>封面</span>
-      {url ? <img src={mediaSrc(url)} alt="" /> : <p className="muted">还没有封面</p>}
-      <label className="button-quiet file-button">
-        {busy ? '正在上传' : '上传图片'}
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
-          onChange={(event) => void onFile(event.target.files?.[0])}
-        />
-      </label>
+    <Stack spacing={1} sx={{ alignItems: 'flex-start' }}>
+      <Typography variant="body2" color="text.secondary">
+        {label}
+      </Typography>
       {url ? (
-        <button className="button-quiet" type="button" onClick={() => onChange('')}>
-          移除
-        </button>
+        <img src={mediaSrc(url)} alt="" style={{ width: 160, maxWidth: '100%', borderRadius: 4 }} />
+      ) : (
+        <Typography color="text.secondary">还没有{label}</Typography>
+      )}
+      <Stack direction="row" spacing={1}>
+        <Button component="label" variant="outlined" disabled={busy}>
+          {busy ? '正在上传' : '上传图片'}
+          <input
+            hidden
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={(event) => void onFile(event.target.files?.[0])}
+          />
+        </Button>
+        {url ? (
+          <Button variant="text" onClick={() => onChange('')}>
+            移除
+          </Button>
+        ) : null}
+      </Stack>
+      {error ? (
+        <Typography color="error" role="alert">
+          {error}
+        </Typography>
       ) : null}
-      {error ? <p role="alert">{error}</p> : null}
-    </div>
+    </Stack>
   );
 }

@@ -1,8 +1,12 @@
+import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined';
+import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
 import { useQuery } from '@tanstack/react-query';
 
-import { mediaSrc, getJson } from '../api/client';
+import { getJson, mediaSrc } from '../api/client';
 import type { Resume } from '../api/types';
 import { Markdown } from '../components/Markdown';
+import { PageHeader } from '../components/PageHeader';
 import { ErrorBlock, LoadingBlock } from '../components/StateView';
 import { useTitle } from '../utils/format';
 
@@ -14,34 +18,29 @@ export function ResumePage() {
   });
 
   return (
-    <div className="wrap">
-      <header className="page-intro">
-        <h1>简历</h1>
-        <p>可以直接读，也可以下载 PDF。</p>
-      </header>
+    <Stack spacing={2}>
+      <PageHeader title="简历" description="可以直接读，也可以下载 PDF。" />
       {query.isPending ? <LoadingBlock /> : null}
-      {query.isError ? (
-        <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
-      ) : null}
+      {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data ? (
         <>
           {query.data.pdfUrl ? (
-            <p className="actions">
-              <a className="button-primary" href={mediaSrc(query.data.pdfUrl)} download>
-                下载 PDF
-              </a>
-            </p>
+            <Button
+              href={mediaSrc(query.data.pdfUrl)}
+              download
+              variant="contained"
+              startIcon={<DownloadOutlinedIcon />}
+              sx={{ alignSelf: 'flex-start' }}
+            >
+              下载 PDF
+            </Button>
           ) : null}
           {query.data.content ? <Markdown text={query.data.content} /> : null}
           {query.data.pdfUrl ? (
-            <iframe
-              className="resume-frame"
-              title={query.data.pdfName || '简历 PDF'}
-              src={mediaSrc(query.data.pdfUrl)}
-            />
+            <iframe className="resume-frame" title={query.data.pdfName || '简历 PDF'} src={mediaSrc(query.data.pdfUrl)} />
           ) : null}
         </>
       ) : null}
-    </div>
+    </Stack>
   );
 }

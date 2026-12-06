@@ -1,5 +1,9 @@
-import { Link, useParams } from 'react-router';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router';
 
 import { getJson } from '../api/client';
 import type { Anime, Game } from '../api/types';
@@ -21,29 +25,29 @@ export function ShelfDetailPage({ kind }: { kind: 'game' | 'anime' }) {
   const item = query.data;
 
   return (
-    <div className="wrap">
-      <p className="page-intro">
-        <Link className="back-link" to={meta.path}>
-          返回{meta.title}
-        </Link>
-      </p>
+    <Stack spacing={2}>
+      <Button component={Link} to={meta.path} startIcon={<ArrowBackIcon />} sx={{ alignSelf: 'flex-start' }}>
+        返回{meta.title}
+      </Button>
       {query.isPending ? <LoadingBlock /> : null}
-      {query.isError ? (
-        <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
-      ) : null}
+      {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {item ? (
-        <article className="detail">
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
           <Cover src={item.coverUrl} title={item.title} />
-          <div>
-            <h1>{item.title}</h1>
-            <p className="muted">{labelOf(meta.statuses, item.status)}</p>
-            {'platform' in item && item.platform ? <p>平台 {item.platform}</p> : null}
-            {'episodes' in item && item.episodes ? <p>{item.episodes} 集</p> : null}
-            {item.rating ? <p>评分 {item.rating} / 10</p> : null}
-            {item.description ? <p className="about-copy">{item.description}</p> : null}
-          </div>
-        </article>
+          <Stack spacing={1}>
+            <Typography variant="h4" component="h1">
+              {item.title}
+            </Typography>
+            <Typography color="text.secondary">{labelOf(meta.statuses, item.status)}</Typography>
+            {'platform' in item && item.platform ? <Typography>平台 {item.platform}</Typography> : null}
+            {'episodes' in item && item.episodes ? <Typography>{item.episodes} 集</Typography> : null}
+            {item.rating ? <Typography>评分 {item.rating} / 10</Typography> : null}
+            {item.description ? (
+              <Typography sx={{ whiteSpace: 'pre-wrap', maxWidth: '68ch' }}>{item.description}</Typography>
+            ) : null}
+          </Stack>
+        </Stack>
       ) : null}
-    </div>
+    </Stack>
   );
 }

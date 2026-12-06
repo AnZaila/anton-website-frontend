@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
+import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson, mediaSrc } from '../../api/client';
@@ -74,14 +76,15 @@ export function ResumePanel() {
         <Button type="submit" variant="contained" disabled={save.isPending}>
           保存正文
         </Button>
-        <label className="button-quiet file-button">
+        <Button component="label" variant="outlined" startIcon={<UploadFileOutlinedIcon />} disabled={uploading}>
           {uploading ? '正在上传' : '上传 PDF'}
           <input
+            hidden
             type="file"
             accept="application/pdf"
             onChange={(event) => void uploadPdf(event.target.files?.[0])}
           />
-        </label>
+        </Button>
         {query.data.pdfUrl ? (
           <Button color="error" onClick={() => removePdf.mutate()} disabled={removePdf.isPending}>
             移除 PDF
@@ -89,14 +92,14 @@ export function ResumePanel() {
         ) : null}
       </div>
       {query.data.pdfUrl ? (
-        <p>
+        <Typography>
           当前文件{' '}
           <a href={mediaSrc(query.data.pdfUrl)} target="_blank" rel="noreferrer">
             {query.data.pdfName || '简历.pdf'}
           </a>
-        </p>
+        </Typography>
       ) : (
-        <p className="muted">还没有 PDF。</p>
+        <Typography color="text.secondary">还没有 PDF。</Typography>
       )}
       {error ? <Alert severity="error">{error}</Alert> : null}
       <SavedNote open={saved} onClose={() => setSaved(false)} />
