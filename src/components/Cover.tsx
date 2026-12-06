@@ -15,9 +15,9 @@ export function Cover({
   return (
     <Box
       sx={{
-        width: wide ? '100%' : 180,
+        width: wide ? '100%' : 240,
         maxWidth: '100%',
-        aspectRatio: wide ? '16 / 9' : '3 / 4',
+        aspectRatio: '4 / 3',
         borderRadius: 1,
         overflow: 'hidden',
         bgcolor: 'action.hover',

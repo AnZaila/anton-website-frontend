@@ -1,6 +1,7 @@
-import Avatar from '@mui/material/Avatar';
-import Button from '@mui/material/Button';
+import { useState } from 'react';
+import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
+import CardActionArea from '@mui/material/CardActionArea';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
@@ -9,19 +10,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 
 import { getJson, mediaSrc } from '../api/client';
-import type { HomePayload, Skill } from '../api/types';
+import type { HomePayload, Project, Skill } from '../api/types';
 import { ErrorBlock, LoadingBlock } from '../components/StateView';
-import { formatDate, levelWord, useTitle } from '../utils/format';
-
-function groupsOf(skills: Skill[]) {
-  const groups = new Map<string, Skill[]>();
-  for (const skill of skills) {
-    const list = groups.get(skill.category) ?? [];
-    list.push(skill);
-    groups.set(skill.category, list);
-  }
-  return [...groups.entries()];
-}
+import { useTitle } from '../utils/format';
 
 export function HomePage() {
   const query = useQuery({
@@ -29,87 +20,84 @@ export function HomePage() {
     queryFn: () => getJson<HomePayload>('/home'),
   });
   useTitle(query.data ? query.data.profile.name : '主页');
+  const [category, setCategory] = useState('');
 
   if (query.isPending) return <LoadingBlock />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
-  const { profile, skills, projects, posts, playing, watching } = query.data;
-  const now = playing ?? watching;
+  const { profile, skills, projects } = query.data;
+  const categories = [...new Set(skills.map((skill) => skill.category))];
+  const visibleSkills = skills.filter((skill) => !category || skill.category === category);
 
   return (
-    <Stack spacing={4}>
-      <Stack spacing={2}>
-        <Typography variant="h3" component="h1">
-          {profile.name}
-        </Typography>
-        <Typography variant="h6" component="p" color="text.secondary" sx={{ fontWeight: 400 }}>
-          {profile.title}
-        </Typography>
-        <Stack direction="row" spacing={1.5}>
-          <Button component={Link} to="/projects" variant="contained">
-            看项目
-          </Button>
-          <Button component={Link} to="/posts" variant="outlined">
-            读帖子
-          </Button>
+    <Stack spacing={6}>
+      {profile.bio || profile.avatarUrl ? (
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={4} sx={{ alignItems: { sm: 'center' } }}>
+          <Box
+            sx={{
+              width: { xs: '100%', sm: 240 },
+              flexShrink: 0,
+              aspectRatio: '4 / 3',
+              borderRadius: 2,
+              overflow: 'hidden',
+              bgcolor: 'action.hover',
+              display: 'grid',
+              placeItems: 'center',
+            }}
+          >
+            {profile.avatarUrl ? (
+              <Box
+                component="img"
+                src={mediaSrc(profile.avatarUrl)}
+                alt=""
+                sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            ) : (
+              <Typography variant="h3" color="text.secondary">
+                {profile.name.slice(0, 1)}
+              </Typography>
+            )}
+          </Box>
+          <Stack spacing={1}>
+            <Typography variant="h5" component="h2">
+              关于我
+            </Typography>
+            {profile.bio ? <Typography sx={{ whiteSpace: 'pre-wrap' }}>{profile.bio}</Typography> : null}
+          </Stack>
         </Stack>
-      </Stack>
-
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-        <SummaryCard label="最近的帖子" empty="还没有帖子" text={posts[0]?.title} to={posts[0] ? `/posts/${encodeURIComponent(posts[0].slug)}` : undefined} />
-        <SummaryCard label="项目" empty="还没有项目" text={projects[0]?.name} to={projects[0] ? '/projects' : undefined} />
-        <SummaryCard
-          label={playing ? '在玩' : watching ? '在看' : '正在'}
-          empty="还没有在玩或在看的"
-          text={now?.title}
-          to={playing ? `/games/${playing.id}` : watching ? `/anime/${watching.id}` : undefined}
-        />
-      </Stack>
-
-      {profile.bio ? (
-        <section>
-          <Typography variant="h5" component="h2" gutterBottom>
-            关于
-          </Typography>
-          <Typography sx={{ whiteSpace: 'pre-wrap', maxWidth: '68ch' }}>{profile.bio}</Typography>
-        </section>
       ) : null}
 
       <section>
         <Typography variant="h5" component="h2" gutterBottom>
           技术栈
         </Typography>
-        {skills.length === 0 ? (
-          <Typography color="text.secondary">还没有写下技术栈。</Typography>
-        ) : (
-          <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
-            {groupsOf(skills).map(([category, items]) => (
-              <Card key={category} variant="outlined" sx={{ width: { xs: '100%', sm: 280 } }}>
-                <CardContent>
-                  <Typography variant="subtitle1" gutterBottom>
-                    {category}
-                  </Typography>
-                  <Stack spacing={1}>
-                    {items.map((skill) => (
-                      <Stack key={skill.id} direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-                          <Avatar
-                            src={skill.iconUrl ? mediaSrc(skill.iconUrl) : undefined}
-                            alt=""
-                            sx={{ width: 28, height: 28, fontSize: 14 }}
-                          >
-                            {skill.name.slice(0, 1)}
-                          </Avatar>
-                          <Typography variant="body2">{skill.name}</Typography>
-                        </Stack>
-                        <Chip size="small" variant="outlined" label={levelWord[skill.level] ?? ''} />
-                      </Stack>
-                    ))}
-                  </Stack>
-                </CardContent>
-              </Card>
+        {categories.length > 1 ? (
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
+            <Chip
+              label="全部"
+              color={category === '' ? 'primary' : 'default'}
+              variant={category === '' ? 'filled' : 'outlined'}
+              onClick={() => setCategory('')}
+            />
+            {categories.map((item) => (
+              <Chip
+                key={item}
+                label={item}
+                color={category === item ? 'primary' : 'default'}
+                variant={category === item ? 'filled' : 'outlined'}
+                onClick={() => setCategory(item)}
+              />
             ))}
           </Stack>
+        ) : null}
+        {visibleSkills.length === 0 ? (
+          <Typography color="text.secondary">还没有写下技术栈。</Typography>
+        ) : (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+            {visibleSkills.map((skill) => (
+              <SkillTile key={skill.id} skill={skill} />
+            ))}
+          </Box>
         )}
       </section>
 
@@ -120,79 +108,76 @@ export function HomePage() {
         {projects.length === 0 ? (
           <Typography color="text.secondary">还没有放上项目。</Typography>
         ) : (
-          <Stack spacing={1.5}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+              gap: 2,
+            }}
+          >
             {projects.map((project) => (
-              <Card key={project.id} variant="outlined">
-                <CardContent>
-                  <Typography variant="h6" component={Link} to="/projects" sx={{ color: 'inherit', textDecoration: 'none' }}>
-                    {project.name}
-                  </Typography>
-                  <Typography color="text.secondary">{project.summary}</Typography>
-                </CardContent>
-              </Card>
+              <ProjectCard key={project.id} project={project} />
             ))}
-          </Stack>
-        )}
-      </section>
-
-      <section>
-        <Typography variant="h5" component="h2" gutterBottom>
-          最近的帖子
-        </Typography>
-        {posts.length === 0 ? (
-          <Typography color="text.secondary">还没有公开的帖子。</Typography>
-        ) : (
-          <Stack spacing={1.5}>
-            {posts.map((post) => (
-              <Card key={post.id} variant="outlined">
-                <CardContent>
-                  <Typography
-                    variant="h6"
-                    component={Link}
-                    to={`/posts/${encodeURIComponent(post.slug)}`}
-                    sx={{ color: 'inherit', textDecoration: 'none' }}
-                  >
-                    {post.title}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" gutterBottom>
-                    {formatDate(post.publishedAt)}
-                  </Typography>
-                  <Typography>{post.summary}</Typography>
-                </CardContent>
-              </Card>
-            ))}
-          </Stack>
+          </Box>
         )}
       </section>
     </Stack>
   );
 }
 
-function SummaryCard({
-  label,
-  empty,
-  text,
-  to,
-}: {
-  label: string;
-  empty: string;
-  text?: string;
-  to?: string;
-}) {
+function SkillTile({ skill }: { skill: Skill }) {
   return (
-    <Card variant="outlined" sx={{ flex: 1 }}>
-      <CardContent>
-        <Typography variant="overline" color="text.secondary">
-          {label}
-        </Typography>
-        {text && to ? (
-          <Typography component={Link} to={to} sx={{ display: 'block', color: 'inherit', textDecoration: 'none' }}>
-            {text}
-          </Typography>
+    <Card variant="outlined" sx={{ width: 148 }}>
+      <Box
+        sx={{
+          aspectRatio: '4 / 3',
+          display: 'grid',
+          placeItems: 'center',
+          bgcolor: 'background.paper',
+        }}
+      >
+        {skill.iconUrl ? (
+          <Box
+            component="img"
+            src={mediaSrc(skill.iconUrl)}
+            alt=""
+            sx={{ width: '72%', height: '72%', objectFit: 'contain' }}
+          />
         ) : (
-          <Typography color="text.secondary">{empty}</Typography>
+          <Typography variant="h5" color="text.secondary">
+            {skill.name.slice(0, 1)}
+          </Typography>
         )}
-      </CardContent>
+      </Box>
+      <Typography variant="body2" align="center" sx={{ px: 1, pb: 1.5 }}>
+        {skill.name}
+      </Typography>
+    </Card>
+  );
+}
+
+function ProjectCard({ project }: { project: Project }) {
+  const content = (
+    <CardContent>
+      <Typography variant="subtitle1">{project.name}</Typography>
+      {project.summary ? (
+        <Typography variant="body2" color="text.secondary">
+          {project.summary}
+        </Typography>
+      ) : null}
+    </CardContent>
+  );
+  return (
+    <Card variant="outlined" sx={{ height: '100%' }}>
+      {project.url ? (
+        <CardActionArea component="a" href={project.url} target="_blank" rel="noreferrer">
+          {content}
+        </CardActionArea>
+      ) : (
+        <CardActionArea component={Link} to="/projects">
+          {content}
+        </CardActionArea>
+      )}
     </Card>
   );
 }

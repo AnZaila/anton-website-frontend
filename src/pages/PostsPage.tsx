@@ -24,7 +24,7 @@ export function PostsPage() {
 
   return (
     <Stack spacing={2}>
-      <PageHeader title="帖子" description="近况和笔记。" />
+      <PageHeader title="帖子" />
       {query.isPending ? <LoadingBlock /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && query.data.items.length === 0 ? <EmptyBlock>还没有公开的帖子。</EmptyBlock> : null}

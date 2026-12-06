@@ -59,7 +59,6 @@ function LoginGate() {
       <Typography variant="h4" component="h1">
         管理
       </Typography>
-      <Typography color="text.secondary">输入管理密钥后，可以改资料、发帖、维护项目和收藏。</Typography>
       <TextField
         label="管理密钥"
         type="password"

@@ -1,16 +1,14 @@
+import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
-import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 
-import { getJson } from '../api/client';
+import { getJson, mediaSrc } from '../api/client';
 import type { Anime, Game } from '../api/types';
-import { Cover } from '../components/Cover';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/StateView';
 import { animeStatuses, gameStatuses, labelOf, useTitle } from '../utils/format';
@@ -18,18 +16,8 @@ import { animeStatuses, gameStatuses, labelOf, useTitle } from '../utils/format'
 type Kind = 'game' | 'anime';
 
 const copy = {
-  game: {
-    title: '游戏',
-    lede: '在玩的、通关的、想玩的。',
-    path: '/games',
-    statuses: gameStatuses,
-  },
-  anime: {
-    title: '番剧',
-    lede: '在看的和看完的。',
-    path: '/anime',
-    statuses: animeStatuses,
-  },
+  game: { title: '游戏', path: '/games', statuses: gameStatuses },
+  anime: { title: '番剧', path: '/anime', statuses: animeStatuses },
 } as const;
 
 export function ShelfPage({ kind }: { kind: Kind }) {
@@ -45,46 +33,82 @@ export function ShelfPage({ kind }: { kind: Kind }) {
 
   return (
     <Stack spacing={2}>
-      <PageHeader title={meta.title} description={meta.lede} />
-      <ToggleButtonGroup
-        exclusive
-        size="small"
-        value={status}
-        aria-label="按状态筛选"
-        onChange={(_event, value: string | null) => {
-          if (value === null) return;
-          if (value === '') setParams({});
-          else setParams({ status: value });
-        }}
-        sx={{ flexWrap: 'wrap' }}
-      >
-        <ToggleButton value="">全部</ToggleButton>
+      <PageHeader title={meta.title} />
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        <Chip
+          label="全部"
+          color={status === '' ? 'primary' : 'default'}
+          variant={status === '' ? 'filled' : 'outlined'}
+          onClick={() => setParams({})}
+        />
         {meta.statuses.map((item) => (
-          <ToggleButton key={item.value} value={item.value}>
-            {item.label}
-          </ToggleButton>
+          <Chip
+            key={item.value}
+            label={item.label}
+            color={status === item.value ? 'primary' : 'default'}
+            variant={status === item.value ? 'filled' : 'outlined'}
+            onClick={() => setParams({ status: item.value })}
+          />
         ))}
-      </ToggleButtonGroup>
+      </Stack>
       {query.isPending ? <LoadingBlock /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && items.length === 0 ? (
         <EmptyBlock>{status ? '这个状态下面还没有。' : `还没有收录${meta.title}。`}</EmptyBlock>
       ) : null}
-      <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5 }}>
         {items.map((item) => (
-          <Card key={item.id} variant="outlined" sx={{ width: 180 }}>
+          <Card key={item.id} elevation={0} sx={{ width: 180, bgcolor: 'transparent' }}>
             <CardActionArea component={Link} to={`${meta.path}/${item.id}`}>
-              <Cover src={item.coverUrl} title={item.title} />
-              <CardContent>
-                <Typography>{item.title}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {labelOf(meta.statuses, item.status)}
-                </Typography>
-              </CardContent>
+              <Box sx={{ position: 'relative', borderRadius: 2, overflow: 'hidden', bgcolor: 'action.hover' }}>
+                {item.coverUrl ? (
+                  <Box
+                    component="img"
+                    src={mediaSrc(item.coverUrl)}
+                    alt=""
+                    sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover' }}
+                  />
+                ) : (
+                  <Box sx={{ aspectRatio: '4 / 3', display: 'grid', placeItems: 'center' }}>
+                    <Typography variant="h4" color="text.secondary">
+                      {item.title.slice(0, 1)}
+                    </Typography>
+                  </Box>
+                )}
+                {item.rating ? (
+                  <Box
+                    sx={{
+                      position: 'absolute',
+                      top: 8,
+                      right: 8,
+                      px: 0.8,
+                      py: 0.2,
+                      borderRadius: 10,
+                      bgcolor: 'rgba(0,0,0,0.72)',
+                      color: '#fff',
+                      fontSize: 12,
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    {item.rating}
+                  </Box>
+                ) : null}
+              </Box>
+              <Typography sx={{ mt: 1 }}>{item.title}</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {subtitle(item)}
+              </Typography>
             </CardActionArea>
           </Card>
         ))}
-      </Stack>
+      </Box>
     </Stack>
   );
+}
+
+function subtitle(item: Game | Anime): string {
+  if ('platform' in item && item.platform) return item.platform;
+  if ('episodes' in item && item.episodes) return `${item.episodes} 集`;
+  const list = 'platform' in item ? gameStatuses : animeStatuses;
+  return labelOf(list, item.status);
 }
