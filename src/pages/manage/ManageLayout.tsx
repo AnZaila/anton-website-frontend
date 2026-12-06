@@ -18,7 +18,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation } from 'react-router';
 
 import { api, errorText } from '../../api/client';
@@ -37,6 +37,7 @@ const sections = [
 ] as const;
 
 function LoginGate() {
+  const client = useQueryClient();
   const [key, setKey] = useState('');
   const [error, setError] = useState<string | null>(null);
   const login = useMutation({
@@ -47,6 +48,7 @@ function LoginGate() {
     onSuccess: (token) => {
       setError(null);
       setToken(token);
+      void client.invalidateQueries({ queryKey: ['menus'] });
     },
     onError: (err) => setError(errorText(err)),
   });
@@ -81,6 +83,7 @@ function LoginGate() {
 }
 
 export function ManageLayout() {
+  const client = useQueryClient();
   const token = useAdminToken();
   const location = useLocation();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -95,7 +98,14 @@ export function ManageLayout() {
         <Typography variant="h4" component="h1">
           管理
         </Typography>
-        <Button variant="outlined" startIcon={<LogoutOutlinedIcon />} onClick={() => setToken(null)}>
+        <Button
+          variant="outlined"
+          startIcon={<LogoutOutlinedIcon />}
+          onClick={() => {
+            setToken(null);
+            void client.invalidateQueries({ queryKey: ['menus'] });
+          }}
+        >
           退出
         </Button>
       </Stack>

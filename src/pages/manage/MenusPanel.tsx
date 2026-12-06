@@ -1,20 +1,27 @@
 import { useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import FormGroup from '@mui/material/FormGroup';
 import MenuItem from '@mui/material/MenuItem';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { MenuItem as SiteMenu } from '../../api/types';
+import type { MenuItem as SiteMenu, Role } from '../../api/types';
 import { menuIconOptions } from '../../utils/menuIcons';
 import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ErrorBlock, LoadingBlock } from '../../components/StateView';
 
-const empty = { label: '', path: '/', icon: 'link', sortOrder: '0', visible: true };
+const empty = { label: '', path: '/', icon: 'link', sortOrder: '0', visible: true, roleIds: [] as number[] };
+
+function blank(roleIds: number[]) {
+  return { ...empty, roleIds };
+}
 
 export function MenusPanel() {
   const client = useQueryClient();
@@ -22,11 +29,20 @@ export function MenusPanel() {
     queryKey: ['menus', 'all'],
     queryFn: () => getJson<{ items: SiteMenu[] }>('/menus?all=1'),
   });
+  const roles = useQuery({
+    queryKey: ['roles'],
+    queryFn: () => getJson<{ items: Role[] }>('/roles'),
+  });
   const [editing, setEditing] = useState<number | null>(null);
   const [form, setForm] = useState(empty);
+  const [seeded, setSeeded] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<number | null>(null);
+  if (!seeded && roles.data && editing === null && form.roleIds.length === 0 && form.label === '') {
+    setSeeded(true);
+    setForm(blank(roles.data.items.map((role) => role.id)));
+  }
 
   function payload() {
     return {
@@ -35,6 +51,7 @@ export function MenusPanel() {
       icon: form.icon,
       sortOrder: Number(form.sortOrder) || 0,
       visible: form.visible,
+      roleIds: form.roleIds,
     };
   }
 
@@ -51,7 +68,7 @@ export function MenusPanel() {
       setError(null);
       setSaved(true);
       setEditing(null);
-      setForm(empty);
+      setForm(blank(roles.data?.items.map((role) => role.id) ?? []));
       await refresh();
     },
     onError: (err) => setError(errorText(err)),
@@ -63,15 +80,16 @@ export function MenusPanel() {
       setRemoveId(null);
       if (editing === removeId) {
         setEditing(null);
-        setForm(empty);
+        setForm(blank(roles.data?.items.map((role) => role.id) ?? []));
       }
       await refresh();
     },
     onError: (err) => setError(errorText(err)),
   });
 
-  if (query.isPending) return <LoadingBlock />;
+  if (query.isPending || roles.isPending) return <LoadingBlock />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
+  if (roles.isError) return <ErrorBlock error={roles.error} onRetry={() => void roles.refetch()} />;
 
   return (
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
@@ -84,7 +102,7 @@ export function MenusPanel() {
         }))}
         onCreate={() => {
           setEditing(null);
-          setForm(empty);
+          setForm(blank(roles.data.items.map((role) => role.id)));
         }}
         onSelect={(id) => {
           const item = query.data.items.find((entry) => entry.id === id);
@@ -96,6 +114,7 @@ export function MenusPanel() {
             icon: item.icon,
             sortOrder: String(item.sortOrder),
             visible: item.visible,
+            roleIds: item.roles.map((role) => role.id),
           });
         }}
       />
@@ -130,6 +149,32 @@ export function MenusPanel() {
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
         />
+        <div>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+            访客是未登录，管理员是输入密钥之后。勾选的身份才能看到这项。
+          </Typography>
+          <FormGroup row>
+            {roles.data.items.map((role) => (
+              <FormControlLabel
+                key={role.id}
+                control={
+                  <Checkbox
+                    checked={form.roleIds.includes(role.id)}
+                    onChange={(_event, checked) =>
+                      setForm({
+                        ...form,
+                        roleIds: checked
+                          ? [...form.roleIds, role.id]
+                          : form.roleIds.filter((id) => id !== role.id),
+                      })
+                    }
+                  />
+                }
+                label={role.name}
+              />
+            ))}
+          </FormGroup>
+        </div>
         <FormControlLabel
           control={
             <Switch checked={form.visible} onChange={(_event, visible) => setForm({ ...form, visible })} />

@@ -1,3 +1,9 @@
+export type Role = {
+  id: number;
+  code: string;
+  name: string;
+};
+
 export type MenuItem = {
   id: number;
   label: string;
@@ -5,6 +11,7 @@ export type MenuItem = {
   icon: string;
   sortOrder: number;
   visible: boolean;
+  roles: Role[];
 };
 
 export type Profile = {
