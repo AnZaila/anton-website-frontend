@@ -131,7 +131,7 @@ function SkillTile({ skill }: { skill: Skill }) {
     <Card variant="outlined" sx={{ width: 148 }}>
       <Box
         sx={{
-          aspectRatio: '4 / 3',
+          aspectRatio: '1 / 1',
           display: 'grid',
           placeItems: 'center',
           bgcolor: 'background.paper',

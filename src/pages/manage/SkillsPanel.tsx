@@ -124,7 +124,7 @@ export function SkillsPanel() {
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
         />
-        <ImageField label="图标" url={form.iconUrl} onChange={(iconUrl) => setForm({ ...form, iconUrl })} />
+        <ImageField label="图标" ratio="1:1" url={form.iconUrl} onChange={(iconUrl) => setForm({ ...form, iconUrl })} />
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">
           <Button type="submit" variant="contained" disabled={save.isPending}>

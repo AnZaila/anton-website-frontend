@@ -34,7 +34,7 @@ export function ShelfDetailPage({ kind }: { kind: 'game' | 'anime' }) {
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {item ? (
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
-          <Cover src={item.coverUrl} title={item.title} />
+          <Cover src={item.coverUrl} title={item.title} ratio="3 / 4" />
           <Stack spacing={1}>
             <Typography variant="h4" component="h1">
               {item.title}

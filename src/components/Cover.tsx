@@ -7,17 +7,19 @@ export function Cover({
   src,
   title,
   wide = false,
+  ratio = '4 / 3',
 }: {
   src: string;
   title: string;
   wide?: boolean;
+  ratio?: '4 / 3' | '3 / 4';
 }) {
   return (
     <Box
       sx={{
         width: wide ? '100%' : 240,
         maxWidth: '100%',
-        aspectRatio: '4 / 3',
+        aspectRatio: ratio,
         borderRadius: 1,
         overflow: 'hidden',
         bgcolor: 'action.hover',

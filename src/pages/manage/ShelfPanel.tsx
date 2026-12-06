@@ -160,7 +160,7 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
           minRows={4}
           onChange={(event) => setForm({ ...form, description: event.target.value })}
         />
-        <ImageField url={form.coverUrl} onChange={(coverUrl) => setForm({ ...form, coverUrl })} />
+        <ImageField ratio="3:4" url={form.coverUrl} onChange={(coverUrl) => setForm({ ...form, coverUrl })} />
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">
           <Button type="submit" variant="contained" disabled={save.isPending}>

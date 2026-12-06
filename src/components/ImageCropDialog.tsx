@@ -8,7 +8,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Slider from '@mui/material/Slider';
 import Cropper, { type Area } from 'react-easy-crop';
 
-const aspects = { '4:3': 4 / 3, '3:4': 3 / 4 } as const;
+const aspects = { '1:1': 1, '4:3': 4 / 3, '3:4': 3 / 4 } as const;
 
 export type CropRatio = keyof typeof aspects;
 

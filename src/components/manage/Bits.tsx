@@ -96,9 +96,9 @@ export function ImageField({
           src={mediaSrc(url)}
           alt=""
           style={{
-            width: ratio === '3:4' ? 180 : 220,
+            width: ratio === '1:1' ? 160 : ratio === '3:4' ? 180 : 220,
             maxWidth: '100%',
-            aspectRatio: ratio === '3:4' ? '3 / 4' : '4 / 3',
+            aspectRatio: ratio === '1:1' ? '1 / 1' : ratio === '3:4' ? '3 / 4' : '4 / 3',
             objectFit: 'cover',
             borderRadius: 4,
           }}

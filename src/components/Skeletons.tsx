@@ -37,7 +37,7 @@ export function HomeSkeleton() {
           </Stack>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
             {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} variant="rounded" width={148} height={156} />
+              <Skeleton key={index} variant="rounded" width={148} height={180} />
             ))}
           </Box>
         </Box>
@@ -84,7 +84,7 @@ export function PosterGridSkeleton() {
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5 }}>
         {Array.from({ length: 6 }, (_, index) => (
           <Stack key={index} spacing={1} sx={{ width: 180 }}>
-            <Skeleton variant="rounded" sx={{ width: '100%', height: 'auto', aspectRatio: '4 / 3' }} />
+            <Skeleton variant="rounded" sx={{ width: '100%', height: 'auto', aspectRatio: '3 / 4' }} />
             <Skeleton width="80%" />
             <Skeleton width="50%" />
           </Stack>
@@ -111,7 +111,7 @@ export function DetailSkeleton() {
   return (
     <Frame>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
-        <Skeleton variant="rounded" sx={{ width: { xs: '100%', sm: 240 }, height: 'auto', aspectRatio: '4 / 3' }} />
+        <Skeleton variant="rounded" sx={{ width: { xs: '100%', sm: 240 }, height: 'auto', aspectRatio: '3 / 4' }} />
         <Stack spacing={1} sx={{ flex: 1 }}>
           <Skeleton width="50%" height={48} />
           <Skeleton width={96} />

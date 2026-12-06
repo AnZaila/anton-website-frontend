@@ -67,10 +67,10 @@ export function ShelfPage({ kind }: { kind: Kind }) {
                     component="img"
                     src={mediaSrc(item.coverUrl)}
                     alt=""
-                    sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover' }}
+                    sx={{ display: 'block', width: '100%', aspectRatio: '3 / 4', objectFit: 'cover' }}
                   />
                 ) : (
-                  <Box sx={{ aspectRatio: '4 / 3', display: 'grid', placeItems: 'center' }}>
+                  <Box sx={{ aspectRatio: '3 / 4', display: 'grid', placeItems: 'center' }}>
                     <Typography variant="h4" color="text.secondary">
                       {item.title.slice(0, 1)}
                     </Typography>
