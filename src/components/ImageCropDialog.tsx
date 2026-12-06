@@ -8,22 +8,28 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Slider from '@mui/material/Slider';
 import Cropper, { type Area } from 'react-easy-crop';
 
-const aspect = 4 / 3;
+const aspects = { '4:3': 4 / 3, '3:4': 3 / 4 } as const;
+
+export type CropRatio = keyof typeof aspects;
 
 export function ImageCropDialog({
   src,
+  ratio = '4:3',
   onClose,
   onConfirm,
 }: {
   src: string | null;
+  ratio?: CropRatio;
   onClose: () => void;
   onConfirm: (area: Area) => void;
 }) {
   return (
     <Dialog open={src !== null} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>按 4:3 裁剪</DialogTitle>
+      <DialogTitle>按 {ratio} 裁剪</DialogTitle>
       <DialogContent>
-        {src ? <CropStage key={src} src={src} onClose={onClose} onConfirm={onConfirm} /> : null}
+        {src ? (
+          <CropStage key={src} src={src} ratio={ratio} onClose={onClose} onConfirm={onConfirm} />
+        ) : null}
       </DialogContent>
     </Dialog>
   );
@@ -31,10 +37,12 @@ export function ImageCropDialog({
 
 function CropStage({
   src,
+  ratio,
   onClose,
   onConfirm,
 }: {
   src: string;
+  ratio: CropRatio;
   onClose: () => void;
   onConfirm: (area: Area) => void;
 }) {
@@ -49,7 +57,7 @@ function CropStage({
           image={src}
           crop={crop}
           zoom={zoom}
-          aspect={aspect}
+          aspect={aspects[ratio]}
           onCropChange={setCrop}
           onZoomChange={setZoom}
           onCropComplete={(_cropped, pixels) => setArea(pixels)}

@@ -35,9 +35,9 @@ export function HomePage() {
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={4} sx={{ alignItems: { sm: 'center' } }}>
           <Box
             sx={{
-              width: { xs: '100%', sm: 240 },
+              width: { xs: 180, sm: 200 },
               flexShrink: 0,
-              aspectRatio: '4 / 3',
+              aspectRatio: '3 / 4',
               borderRadius: 2,
               overflow: 'hidden',
               bgcolor: 'action.hover',

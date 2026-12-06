@@ -9,7 +9,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 import { mediaSrc, errorText, uploadImage } from '../../api/client';
-import { ImageCropDialog } from '../ImageCropDialog';
+import { ImageCropDialog, type CropRatio } from '../ImageCropDialog';
 import { cropImage } from '../../utils/cropImage';
 
 export function SavedNote({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -47,10 +47,12 @@ export function ImageField({
   url,
   onChange,
   label = '封面',
+  ratio = '4:3',
 }: {
   url: string;
   onChange: (url: string) => void;
   label?: string;
+  ratio?: CropRatio;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +92,17 @@ export function ImageField({
         {label}
       </Typography>
       {url ? (
-        <img src={mediaSrc(url)} alt="" style={{ width: 220, maxWidth: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 4 }} />
+        <img
+          src={mediaSrc(url)}
+          alt=""
+          style={{
+            width: ratio === '3:4' ? 180 : 220,
+            maxWidth: '100%',
+            aspectRatio: ratio === '3:4' ? '3 / 4' : '4 / 3',
+            objectFit: 'cover',
+            borderRadius: 4,
+          }}
+        />
       ) : (
         <Typography color="text.secondary">还没有{label}</Typography>
       )}
@@ -118,7 +130,7 @@ export function ImageField({
           {error}
         </Typography>
       ) : null}
-      <ImageCropDialog src={source} onClose={closeCrop} onConfirm={(area) => void confirmCrop(area)} />
+      <ImageCropDialog src={source} ratio={ratio} onClose={closeCrop} onConfirm={(area) => void confirmCrop(area)} />
     </Stack>
   );
 }

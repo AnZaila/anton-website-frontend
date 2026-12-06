@@ -94,7 +94,7 @@ export function ProfilePanel() {
         value={form.github}
         onChange={(event) => set('github', event.target.value)}
       />
-      <ImageField label="头像" url={form.avatarUrl} onChange={(avatarUrl) => set('avatarUrl', avatarUrl)} />
+      <ImageField label="照片" ratio="3:4" url={form.avatarUrl} onChange={(avatarUrl) => set('avatarUrl', avatarUrl)} />
       {error ? <Alert severity="error">{error}</Alert> : null}
       <div>
         <Button type="submit" variant="contained" disabled={save.isPending}>
