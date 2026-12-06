@@ -7,12 +7,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { Skill } from '../../api/types';
-import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
+import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ErrorBlock, LoadingBlock } from '../../components/StateView';
 import { levelWord } from '../../utils/format';
 
-const empty = { name: '', category: '', level: '3', sortOrder: '0' };
+const empty = { name: '', category: '', level: '3', sortOrder: '0', iconUrl: '' };
 
 export function SkillsPanel() {
   const client = useQueryClient();
@@ -31,6 +31,7 @@ export function SkillsPanel() {
       name: form.name,
       category: form.category,
       level: Number(form.level),
+      iconUrl: form.iconUrl,
       sortOrder: Number(form.sortOrder) || 0,
     };
   }
@@ -86,6 +87,7 @@ export function SkillsPanel() {
             name: skill.name,
             category: skill.category,
             level: String(skill.level),
+            iconUrl: skill.iconUrl,
             sortOrder: String(skill.sortOrder),
           });
         }}
@@ -121,6 +123,7 @@ export function SkillsPanel() {
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
         />
+        <ImageField label="图标" url={form.iconUrl} onChange={(iconUrl) => setForm({ ...form, iconUrl })} />
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">
           <Button type="submit" variant="contained" disabled={save.isPending}>

@@ -1,3 +1,4 @@
+import Avatar from '@mui/material/Avatar';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
@@ -7,7 +8,7 @@ import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 
-import { getJson } from '../api/client';
+import { getJson, mediaSrc } from '../api/client';
 import type { HomePayload, Skill } from '../api/types';
 import { ErrorBlock, LoadingBlock } from '../components/StateView';
 import { formatDate, levelWord, useTitle } from '../utils/format';
@@ -91,7 +92,16 @@ export function HomePage() {
                   <Stack spacing={1}>
                     {items.map((skill) => (
                       <Stack key={skill.id} direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Typography variant="body2">{skill.name}</Typography>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                          <Avatar
+                            src={skill.iconUrl ? mediaSrc(skill.iconUrl) : undefined}
+                            alt=""
+                            sx={{ width: 28, height: 28, fontSize: 14 }}
+                          >
+                            {skill.name.slice(0, 1)}
+                          </Avatar>
+                          <Typography variant="body2">{skill.name}</Typography>
+                        </Stack>
                         <Chip size="small" variant="outlined" label={levelWord[skill.level] ?? ''} />
                       </Stack>
                     ))}
