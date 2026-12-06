@@ -4,7 +4,7 @@ import { getJson } from '../api/client';
 import type { Project } from '../api/types';
 import { Cover } from '../components/Cover';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/StateView';
-import { useTitle } from '../lib/format';
+import { useTitle } from '../utils/format';
 
 export function ProjectsPage() {
   useTitle('项目');

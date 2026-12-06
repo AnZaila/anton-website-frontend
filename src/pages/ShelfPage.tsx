@@ -5,7 +5,7 @@ import { getJson } from '../api/client';
 import type { Anime, Game } from '../api/types';
 import { Cover } from '../components/Cover';
 import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/StateView';
-import { animeStatuses, gameStatuses, labelOf, useTitle } from '../lib/format';
+import { animeStatuses, gameStatuses, labelOf, useTitle } from '../utils/format';
 
 type Kind = 'game' | 'anime';
 

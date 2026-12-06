@@ -6,7 +6,7 @@ import type { Post } from '../api/types';
 import { Cover } from '../components/Cover';
 import { Markdown } from '../components/Markdown';
 import { ErrorBlock, LoadingBlock } from '../components/StateView';
-import { formatDate, useTitle } from '../lib/format';
+import { formatDate, useTitle } from '../utils/format';
 
 export function PostPage() {
   const { slug = '' } = useParams();

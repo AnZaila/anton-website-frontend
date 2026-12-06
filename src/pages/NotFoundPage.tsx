@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 
-import { useTitle } from '../lib/format';
+import { useTitle } from '../utils/format';
 
 export function NotFoundPage() {
   useTitle('没有这一页');

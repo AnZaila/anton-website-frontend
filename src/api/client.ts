@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-import { getToken, setToken } from '../lib/auth';
+import { getToken, setToken } from '../store/auth';
 
 const origin = import.meta.env.VITE_API_ORIGIN ?? '';
 

@@ -1,6 +1,6 @@
 import { Navigate, createBrowserRouter, RouterProvider } from 'react-router';
 
-import { SiteShell } from '../components/SiteShell';
+import { SiteShell } from '../layouts/SiteShell';
 import { HomePage } from '../pages/HomePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { PostPage } from '../pages/PostPage';

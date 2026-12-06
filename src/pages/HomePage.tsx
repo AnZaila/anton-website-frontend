@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../api/client';
 import type { HomePayload, Skill } from '../api/types';
 import { ErrorBlock, LoadingBlock } from '../components/StateView';
-import { formatDate, levelWord, useTitle } from '../lib/format';
+import { formatDate, levelWord, useTitle } from '../utils/format';
 
 function groupsOf(skills: Skill[]) {
   const groups = new Map<string, Skill[]>();

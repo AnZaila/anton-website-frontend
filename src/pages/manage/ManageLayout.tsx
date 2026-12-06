@@ -6,8 +6,8 @@ import { NavLink, Outlet } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 
 import { api, errorText } from '../../api/client';
-import { setToken, useAdminToken } from '../../lib/auth';
-import { useTitle } from '../../lib/format';
+import { setToken, useAdminToken } from '../../store/auth';
+import { useTitle } from '../../utils/format';
 
 const sections = [
   ['profile', '资料'],

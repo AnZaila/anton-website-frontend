@@ -9,7 +9,7 @@ import { api, errorText, getJson } from '../../api/client';
 import type { Skill } from '../../api/types';
 import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
 import { ErrorBlock, LoadingBlock } from '../../components/StateView';
-import { levelWord } from '../../lib/format';
+import { levelWord } from '../../utils/format';
 
 const empty = { name: '', category: '', level: '3', sortOrder: '0' };
 

@@ -5,7 +5,7 @@ import { getJson } from '../api/client';
 import type { Page, Post } from '../api/types';
 import { Cover } from '../components/Cover';
 import { ErrorBlock, EmptyBlock, LoadingBlock } from '../components/StateView';
-import { formatDate, useTitle } from '../lib/format';
+import { formatDate, useTitle } from '../utils/format';
 
 export function PostsPage() {
   const [params, setParams] = useSearchParams();

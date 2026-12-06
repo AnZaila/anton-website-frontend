@@ -9,7 +9,7 @@ import { api, errorText, getJson } from '../../api/client';
 import type { Anime, Game } from '../../api/types';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
 import { ErrorBlock, LoadingBlock } from '../../components/StateView';
-import { animeStatuses, gameStatuses } from '../../lib/format';
+import { animeStatuses, gameStatuses } from '../../utils/format';
 
 type Kind = 'game' | 'anime';
 

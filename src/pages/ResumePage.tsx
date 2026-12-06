@@ -4,7 +4,7 @@ import { mediaSrc, getJson } from '../api/client';
 import type { Resume } from '../api/types';
 import { Markdown } from '../components/Markdown';
 import { ErrorBlock, LoadingBlock } from '../components/StateView';
-import { useTitle } from '../lib/format';
+import { useTitle } from '../utils/format';
 
 export function ResumePage() {
   useTitle('简历');
