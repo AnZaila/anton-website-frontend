@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -19,22 +20,26 @@ export function PdfPreview({ url, title }: { url: string; title: string }) {
   const [failed, setFailed] = useState(false);
 
   return (
-    <Stack spacing={1.5} sx={{ alignItems: 'flex-start' }} aria-label={title}>
+    <Stack spacing={1.5} sx={{ alignItems: 'center', width: '100%' }} aria-label={title}>
       {failed ? (
-        <ErrorBlock error={new Error('这份 PDF 打不开。')} />
+        <Box sx={{ width: '100%' }}>
+          <ErrorBlock error={new Error('这份 PDF 打不开。')} />
+        </Box>
       ) : (
-        <Document
-          file={url}
-          loading={<PdfSkeleton />}
-          onLoadSuccess={({ numPages }) => {
-            setPages(numPages);
-            setPage(1);
-            setFailed(false);
-          }}
-          onLoadError={() => setFailed(true)}
-        >
-          <Page pageNumber={page} width={760} loading={<PdfSkeleton />} />
-        </Document>
+        <Box sx={{ width: '100%', '& .react-pdf__Page': { width: 'fit-content', marginInline: 'auto' } }}>
+          <Document
+            file={url}
+            loading={<PdfSkeleton />}
+            onLoadSuccess={({ numPages }) => {
+              setPages(numPages);
+              setPage(1);
+              setFailed(false);
+            }}
+            onLoadError={() => setFailed(true)}
+          >
+            <Page pageNumber={page} width={760} loading={<PdfSkeleton />} />
+          </Document>
+        </Box>
       )}
       {pages > 1 ? (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>

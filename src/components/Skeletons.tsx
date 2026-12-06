@@ -135,7 +135,12 @@ export function ResumeSkeleton() {
 }
 
 export function PdfSkeleton() {
-  return <Skeleton variant="rounded" sx={{ width: '100%', maxWidth: 760, height: { xs: 420, sm: 560 } }} />;
+  return (
+    <Skeleton
+      variant="rounded"
+      sx={{ width: '100%', maxWidth: 760, height: { xs: 420, sm: 560 }, mx: 'auto' }}
+    />
+  );
 }
 
 export function FormSkeleton() {
