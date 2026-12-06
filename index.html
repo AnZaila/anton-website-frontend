@@ -7,11 +7,17 @@
     <meta name="description" content="个人主页：介绍、帖子、项目、游戏、番剧和简历。" />
     <script>
       try {
-        var saved = JSON.parse(localStorage.getItem('anton-theme') || '');
-        if (saved.state && saved.state.mode === 'dark') {
-          document.documentElement.classList.remove('light');
-          document.documentElement.classList.add('dark');
+        var key = 'anton-theme';
+        var mode = localStorage.getItem(key);
+        if (mode !== 'light' && mode !== 'dark') {
+          var legacy = JSON.parse(mode || 'null');
+          mode = legacy && legacy.state ? legacy.state.mode : 'light';
         }
+        if (mode !== 'dark') mode = 'light';
+        localStorage.setItem(key, mode);
+        document.documentElement.classList.remove('light', 'dark');
+        document.documentElement.classList.add(mode);
+        document.documentElement.style.colorScheme = mode;
       } catch (error) {
         /* keep the light default */
       }
