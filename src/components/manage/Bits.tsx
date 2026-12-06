@@ -77,8 +77,7 @@ export function ImageField({
     setError(null);
     try {
       const blob = await cropImage(current, area);
-      const name = blob.type === 'image/png' ? 'image.png' : 'image.jpg';
-      onChange(await uploadImage(new File([blob], name, { type: blob.type })));
+      onChange(await uploadImage(new File([blob], 'image.png', { type: 'image/png' })));
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -102,6 +101,11 @@ export function ImageField({
             aspectRatio: ratio === '1:1' ? '1 / 1' : ratio === '3:4' ? '3 / 4' : '4 / 3',
             objectFit: 'cover',
             borderRadius: 4,
+            backgroundColor: '#fff',
+            backgroundImage:
+              'linear-gradient(45deg, #d0d0d0 25%, transparent 25%), linear-gradient(-45deg, #d0d0d0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d0d0d0 75%), linear-gradient(-45deg, transparent 75%, #d0d0d0 75%)',
+            backgroundSize: '16px 16px',
+            backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0',
           }}
         />
       ) : (

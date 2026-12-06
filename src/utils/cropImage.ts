@@ -10,11 +10,12 @@ export function cropImage(src: string, area: Area): Promise<Blob> {
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(area.width * scale));
       canvas.height = Math.max(1, Math.round(area.height * scale));
-      const context = canvas.getContext('2d');
+      const context = canvas.getContext('2d', { alpha: true });
       if (!context) {
         reject(new Error('无法裁剪这张图片'));
         return;
       }
+      context.clearRect(0, 0, canvas.width, canvas.height);
       context.drawImage(
         image,
         area.x,
@@ -26,25 +27,12 @@ export function cropImage(src: string, area: Area): Promise<Blob> {
         canvas.width,
         canvas.height,
       );
-      const transparent = hasTransparency(context, canvas.width, canvas.height);
-      canvas.toBlob(
-        (blob) => {
-          if (blob) resolve(blob);
-          else reject(new Error('无法裁剪这张图片'));
-        },
-        transparent ? 'image/png' : 'image/jpeg',
-        transparent ? undefined : 0.92,
-      );
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('无法裁剪这张图片'));
+      }, 'image/png');
     };
     image.onerror = () => reject(new Error('无法读取这张图片'));
     image.src = src;
   });
-}
-
-function hasTransparency(context: CanvasRenderingContext2D, width: number, height: number) {
-  const { data } = context.getImageData(0, 0, width, height);
-  for (let index = 3; index < data.length; index += 4) {
-    if (data[index] < 255) return true;
-  }
-  return false;
 }

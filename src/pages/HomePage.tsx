@@ -41,7 +41,7 @@ export function HomePage() {
               aspectRatio: '3 / 4',
               borderRadius: 2,
               overflow: 'hidden',
-              bgcolor: 'action.hover',
+              bgcolor: profile.avatarUrl ? 'transparent' : 'action.hover',
               display: 'grid',
               placeItems: 'center',
             }}
@@ -128,13 +128,12 @@ export function HomePage() {
 
 function SkillTile({ skill }: { skill: Skill }) {
   return (
-    <Card variant="outlined" sx={{ width: 148 }}>
+    <Card variant="outlined" sx={{ width: 148, bgcolor: skill.iconUrl ? 'transparent' : 'background.paper' }}>
       <Box
         sx={{
           aspectRatio: '1 / 1',
           display: 'grid',
           placeItems: 'center',
-          bgcolor: 'background.paper',
         }}
       >
         {skill.iconUrl ? (

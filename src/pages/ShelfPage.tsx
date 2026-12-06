@@ -61,7 +61,14 @@ export function ShelfPage({ kind }: { kind: Kind }) {
         {items.map((item) => (
           <Card key={item.id} elevation={0} sx={{ width: 180, bgcolor: 'transparent' }}>
             <CardActionArea component={Link} to={`${meta.path}/${item.id}`}>
-              <Box sx={{ position: 'relative', borderRadius: 2, overflow: 'hidden', bgcolor: 'action.hover' }}>
+              <Box
+                sx={{
+                  position: 'relative',
+                  borderRadius: 2,
+                  overflow: 'hidden',
+                  bgcolor: item.coverUrl ? 'transparent' : 'action.hover',
+                }}
+              >
                 {item.coverUrl ? (
                   <Box
                     component="img"
