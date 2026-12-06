@@ -7,8 +7,12 @@ type AuthState = {
   setToken: (token: string | null) => void;
 };
 
+function storedToken(): string | null {
+  return sessionStorage.getItem(STORAGE);
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
-  token: sessionStorage.getItem(STORAGE),
+  token: storedToken(),
   setToken: (token) => {
     if (token) sessionStorage.setItem(STORAGE, token);
     else sessionStorage.removeItem(STORAGE);
@@ -16,9 +20,19 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 }));
 
-export function getToken(): string | null {
-  return useAuthStore.getState().token;
+function publishStoredToken(): string | null {
+  const token = storedToken();
+  if (useAuthStore.getState().token !== token) useAuthStore.setState({ token });
+  return token;
 }
+
+export function getToken(): string | null {
+  return publishStoredToken();
+}
+
+window.addEventListener('focus', () => {
+  publishStoredToken();
+});
 
 export function setToken(token: string | null): void {
   useAuthStore.getState().setToken(token);
