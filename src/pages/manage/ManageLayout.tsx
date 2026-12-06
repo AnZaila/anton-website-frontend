@@ -98,7 +98,32 @@ export function ManageLayout() {
           退出
         </Button>
       </Stack>
-      <Box>
+      <Stack
+        component="nav"
+        direction="row"
+        spacing={1}
+        useFlexGap
+        aria-label="管理分区"
+        sx={{ display: { xs: 'none', md: 'flex' }, flexWrap: 'wrap' }}
+      >
+        {sections.map((section) => {
+          const Icon = section.icon;
+          const selected = section.id === current.id;
+          return (
+            <Button
+              key={section.id}
+              component={Link}
+              to={`/manage/${section.id}`}
+              variant={selected ? 'contained' : 'outlined'}
+              startIcon={<Icon />}
+              aria-current={selected ? 'page' : undefined}
+            >
+              {section.label}
+            </Button>
+          );
+        })}
+      </Stack>
+      <Box sx={{ display: { md: 'none' } }}>
         <Button
           variant="outlined"
           startIcon={<MenuIcon />}

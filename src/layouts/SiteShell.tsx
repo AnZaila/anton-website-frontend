@@ -75,12 +75,36 @@ export function SiteShell() {
             >
               {name}
             </Typography>
+            <Stack
+              component="nav"
+              direction="row"
+              aria-label="主导航"
+              sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', minWidth: 0 }}
+            >
+              {links.map((link) => {
+                const Icon = link.icon;
+                const selected = link.to === current.to;
+                return (
+                  <Button
+                    key={link.to}
+                    component={Link}
+                    to={link.to}
+                    color={selected ? 'primary' : 'inherit'}
+                    startIcon={<Icon />}
+                    aria-current={selected ? 'page' : undefined}
+                  >
+                    {link.label}
+                  </Button>
+                );
+              })}
+            </Stack>
             <Button
               color="inherit"
               startIcon={<MenuIcon />}
               aria-haspopup="true"
               aria-expanded={anchor ? true : undefined}
               aria-controls={anchor ? 'site-nav' : undefined}
+              sx={{ display: { md: 'none' } }}
               onClick={(event) => setAnchor(event.currentTarget)}
             >
               {current.label}
@@ -90,6 +114,7 @@ export function SiteShell() {
               anchorEl={anchor}
               open={Boolean(anchor)}
               onClose={() => setAnchor(null)}
+              sx={{ display: { md: 'none' } }}
             >
               {links.map((link) => {
                 const Icon = link.icon;
