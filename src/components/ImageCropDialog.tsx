@@ -52,7 +52,17 @@ function CropStage({
 
   return (
     <>
-      <Box sx={{ position: 'relative', height: 360, bgcolor: 'grey.900' }}>
+      <Box
+        sx={{
+          position: 'relative',
+          height: 360,
+          backgroundColor: '#fff',
+          backgroundImage:
+            'linear-gradient(45deg, #d0d0d0 25%, transparent 25%), linear-gradient(-45deg, #d0d0d0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d0d0d0 75%), linear-gradient(-45deg, transparent 75%, #d0d0d0 75%)',
+          backgroundSize: '20px 20px',
+          backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0',
+        }}
+      >
         <Cropper
           image={src}
           crop={crop}
@@ -61,6 +71,7 @@ function CropStage({
           onCropChange={setCrop}
           onZoomChange={setZoom}
           onCropComplete={(_cropped, pixels) => setArea(pixels)}
+          style={{ containerStyle: { background: 'transparent' } }}
         />
       </Box>
       <Slider

@@ -77,7 +77,8 @@ export function ImageField({
     setError(null);
     try {
       const blob = await cropImage(current, area);
-      onChange(await uploadImage(new File([blob], 'image.jpg', { type: 'image/jpeg' })));
+      const name = blob.type === 'image/png' ? 'image.png' : 'image.jpg';
+      onChange(await uploadImage(new File([blob], name, { type: blob.type })));
     } catch (err) {
       setError(errorText(err));
     } finally {

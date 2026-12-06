@@ -26,16 +26,25 @@ export function cropImage(src: string, area: Area): Promise<Blob> {
         canvas.width,
         canvas.height,
       );
+      const transparent = hasTransparency(context, canvas.width, canvas.height);
       canvas.toBlob(
         (blob) => {
           if (blob) resolve(blob);
           else reject(new Error('无法裁剪这张图片'));
         },
-        'image/jpeg',
-        0.92,
+        transparent ? 'image/png' : 'image/jpeg',
+        transparent ? undefined : 0.92,
       );
     };
     image.onerror = () => reject(new Error('无法读取这张图片'));
     image.src = src;
   });
+}
+
+function hasTransparency(context: CanvasRenderingContext2D, width: number, height: number) {
+  const { data } = context.getImageData(0, 0, width, height);
+  for (let index = 3; index < data.length; index += 4) {
+    if (data[index] < 255) return true;
+  }
+  return false;
 }
