@@ -10,6 +10,7 @@ import { ResumePage } from '../pages/ResumePage';
 import { ShelfDetailPage } from '../pages/ShelfDetailPage';
 import { ShelfPage } from '../pages/ShelfPage';
 import { ManageLayout } from '../pages/manage/ManageLayout';
+import { MenusPanel } from '../pages/manage/MenusPanel';
 import { PostsPanel } from '../pages/manage/PostsPanel';
 import { ProfilePanel } from '../pages/manage/ProfilePanel';
 import { ProjectsPanel } from '../pages/manage/ProjectsPanel';
@@ -36,6 +37,7 @@ const router = createBrowserRouter([
         element: <ManageLayout />,
         children: [
           { index: true, element: <Navigate to="profile" replace /> },
+          { path: 'menus', element: <MenusPanel /> },
           { path: 'profile', element: <ProfilePanel /> },
           { path: 'skills', element: <SkillsPanel /> },
           { path: 'posts', element: <PostsPanel /> },

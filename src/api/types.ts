@@ -1,3 +1,12 @@
+export type MenuItem = {
+  id: number;
+  label: string;
+  path: string;
+  icon: string;
+  sortOrder: number;
+  visible: boolean;
+};
+
 export type Profile = {
   id: number;
   name: string;

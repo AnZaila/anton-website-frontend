@@ -26,6 +26,7 @@ import { setToken, useAdminToken } from '../../store/auth';
 import { useTitle } from '../../utils/format';
 
 const sections = [
+  { id: 'menus', label: '菜单', icon: MenuIcon },
   { id: 'profile', label: '资料', icon: PersonOutlinedIcon },
   { id: 'skills', label: '技能', icon: CodeOutlinedIcon },
   { id: 'posts', label: '帖子', icon: ArticleOutlinedIcon },

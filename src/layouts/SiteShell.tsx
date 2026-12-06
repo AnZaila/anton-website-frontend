@@ -1,16 +1,9 @@
 import { useState } from 'react';
-import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
-import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
-import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
-import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
-import GitHubIcon from '@mui/icons-material/GitHub';
-import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
-import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import CloseIcon from '@mui/icons-material/Close';
+import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
+import GitHubIcon from '@mui/icons-material/GitHub';
+import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
-import MovieOutlinedIcon from '@mui/icons-material/MovieOutlined';
-import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined';
-import WorkOutlineOutlinedIcon from '@mui/icons-material/WorkOutlineOutlined';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -29,24 +22,19 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation } from 'react-router';
 
 import { getJson } from '../api/client';
-import type { Profile } from '../api/types';
+import type { MenuItem, Profile } from '../api/types';
+import { MenuGlyph } from '../components/MenuGlyph';
 
-const links = [
-  { to: '/', label: '主页', icon: HomeOutlinedIcon },
-  { to: '/posts', label: '帖子', icon: ArticleOutlinedIcon },
-  { to: '/projects', label: '项目', icon: WorkOutlineOutlinedIcon },
-  { to: '/games', label: '游戏', icon: SportsEsportsOutlinedIcon },
-  { to: '/anime', label: '番剧', icon: MovieOutlinedIcon },
-  { to: '/resume', label: '简历', icon: DescriptionOutlinedIcon },
-  { to: '/manage', label: '管理', icon: AdminPanelSettingsOutlinedIcon },
-] as const;
+function matches(pathname: string, path: string) {
+  if (!path.startsWith('/')) return false;
+  if (path === '/') return pathname === '/';
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
 
-function currentLink(pathname: string) {
-  return (
-    links.find((link) =>
-      link.to === '/' ? pathname === '/' : pathname === link.to || pathname.startsWith(`${link.to}/`),
-    ) ?? links[0]
-  );
+function currentItem(pathname: string, items: MenuItem[]) {
+  return items
+    .filter((item) => matches(pathname, item.path))
+    .sort((left, right) => right.path.length - left.path.length)[0];
 }
 
 export function SiteShell() {
@@ -57,8 +45,13 @@ export function SiteShell() {
     queryKey: ['profile'],
     queryFn: () => getJson<Profile>('/profile'),
   });
+  const menus = useQuery({
+    queryKey: ['menus'],
+    queryFn: () => getJson<{ items: MenuItem[] }>('/menus'),
+  });
   const name = profile.data?.name || '主页';
-  const current = currentLink(location.pathname);
+  const items = menus.data?.items ?? [];
+  const current = currentItem(location.pathname, items);
   const dark = mode === 'dark';
 
   return (
@@ -89,19 +82,20 @@ export function SiteShell() {
                 alignItems: 'center',
               }}
             >
-              {links.map((link) => {
-                const Icon = link.icon;
-                const selected = link.to === current.to;
+              {items.map((item) => {
+                const selected = item.id === current?.id;
+                const internal = item.path.startsWith('/');
                 return (
                   <Button
-                    key={link.to}
-                    component={Link}
-                    to={link.to}
+                    key={item.id}
+                    {...(internal
+                      ? { component: Link, to: item.path }
+                      : { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' })}
                     color={selected ? 'primary' : 'inherit'}
-                    startIcon={<Icon />}
+                    startIcon={<MenuGlyph name={item.icon} />}
                     aria-current={selected ? 'page' : undefined}
                   >
-                    {link.label}
+                    {item.label}
                   </Button>
                 );
               })}
@@ -139,21 +133,22 @@ export function SiteShell() {
               </IconButton>
             </Stack>
             <List aria-label="主导航">
-              {links.map((link) => {
-                const Icon = link.icon;
-                const selected = link.to === current.to;
+              {items.map((item) => {
+                const selected = item.id === current?.id;
+                const internal = item.path.startsWith('/');
                 return (
                   <ListItemButton
-                    key={link.to}
-                    component={Link}
-                    to={link.to}
+                    key={item.id}
+                    {...(internal
+                      ? { component: Link, to: item.path }
+                      : { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' })}
                     selected={selected}
                     onClick={() => setMenuOpen(false)}
                   >
                     <ListItemIcon>
-                      <Icon />
+                      <MenuGlyph name={item.icon} />
                     </ListItemIcon>
-                    <ListItemText primary={link.label} />
+                    <ListItemText primary={item.label} />
                   </ListItemButton>
                 );
               })}
