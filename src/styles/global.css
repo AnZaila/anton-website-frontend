@@ -87,10 +87,3 @@ body {
   align-items: center;
 }
 
-.resume-frame {
-  width: 100%;
-  min-height: 70vh;
-  border: 1px solid var(--mui-palette-divider);
-  border-radius: 4px;
-  background: var(--mui-palette-background-paper);
-}

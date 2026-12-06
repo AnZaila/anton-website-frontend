@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorText, getJson, mediaSrc } from '../../api/client';
 import type { Resume } from '../../api/types';
 import { Editor } from '../../components/Editor';
+import { PdfPreview } from '../../components/PdfPreview';
 import { SavedNote } from '../../components/manage/Bits';
 import { ErrorBlock, LoadingBlock } from '../../components/StateView';
 
@@ -101,6 +102,9 @@ export function ResumePanel() {
       ) : (
         <Typography color="text.secondary">还没有 PDF。</Typography>
       )}
+      {query.data.pdfUrl ? (
+        <PdfPreview url={mediaSrc(query.data.pdfUrl)} title={query.data.pdfName || '简历 PDF'} />
+      ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
       <SavedNote open={saved} onClose={() => setSaved(false)} />
     </form>

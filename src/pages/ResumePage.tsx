@@ -7,6 +7,7 @@ import { getJson, mediaSrc } from '../api/client';
 import type { Resume } from '../api/types';
 import { Markdown } from '../components/Markdown';
 import { PageHeader } from '../components/PageHeader';
+import { PdfPreview } from '../components/PdfPreview';
 import { ErrorBlock, LoadingBlock } from '../components/StateView';
 import { useTitle } from '../utils/format';
 
@@ -19,7 +20,7 @@ export function ResumePage() {
 
   return (
     <Stack spacing={2}>
-      <PageHeader title="简历" description="可以直接读，也可以下载 PDF。" />
+      <PageHeader title="简历" />
       {query.isPending ? <LoadingBlock /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data ? (
@@ -37,7 +38,7 @@ export function ResumePage() {
           ) : null}
           {query.data.content ? <Markdown text={query.data.content} /> : null}
           {query.data.pdfUrl ? (
-            <iframe className="resume-frame" title={query.data.pdfName || '简历 PDF'} src={mediaSrc(query.data.pdfUrl)} />
+            <PdfPreview url={mediaSrc(query.data.pdfUrl)} title={query.data.pdfName || '简历 PDF'} />
           ) : null}
         </>
       ) : null}

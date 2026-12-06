@@ -9,6 +9,8 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 import { mediaSrc, errorText, uploadImage } from '../../api/client';
+import { ImageCropDialog } from '../ImageCropDialog';
+import { cropImage } from '../../utils/cropImage';
 
 export function SavedNote({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -52,16 +54,32 @@ export function ImageField({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<string | null>(null);
 
-  async function onFile(file: File | undefined) {
+  function closeCrop() {
+    if (source) URL.revokeObjectURL(source);
+    setSource(null);
+  }
+
+  function onFile(file: File | undefined) {
     if (!file) return;
+    setError(null);
+    setSource(URL.createObjectURL(file));
+  }
+
+  async function confirmCrop(area: Parameters<typeof cropImage>[1]) {
+    if (!source) return;
+    const current = source;
+    setSource(null);
     setBusy(true);
     setError(null);
     try {
-      onChange(await uploadImage(file));
+      const blob = await cropImage(current, area);
+      onChange(await uploadImage(new File([blob], 'image.jpg', { type: 'image/jpeg' })));
     } catch (err) {
       setError(errorText(err));
     } finally {
+      URL.revokeObjectURL(current);
       setBusy(false);
     }
   }
@@ -72,7 +90,7 @@ export function ImageField({
         {label}
       </Typography>
       {url ? (
-        <img src={mediaSrc(url)} alt="" style={{ width: 160, maxWidth: '100%', borderRadius: 4 }} />
+        <img src={mediaSrc(url)} alt="" style={{ width: 220, maxWidth: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 4 }} />
       ) : (
         <Typography color="text.secondary">还没有{label}</Typography>
       )}
@@ -83,7 +101,10 @@ export function ImageField({
             hidden
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif"
-            onChange={(event) => void onFile(event.target.files?.[0])}
+            onChange={(event) => {
+              onFile(event.target.files?.[0]);
+              event.target.value = '';
+            }}
           />
         </Button>
         {url ? (
@@ -97,6 +118,7 @@ export function ImageField({
           {error}
         </Typography>
       ) : null}
+      <ImageCropDialog src={source} onClose={closeCrop} onConfirm={(area) => void confirmCrop(area)} />
     </Stack>
   );
 }

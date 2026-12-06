@@ -48,5 +48,6 @@ export function errorText(error: unknown): string {
     if (typeof message === 'string') return message;
     if (!error.response) return '连不上服务器。先把后端跑起来。';
   }
+  if (error instanceof Error && error.message) return error.message;
   return '没有完成，再试一次。';
 }
