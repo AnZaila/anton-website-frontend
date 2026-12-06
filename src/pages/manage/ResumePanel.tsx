@@ -10,7 +10,8 @@ import type { Resume } from '../../api/types';
 import { Editor } from '../../components/Editor';
 import { PdfPreview } from '../../components/PdfPreview';
 import { SavedNote } from '../../components/manage/Bits';
-import { ErrorBlock, LoadingBlock } from '../../components/StateView';
+import { EditorSkeleton } from '../../components/Skeletons';
+import { ErrorBlock } from '../../components/StateView';
 
 export function ResumePanel() {
   const client = useQueryClient();
@@ -61,7 +62,7 @@ export function ResumePanel() {
     onError: (err) => setError(errorText(err)),
   });
 
-  if (query.isPending) return <LoadingBlock />;
+  if (query.isPending) return <EditorSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
   return (

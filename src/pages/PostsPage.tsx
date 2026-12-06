@@ -10,7 +10,8 @@ import { getJson } from '../api/client';
 import type { Page, Post } from '../api/types';
 import { Cover } from '../components/Cover';
 import { PageHeader } from '../components/PageHeader';
-import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/StateView';
+import { CardListSkeleton } from '../components/Skeletons';
+import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { formatDate, useTitle } from '../utils/format';
 
 export function PostsPage() {
@@ -25,7 +26,7 @@ export function PostsPage() {
   return (
     <Stack spacing={2}>
       <PageHeader title="帖子" />
-      {query.isPending ? <LoadingBlock /> : null}
+      {query.isPending ? <CardListSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && query.data.items.length === 0 ? <EmptyBlock>还没有公开的帖子。</EmptyBlock> : null}
       {query.data?.items.map((post) => (

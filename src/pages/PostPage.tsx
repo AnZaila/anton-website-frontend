@@ -9,7 +9,8 @@ import { getJson } from '../api/client';
 import type { Post } from '../api/types';
 import { Cover } from '../components/Cover';
 import { Markdown } from '../components/Markdown';
-import { ErrorBlock, LoadingBlock } from '../components/StateView';
+import { ArticleSkeleton } from '../components/Skeletons';
+import { ErrorBlock } from '../components/StateView';
 import { formatDate, useTitle } from '../utils/format';
 
 export function PostPage() {
@@ -25,7 +26,7 @@ export function PostPage() {
       <Button component={Link} to="/posts" startIcon={<ArrowBackIcon />} sx={{ alignSelf: 'flex-start' }}>
         返回帖子
       </Button>
-      {query.isPending ? <LoadingBlock /> : null}
+      {query.isPending ? <ArticleSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data ? (
         <article>

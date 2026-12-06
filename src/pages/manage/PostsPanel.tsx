@@ -11,7 +11,8 @@ import type { Page, Post } from '../../api/types';
 import { Editor } from '../../components/Editor';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
-import { ErrorBlock, LoadingBlock } from '../../components/StateView';
+import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { ErrorBlock } from '../../components/StateView';
 
 const empty = {
   title: '',
@@ -100,7 +101,7 @@ export function PostsPanel() {
     onError: (err) => setError(errorText(err)),
   });
 
-  if (list.isPending) return <LoadingBlock />;
+  if (list.isPending) return <ManageEditorSkeleton />;
   if (list.isError) return <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />;
 
   return (

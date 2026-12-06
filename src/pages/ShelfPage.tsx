@@ -11,7 +11,8 @@ import { Link, useSearchParams } from 'react-router';
 import { getJson, mediaSrc } from '../api/client';
 import type { Anime, Game } from '../api/types';
 import { PageHeader } from '../components/PageHeader';
-import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/StateView';
+import { PosterGridSkeleton } from '../components/Skeletons';
+import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { animeStatuses, gameStatuses, labelOf, useTitle } from '../utils/format';
 
 type Kind = 'game' | 'anime';
@@ -51,7 +52,7 @@ export function ShelfPage({ kind }: { kind: Kind }) {
           <Tab key={item.value} value={item.value} label={item.label} />
         ))}
       </Tabs>
-      {query.isPending ? <LoadingBlock /> : null}
+      {query.isPending ? <PosterGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && items.length === 0 ? (
         <EmptyBlock>{selected ? '这个状态下面还没有。' : `还没有收录${meta.title}。`}</EmptyBlock>

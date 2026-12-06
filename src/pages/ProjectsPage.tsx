@@ -11,7 +11,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../api/client';
 import type { Project } from '../api/types';
 import { PageHeader } from '../components/PageHeader';
-import { EmptyBlock, ErrorBlock, LoadingBlock } from '../components/StateView';
+import { ProjectGridSkeleton } from '../components/Skeletons';
+import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { useTitle } from '../utils/format';
 
 export function ProjectsPage() {
@@ -42,7 +43,7 @@ export function ProjectsPage() {
           ))}
         </Stack>
       ) : null}
-      {query.isPending ? <LoadingBlock /> : null}
+      {query.isPending ? <ProjectGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && shown.length === 0 ? <EmptyBlock>还没有放上项目。</EmptyBlock> : null}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>

@@ -8,7 +8,8 @@ import { Link, useParams } from 'react-router';
 import { getJson } from '../api/client';
 import type { Anime, Game } from '../api/types';
 import { Cover } from '../components/Cover';
-import { ErrorBlock, LoadingBlock } from '../components/StateView';
+import { DetailSkeleton } from '../components/Skeletons';
+import { ErrorBlock } from '../components/StateView';
 import { animeStatuses, gameStatuses, labelOf, useTitle } from '../utils/format';
 
 export function ShelfDetailPage({ kind }: { kind: 'game' | 'anime' }) {
@@ -29,7 +30,7 @@ export function ShelfDetailPage({ kind }: { kind: 'game' | 'anime' }) {
       <Button component={Link} to={meta.path} startIcon={<ArrowBackIcon />} sx={{ alignSelf: 'flex-start' }}>
         返回{meta.title}
       </Button>
-      {query.isPending ? <LoadingBlock /> : null}
+      {query.isPending ? <DetailSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {item ? (
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>

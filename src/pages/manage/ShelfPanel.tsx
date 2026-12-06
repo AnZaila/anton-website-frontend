@@ -9,7 +9,8 @@ import { api, errorText, getJson } from '../../api/client';
 import type { Anime, Game } from '../../api/types';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
-import { ErrorBlock, LoadingBlock } from '../../components/StateView';
+import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { ErrorBlock } from '../../components/StateView';
 import { animeStatuses, gameStatuses } from '../../utils/format';
 
 type Kind = 'game' | 'anime';
@@ -98,7 +99,7 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
     onError: (err) => setError(errorText(err)),
   });
 
-  if (query.isPending) return <LoadingBlock />;
+  if (query.isPending) return <ManageEditorSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
   return (

@@ -7,7 +7,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorText, getJson } from '../../api/client';
 import type { Profile } from '../../api/types';
 import { ImageField, SavedNote } from '../../components/manage/Bits';
-import { ErrorBlock, LoadingBlock } from '../../components/StateView';
+import { FormSkeleton } from '../../components/Skeletons';
+import { ErrorBlock } from '../../components/StateView';
 
 const empty: Omit<Profile, 'id' | 'updatedAt'> = {
   name: '',
@@ -55,7 +56,7 @@ export function ProfilePanel() {
     onError: (err) => setError(errorText(err)),
   });
 
-  if (query.isPending) return <LoadingBlock />;
+  if (query.isPending) return <FormSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
   function set<K extends keyof typeof empty>(key: K, value: (typeof empty)[K]) {

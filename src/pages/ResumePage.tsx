@@ -8,7 +8,8 @@ import type { Resume } from '../api/types';
 import { Markdown } from '../components/Markdown';
 import { PageHeader } from '../components/PageHeader';
 import { PdfPreview } from '../components/PdfPreview';
-import { ErrorBlock, LoadingBlock } from '../components/StateView';
+import { ResumeSkeleton } from '../components/Skeletons';
+import { ErrorBlock } from '../components/StateView';
 import { useTitle } from '../utils/format';
 
 export function ResumePage() {
@@ -21,7 +22,7 @@ export function ResumePage() {
   return (
     <Stack spacing={2}>
       <PageHeader title="简历" />
-      {query.isPending ? <LoadingBlock /> : null}
+      {query.isPending ? <ResumeSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data ? (
         <>

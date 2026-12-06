@@ -8,7 +8,8 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
-import { ErrorBlock, LoadingBlock } from './StateView';
+import { PdfSkeleton } from './Skeletons';
+import { ErrorBlock } from './StateView';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -24,7 +25,7 @@ export function PdfPreview({ url, title }: { url: string; title: string }) {
       ) : (
         <Document
           file={url}
-          loading={<LoadingBlock />}
+          loading={<PdfSkeleton />}
           onLoadSuccess={({ numPages }) => {
             setPages(numPages);
             setPage(1);
@@ -32,7 +33,7 @@ export function PdfPreview({ url, title }: { url: string; title: string }) {
           }}
           onLoadError={() => setFailed(true)}
         >
-          <Page pageNumber={page} width={760} />
+          <Page pageNumber={page} width={760} loading={<PdfSkeleton />} />
         </Document>
       )}
       {pages > 1 ? (

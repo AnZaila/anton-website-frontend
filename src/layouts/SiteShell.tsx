@@ -14,6 +14,7 @@ import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
+import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
@@ -24,6 +25,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { getJson } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
 import { MenuGlyph } from '../components/MenuGlyph';
+import { NavSkeleton } from '../components/Skeletons';
 
 function matches(pathname: string, path: string) {
   if (!path.startsWith('/')) return false;
@@ -62,14 +64,18 @@ export function SiteShell() {
       <AppBar position="sticky" color="default" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Container maxWidth="lg">
           <Toolbar disableGutters sx={{ position: 'relative' }}>
-            <Typography
-              component={Link}
-              to="/"
-              variant="h6"
-              sx={{ color: 'text.primary', textDecoration: 'none', fontWeight: 600 }}
-            >
-              {name}
-            </Typography>
+            {profile.isPending ? (
+              <Skeleton width={88} height={32} />
+            ) : (
+              <Typography
+                component={Link}
+                to="/"
+                variant="h6"
+                sx={{ color: 'text.primary', textDecoration: 'none', fontWeight: 600 }}
+              >
+                {name}
+              </Typography>
+            )}
             <Stack
               component="nav"
               direction="row"
@@ -82,6 +88,7 @@ export function SiteShell() {
                 alignItems: 'center',
               }}
             >
+              {menus.isPending ? <NavSkeleton /> : null}
               {items.map((item) => {
                 const selected = item.id === current?.id;
                 const internal = item.path.startsWith('/');
@@ -127,12 +134,22 @@ export function SiteShell() {
             slotProps={{ paper: { sx: { width: '100%', height: '100%' } } }}
           >
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1 }}>
-              <Typography variant="h6">{name}</Typography>
+              {profile.isPending ? <Skeleton width={88} height={32} /> : <Typography variant="h6">{name}</Typography>}
               <IconButton aria-label="关闭菜单" onClick={() => setMenuOpen(false)}>
                 <CloseIcon />
               </IconButton>
             </Stack>
             <List aria-label="主导航">
+              {menus.isPending
+                ? Array.from({ length: 6 }, (_, index) => (
+                    <ListItemButton key={index} disabled>
+                      <ListItemIcon>
+                        <Skeleton variant="circular" width={24} height={24} />
+                      </ListItemIcon>
+                      <ListItemText primary={<Skeleton width={96} />} />
+                    </ListItemButton>
+                  ))
+                : null}
               {items.map((item) => {
                 const selected = item.id === current?.id;
                 const internal = item.path.startsWith('/');
@@ -162,7 +179,11 @@ export function SiteShell() {
       <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', py: 3 }}>
         <Container maxWidth="lg">
           <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-            <Typography color="text.secondary">{profile.data?.name ?? ''}</Typography>
+            {profile.isPending ? (
+              <Skeleton width={72} />
+            ) : (
+              <Typography color="text.secondary">{profile.data?.name ?? ''}</Typography>
+            )}
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               {profile.data?.github ? (
                 <IconButton

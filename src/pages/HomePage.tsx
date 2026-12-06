@@ -11,7 +11,8 @@ import { Link } from 'react-router';
 
 import { getJson, mediaSrc } from '../api/client';
 import type { HomePayload, Project, Skill } from '../api/types';
-import { ErrorBlock, LoadingBlock } from '../components/StateView';
+import { HomeSkeleton } from '../components/Skeletons';
+import { ErrorBlock } from '../components/StateView';
 import { useTitle } from '../utils/format';
 
 export function HomePage() {
@@ -22,7 +23,7 @@ export function HomePage() {
   useTitle(query.data ? query.data.profile.name : '主页');
   const [category, setCategory] = useState('');
 
-  if (query.isPending) return <LoadingBlock />;
+  if (query.isPending) return <HomeSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
   const { profile, skills, projects } = query.data;

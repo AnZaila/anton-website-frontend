@@ -15,7 +15,8 @@ import type { MenuItem as SiteMenu, Role } from '../../api/types';
 import { menuIconOptions } from '../../utils/menuIcons';
 import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
-import { ErrorBlock, LoadingBlock } from '../../components/StateView';
+import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { ErrorBlock } from '../../components/StateView';
 
 const empty = { label: '', path: '/', icon: 'link', sortOrder: '0', visible: true, roleIds: [] as number[] };
 
@@ -87,7 +88,7 @@ export function MenusPanel() {
     onError: (err) => setError(errorText(err)),
   });
 
-  if (query.isPending || roles.isPending) return <LoadingBlock />;
+  if (query.isPending || roles.isPending) return <ManageEditorSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
   if (roles.isError) return <ErrorBlock error={roles.error} onRetry={() => void roles.refetch()} />;
 

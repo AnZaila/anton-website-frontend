@@ -9,7 +9,8 @@ import { api, errorText, getJson } from '../../api/client';
 import type { Skill } from '../../api/types';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
-import { ErrorBlock, LoadingBlock } from '../../components/StateView';
+import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { ErrorBlock } from '../../components/StateView';
 import { levelWord } from '../../utils/format';
 
 const empty = { name: '', category: '', level: '3', sortOrder: '0', iconUrl: '' };
@@ -66,7 +67,7 @@ export function SkillsPanel() {
     onError: (err) => setError(errorText(err)),
   });
 
-  if (query.isPending) return <LoadingBlock />;
+  if (query.isPending) return <ManageEditorSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
   return (
