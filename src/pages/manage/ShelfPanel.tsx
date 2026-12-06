@@ -1,0 +1,193 @@
+import { useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import MenuItem from '@mui/material/MenuItem';
+import TextField from '@mui/material/TextField';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { api, errorText, getJson } from '../../api/client';
+import type { Anime, Game } from '../../api/types';
+import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
+import { ErrorBlock, LoadingBlock } from '../../components/StateView';
+import { animeStatuses, gameStatuses } from '../../lib/format';
+
+type Kind = 'game' | 'anime';
+
+const empty = {
+  title: '',
+  coverUrl: '',
+  description: '',
+  status: '',
+  extra: '',
+  rating: '',
+  sortOrder: '0',
+};
+
+export function ShelfPanel({ kind }: { kind: Kind }) {
+  const meta =
+    kind === 'game'
+      ? { path: '/games', noun: '游戏', extra: '平台', statuses: gameStatuses, initial: 'playing' }
+      : { path: '/anime', noun: '番剧', extra: '集数', statuses: animeStatuses, initial: 'watching' };
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: [kind],
+    queryFn: () => getJson<{ items: Array<Game | Anime> }>(meta.path),
+  });
+  const [editing, setEditing] = useState<number | null>(null);
+  const [form, setForm] = useState({ ...empty, status: meta.initial });
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  function fill(item: Game | Anime) {
+    setEditing(item.id);
+    setForm({
+      title: item.title,
+      coverUrl: item.coverUrl,
+      description: item.description,
+      status: item.status,
+      extra: 'platform' in item ? item.platform : item.episodes ? String(item.episodes) : '',
+      rating: item.rating ? String(item.rating) : '',
+      sortOrder: String(item.sortOrder),
+    });
+  }
+
+  function body() {
+    const shared = {
+      title: form.title,
+      coverUrl: form.coverUrl,
+      description: form.description,
+      status: form.status,
+      rating: form.rating.trim() === '' ? null : Number(form.rating),
+      sortOrder: Number(form.sortOrder) || 0,
+    };
+    if (kind === 'game') return { ...shared, platform: form.extra };
+    return {
+      ...shared,
+      episodes: form.extra.trim() === '' ? null : Number(form.extra),
+    };
+  }
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (editing) return (await api.put(`${meta.path}/${editing}`, body())).data as Game | Anime;
+      return (await api.post(meta.path, body())).data as Game | Anime;
+    },
+    onSuccess: async (item) => {
+      setError(null);
+      setSaved(true);
+      setEditing(item.id);
+      await client.invalidateQueries({ queryKey: [kind] });
+      await client.invalidateQueries({ queryKey: ['home'] });
+    },
+    onError: (err) => setError(errorText(err)),
+  });
+
+  const remove = useMutation({
+    mutationFn: async () => {
+      if (editing) await api.delete(`${meta.path}/${editing}`);
+    },
+    onSuccess: async () => {
+      setConfirming(false);
+      setEditing(null);
+      setForm({ ...empty, status: meta.initial });
+      await client.invalidateQueries({ queryKey: [kind] });
+      await client.invalidateQueries({ queryKey: ['home'] });
+    },
+    onError: (err) => setError(errorText(err)),
+  });
+
+  if (query.isPending) return <LoadingBlock />;
+  if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
+
+  return (
+    <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
+      <div>
+        <button
+          className="pick"
+          type="button"
+          onClick={() => {
+            setEditing(null);
+            setForm({ ...empty, status: meta.initial });
+          }}
+        >
+          新{meta.noun}
+        </button>
+        {query.data.items.map((item) => (
+          <button
+            className="pick"
+            key={item.id}
+            type="button"
+            aria-current={editing === item.id}
+            onClick={() => fill(item)}
+          >
+            {item.title}
+          </button>
+        ))}
+      </div>
+      <form
+        className="grid max-w-2xl gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <TextField label="名称" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
+        <TextField
+          select
+          label="状态"
+          value={form.status}
+          onChange={(event) => setForm({ ...form, status: event.target.value })}
+        >
+          {meta.statuses.map((status) => (
+            <MenuItem key={status.value} value={status.value}>
+              {status.label}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          label={meta.extra}
+          value={form.extra}
+          onChange={(event) => setForm({ ...form, extra: event.target.value })}
+        />
+        <TextField
+          label="评分，1 到 10，可以留空"
+          value={form.rating}
+          onChange={(event) => setForm({ ...form, rating: event.target.value })}
+        />
+        <TextField
+          label="排序"
+          type="number"
+          value={form.sortOrder}
+          onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
+        />
+        <TextField
+          label="描述"
+          value={form.description}
+          multiline
+          minRows={4}
+          onChange={(event) => setForm({ ...form, description: event.target.value })}
+        />
+        <ImageField url={form.coverUrl} onChange={(coverUrl) => setForm({ ...form, coverUrl })} />
+        {error ? <Alert severity="error">{error}</Alert> : null}
+        <div className="row-actions">
+          <Button type="submit" variant="contained" disabled={save.isPending}>
+            保存
+          </Button>
+          {editing ? (
+            <Button color="error" onClick={() => setConfirming(true)}>
+              删除
+            </Button>
+          ) : null}
+        </div>
+      </form>
+      <SavedNote open={saved} onClose={() => setSaved(false)} />
+      <ConfirmDelete
+        open={confirming}
+        pending={remove.isPending}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => remove.mutate()}
+      />
+    </div>
+  );
+}

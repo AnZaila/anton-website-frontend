@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Button from '@mui/material/Button';
+import TextField from '@mui/material/TextField';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { api, errorText, getJson } from '../../api/client';
+import type { Profile } from '../../api/types';
+import { ImageField, SavedNote } from '../../components/manage/Bits';
+import { ErrorBlock, LoadingBlock } from '../../components/StateView';
+
+const empty: Omit<Profile, 'id' | 'updatedAt'> = {
+  name: '',
+  title: '',
+  bio: '',
+  location: '',
+  email: '',
+  github: '',
+  avatarUrl: '',
+};
+
+export function ProfilePanel() {
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: ['profile'],
+    queryFn: () => getJson<Profile>('/profile'),
+  });
+  const [draft, setDraft] = useState<typeof empty | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const form = draft ?? (query.data
+    ? {
+        name: query.data.name,
+        title: query.data.title,
+        bio: query.data.bio,
+        location: query.data.location,
+        email: query.data.email,
+        github: query.data.github,
+        avatarUrl: query.data.avatarUrl,
+      }
+    : empty);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.put<Profile>('/profile', form);
+      return data;
+    },
+    onSuccess: async (profile) => {
+      setError(null);
+      setSaved(true);
+      setDraft(null);
+      await client.setQueryData(['profile'], profile);
+      await client.invalidateQueries({ queryKey: ['home'] });
+    },
+    onError: (err) => setError(errorText(err)),
+  });
+
+  if (query.isPending) return <LoadingBlock />;
+  if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
+
+  function set<K extends keyof typeof empty>(key: K, value: (typeof empty)[K]) {
+    setDraft({ ...form, [key]: value });
+  }
+
+  return (
+    <form
+      className="grid max-w-2xl gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate();
+      }}
+    >
+      <TextField label="名字" value={form.name} onChange={(event) => set('name', event.target.value)} />
+      <TextField
+        label="一句话"
+        value={form.title}
+        onChange={(event) => set('title', event.target.value)}
+      />
+      <TextField
+        label="介绍"
+        value={form.bio}
+        multiline
+        minRows={4}
+        onChange={(event) => set('bio', event.target.value)}
+      />
+      <TextField
+        label="所在地"
+        value={form.location}
+        onChange={(event) => set('location', event.target.value)}
+      />
+      <TextField label="邮箱" value={form.email} onChange={(event) => set('email', event.target.value)} />
+      <TextField
+        label="GitHub"
+        value={form.github}
+        onChange={(event) => set('github', event.target.value)}
+      />
+      <ImageField url={form.avatarUrl} onChange={(avatarUrl) => set('avatarUrl', avatarUrl)} />
+      {error ? <Alert severity="error">{error}</Alert> : null}
+      <div>
+        <Button type="submit" variant="contained" disabled={save.isPending}>
+          保存资料
+        </Button>
+      </div>
+      <SavedNote open={saved} onClose={() => setSaved(false)} />
+    </form>
+  );
+}

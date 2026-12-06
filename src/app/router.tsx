@@ -1,0 +1,55 @@
+import { Navigate, createBrowserRouter, RouterProvider } from 'react-router';
+
+import { SiteShell } from '../components/SiteShell';
+import { HomePage } from '../pages/HomePage';
+import { NotFoundPage } from '../pages/NotFoundPage';
+import { PostPage } from '../pages/PostPage';
+import { PostsPage } from '../pages/PostsPage';
+import { ProjectsPage } from '../pages/ProjectsPage';
+import { ResumePage } from '../pages/ResumePage';
+import { ShelfDetailPage } from '../pages/ShelfDetailPage';
+import { ShelfPage } from '../pages/ShelfPage';
+import { ManageLayout } from '../pages/manage/ManageLayout';
+import { PostsPanel } from '../pages/manage/PostsPanel';
+import { ProfilePanel } from '../pages/manage/ProfilePanel';
+import { ProjectsPanel } from '../pages/manage/ProjectsPanel';
+import { ResumePanel } from '../pages/manage/ResumePanel';
+import { ShelfPanel } from '../pages/manage/ShelfPanel';
+import { SkillsPanel } from '../pages/manage/SkillsPanel';
+
+const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <SiteShell />,
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'posts', element: <PostsPage /> },
+      { path: 'posts/:slug', element: <PostPage /> },
+      { path: 'projects', element: <ProjectsPage /> },
+      { path: 'games', element: <ShelfPage kind="game" /> },
+      { path: 'games/:id', element: <ShelfDetailPage kind="game" /> },
+      { path: 'anime', element: <ShelfPage kind="anime" /> },
+      { path: 'anime/:id', element: <ShelfDetailPage kind="anime" /> },
+      { path: 'resume', element: <ResumePage /> },
+      {
+        path: 'manage',
+        element: <ManageLayout />,
+        children: [
+          { index: true, element: <Navigate to="profile" replace /> },
+          { path: 'profile', element: <ProfilePanel /> },
+          { path: 'skills', element: <SkillsPanel /> },
+          { path: 'posts', element: <PostsPanel /> },
+          { path: 'projects', element: <ProjectsPanel /> },
+          { path: 'games', element: <ShelfPanel kind="game" /> },
+          { path: 'anime', element: <ShelfPanel kind="anime" /> },
+          { path: 'resume', element: <ResumePanel /> },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+]);
+
+export function AppRouter() {
+  return <RouterProvider router={router} />;
+}
