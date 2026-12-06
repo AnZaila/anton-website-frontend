@@ -11,11 +11,9 @@ import MenuIcon from '@mui/icons-material/Menu';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import ListItemText from '@mui/material/ListItemText';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -86,7 +84,6 @@ export function ManageLayout() {
   const client = useQueryClient();
   const token = useAdminToken();
   const location = useLocation();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   useTitle('管理');
   const current = sections.find((section) => location.pathname.endsWith(`/manage/${section.id}`)) ?? sections[0];
 
@@ -109,62 +106,27 @@ export function ManageLayout() {
           退出
         </Button>
       </Stack>
-      <Stack
-        component="nav"
-        direction="row"
-        spacing={1}
-        useFlexGap
+      <Tabs
+        value={current.id}
         aria-label="管理分区"
-        sx={{ display: { xs: 'none', md: 'flex' }, flexWrap: 'wrap' }}
+        variant="scrollable"
+        scrollButtons="auto"
       >
         {sections.map((section) => {
           const Icon = section.icon;
-          const selected = section.id === current.id;
           return (
-            <Button
+            <Tab
               key={section.id}
+              value={section.id}
+              label={section.label}
+              icon={<Icon />}
+              iconPosition="start"
               component={Link}
               to={`/manage/${section.id}`}
-              variant={selected ? 'contained' : 'outlined'}
-              startIcon={<Icon />}
-              aria-current={selected ? 'page' : undefined}
-            >
-              {section.label}
-            </Button>
+            />
           );
         })}
-      </Stack>
-      <Box sx={{ display: { md: 'none' } }}>
-        <Button
-          variant="outlined"
-          startIcon={<MenuIcon />}
-          aria-haspopup="true"
-          aria-expanded={anchor ? true : undefined}
-          aria-controls={anchor ? 'manage-nav' : undefined}
-          onClick={(event) => setAnchor(event.currentTarget)}
-        >
-          {current.label}
-        </Button>
-        <Menu id="manage-nav" anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
-          {sections.map((section) => {
-            const Icon = section.icon;
-            return (
-              <MenuItem
-                key={section.id}
-                component={Link}
-                to={`/manage/${section.id}`}
-                selected={section.id === current.id}
-                onClick={() => setAnchor(null)}
-              >
-                <ListItemIcon>
-                  <Icon fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>{section.label}</ListItemText>
-              </MenuItem>
-            );
-          })}
-        </Menu>
-      </Box>
+      </Tabs>
       <Outlet />
     </Stack>
   );
