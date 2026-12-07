@@ -216,6 +216,19 @@ export function SiteShell() {
             >
               {dark ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
             </IconButton>
+            {profile.isPending ? <Skeleton variant="circular" width={40} height={40} /> : null}
+            {profile.data?.github ? (
+              <IconButton
+                component="a"
+                href={profile.data.github}
+                target="_blank"
+                rel="noreferrer"
+                color="inherit"
+                aria-label="GitHub"
+              >
+                <GitHubIcon />
+              </IconButton>
+            ) : null}
             <IconButton
               color="inherit"
               aria-label="打开菜单"
