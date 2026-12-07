@@ -154,7 +154,18 @@ function SkillTile({ skill }: { skill: Skill }) {
       </Box>
       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', justifyContent: 'center', px: 1, pb: 1.5 }}>
         <Typography variant="body2">{skill.name}</Typography>
-        {skill.url ? <OpenInNewOutlinedIcon sx={{ fontSize: 14, color: 'text.secondary' }} /> : null}
+        {skill.url ? (
+          <OpenInNewOutlinedIcon
+            sx={{
+              fontSize: 14,
+              color: 'text.secondary',
+              opacity: 0,
+              transition: 'opacity 150ms ease',
+              '.MuiCard-root:hover &, .MuiCard-root:focus-within &': { opacity: 1 },
+              '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+            }}
+          />
+        ) : null}
       </Stack>
     </>
   );
