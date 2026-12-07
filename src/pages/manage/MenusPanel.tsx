@@ -11,7 +11,7 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { MenuItem as SiteMenu, MenuPlacement, Role } from '../../api/types';
+import type { MenuItem as SiteMenu, MenuKind, Role } from '../../api/types';
 import { menuIconOptions } from '../../utils/menuIcons';
 import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
 import { MenuTree } from '../../components/manage/MenuTree';
@@ -22,15 +22,15 @@ const empty = {
   label: '',
   path: '/',
   icon: 'link',
-  placement: 'site' as MenuPlacement,
+  kind: 'menu' as MenuKind,
   parentId: '',
   sortOrder: '0',
   visible: true,
   roleIds: [] as number[],
 };
 
-function blank(roleIds: number[], placement: MenuPlacement = 'site') {
-  return { ...empty, roleIds, placement };
+function blank(roleIds: number[]) {
+  return { ...empty, roleIds };
 }
 
 function descendantIds(items: SiteMenu[], id: number) {
@@ -71,9 +71,9 @@ export function MenusPanel() {
   function payload() {
     return {
       label: form.label,
-      path: form.path,
+      path: form.kind === 'directory' ? form.path.trim() : form.path.trim(),
       icon: form.icon,
-      placement: form.placement,
+      kind: form.kind,
       parentId: form.parentId === '' ? null : Number(form.parentId),
       sortOrder: Number(form.sortOrder) || 0,
       visible: form.visible,
@@ -94,7 +94,7 @@ export function MenusPanel() {
       setError(null);
       setSaved(true);
       setEditing(null);
-      setForm(blank(roles.data?.items.map((role) => role.id) ?? [], form.placement));
+      setForm(blank(roles.data?.items.map((role) => role.id) ?? []));
       await refresh();
     },
     onError: (err) => setError(errorText(err)),
@@ -106,7 +106,7 @@ export function MenusPanel() {
       setRemoveId(null);
       if (editing === removeId) {
         setEditing(null);
-        setForm(blank(roles.data?.items.map((role) => role.id) ?? [], form.placement));
+        setForm(blank(roles.data?.items.map((role) => role.id) ?? []));
       }
       await refresh();
     },
@@ -124,15 +124,10 @@ export function MenusPanel() {
     blocked.add(editing);
     for (const id of descendantIds(menuItems, editing)) blocked.add(id);
   }
-  const parents = menuItems.filter((item) => item.placement === form.placement && !blocked.has(item.id));
-  const selectedTreeId = editing ? String(editing) : form.placement === 'manage' ? 'group-manage' : 'group-site';
+  const parents = menuItems.filter((item) => item.kind === 'directory' && !blocked.has(item.id));
+  const childCount = editing ? menuItems.filter((item) => item.parentId === editing).length : 0;
 
   function choose(id: string) {
-    if (id === 'group-site' || id === 'group-manage') {
-      setEditing(null);
-      setForm(blank(roleIds, id === 'group-manage' ? 'manage' : 'site'));
-      return;
-    }
     const item = menuItems.find((entry) => entry.id === Number(id));
     if (!item) return;
     setEditing(item.id);
@@ -140,7 +135,7 @@ export function MenusPanel() {
       label: item.label,
       path: item.path,
       icon: item.icon,
-      placement: item.placement,
+      kind: item.kind,
       parentId: item.parentId == null ? '' : String(item.parentId),
       sortOrder: String(item.sortOrder),
       visible: item.visible,
@@ -148,13 +143,18 @@ export function MenusPanel() {
     });
   }
 
+  function startNew() {
+    setEditing(null);
+    setForm(blank(roleIds));
+  }
+
   return (
     <div className="grid items-start gap-8 md:grid-cols-[18rem_minmax(0,1fr)]">
       <div>
-        <Button variant="outlined" onClick={() => choose(form.placement === 'manage' ? 'group-manage' : 'group-site')} sx={{ mb: 1 }}>
-          新菜单
+        <Button variant="outlined" onClick={startNew} sx={{ mb: 1 }}>
+          新建
         </Button>
-        <MenuTree items={menuItems} selectedId={selectedTreeId} onSelect={choose} />
+        <MenuTree items={menuItems} selectedId={editing ? String(editing) : null} onSelect={choose} />
       </div>
       <form
         className="grid max-w-xl gap-4"
@@ -163,24 +163,27 @@ export function MenusPanel() {
           save.mutate();
         }}
       >
+        <TextField
+          select
+          label="类型"
+          value={form.kind}
+          onChange={(event) => setForm({ ...form, kind: event.target.value as MenuKind })}
+        >
+          <MenuItem value="directory">目录</MenuItem>
+          <MenuItem value="menu" disabled={childCount > 0}>
+            菜单
+          </MenuItem>
+        </TextField>
         <TextField label="名称" value={form.label} onChange={(event) => setForm({ ...form, label: event.target.value })} />
         <TextField
-          label="路径，站内以 / 开头"
+          label={form.kind === 'directory' ? '路径，可以留空' : '路径，站内以 / 开头'}
           value={form.path}
           onChange={(event) => setForm({ ...form, path: event.target.value })}
+          required={form.kind === 'menu'}
         />
         <TextField
           select
-          label="位置"
-          value={form.placement}
-          onChange={(event) => setForm({ ...form, placement: event.target.value as MenuPlacement, parentId: '' })}
-        >
-          <MenuItem value="site">站点导航</MenuItem>
-          <MenuItem value="manage">管理分区</MenuItem>
-        </TextField>
-        <TextField
-          select
-          label="上级菜单"
+          label="上级目录"
           value={form.parentId}
           onChange={(event) => setForm({ ...form, parentId: event.target.value })}
         >
@@ -211,7 +214,7 @@ export function MenusPanel() {
         />
         <div>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-            最外层会出现在站点导航或管理页标签上。选了上级后，就收在那一项下面。访客是未登录，管理员是输入密钥之后。
+            目录用来收纳菜单。菜单放进目录后就出现在那一项下面，不选上级则留在最外层。访客是未登录，管理员是输入密钥之后。
           </Typography>
           <FormGroup row>
             {roles.data.items.map((role) => (
@@ -239,7 +242,7 @@ export function MenusPanel() {
           control={
             <Switch checked={form.visible} onChange={(_event, visible) => setForm({ ...form, visible })} />
           }
-          label={form.placement === 'manage' ? '在管理页显示' : '在导航里显示'}
+          label="显示"
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">

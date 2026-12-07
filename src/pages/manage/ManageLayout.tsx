@@ -18,16 +18,25 @@ import { MenuGlyph } from '../../components/MenuGlyph';
 import { setToken, useAdminToken } from '../../store/auth';
 import { useTitle } from '../../utils/format';
 
-function rootOf(item: MenuItem, items: MenuItem[]) {
-  let current = item;
+function tabOf(pathname: string, items: MenuItem[], directoryId: number) {
+  const matched = items
+    .filter(
+      (item) =>
+        item.path.startsWith('/') &&
+        item.path !== '/manage' &&
+        (pathname === item.path || pathname.startsWith(`${item.path}/`)),
+    )
+    .sort((left, right) => right.path.length - left.path.length)[0];
+  if (!matched) return undefined;
+  let current = matched;
   const seen = new Set<number>();
-  while (current.parentId != null && !seen.has(current.id)) {
+  while (current.parentId != null && current.parentId !== directoryId && !seen.has(current.id)) {
     seen.add(current.id);
     const parent = items.find((entry) => entry.id === current.parentId);
-    if (!parent) break;
+    if (!parent) return undefined;
     current = parent;
   }
-  return current;
+  return current.parentId === directoryId ? current : undefined;
 }
 
 function LoginGate() {
@@ -82,16 +91,18 @@ export function ManageLayout() {
   const location = useLocation();
   useTitle('管理');
   const menus = useQuery({
-    queryKey: ['menus', 'manage'],
-    queryFn: () => getJson<{ items: MenuItem[] }>('/menus?placement=manage'),
+    queryKey: ['menus', 'desk'],
+    queryFn: () => getJson<{ items: MenuItem[] }>('/menus'),
     enabled: Boolean(token),
   });
   const items = menus.data?.items ?? [];
-  const roots = items.filter((item) => item.parentId == null);
-  const matched = items
-    .filter((item) => item.path.startsWith('/') && (location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)))
-    .sort((left, right) => right.path.length - left.path.length)[0];
-  const current = matched ? rootOf(matched, items) : undefined;
+  const manageDir = items.find((item) => item.kind === 'directory' && item.path === '/manage');
+  const tabs = manageDir
+    ? items
+        .filter((item) => item.parentId === manageDir.id)
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+    : [];
+  const current = manageDir ? tabOf(location.pathname, items, manageDir.id) : undefined;
 
   if (!token) return <LoginGate />;
 
@@ -113,10 +124,11 @@ export function ManageLayout() {
         </Button>
       </Stack>
       {menus.isPending ? <Skeleton variant="rounded" height={48} /> : null}
-      {roots.length > 0 ? (
-        <Tabs value={current && roots.some((item) => item.id === current.id) ? current.id : false} aria-label="管理分区" variant="scrollable" scrollButtons="auto">
-          {roots.map((item) => {
+      {tabs.length > 0 ? (
+        <Tabs value={current && tabs.some((item) => item.id === current.id) ? current.id : false} aria-label="管理分区" variant="scrollable" scrollButtons="auto">
+          {tabs.map((item) => {
             const internal = item.path.startsWith('/');
+            const external = /^https?:\/\/\S+$/.test(item.path);
             return (
               <Tab
                 key={item.id}
@@ -126,7 +138,9 @@ export function ManageLayout() {
                 iconPosition="start"
                 {...(internal
                   ? { component: Link, to: item.path }
-                  : { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' })}
+                  : external
+                    ? { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' }
+                    : {})}
               />
             );
           })}

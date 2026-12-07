@@ -36,8 +36,9 @@ function matches(pathname: string, path: string) {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
-function childMenus(items: MenuItem[], parentId: number) {
-  return items.filter((item) => item.parentId === parentId);
+function childMenus(items: MenuItem[], parent: MenuItem) {
+  if (parent.path === '/manage') return [];
+  return items.filter((item) => item.parentId === parent.id);
 }
 
 function sameBranch(item: MenuItem, current: MenuItem | undefined, items: MenuItem[]) {
@@ -53,13 +54,15 @@ function sameBranch(item: MenuItem, current: MenuItem | undefined, items: MenuIt
 }
 
 function linkProps(path: string) {
-  return path.startsWith('/')
-    ? { component: Link, to: path }
-    : { component: 'a' as const, href: path, target: '_blank', rel: 'noreferrer' };
+  if (path.startsWith('/')) return { component: Link, to: path };
+  if (/^https?:\/\/\S+$/.test(path)) {
+    return { component: 'a' as const, href: path, target: '_blank', rel: 'noreferrer' };
+  }
+  return {};
 }
 
 function NavBranch({ item, items, current }: { item: MenuItem; items: MenuItem[]; current: MenuItem | undefined }) {
-  const children = childMenus(items, item.id);
+  const children = childMenus(items, item);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const selected = sameBranch(item, current, items);
   if (children.length === 0) {
@@ -88,9 +91,11 @@ function NavBranch({ item, items, current }: { item: MenuItem; items: MenuItem[]
         {item.label}
       </Button>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
-        <NavMenuItem {...linkProps(item.path)} onClick={() => setAnchor(null)}>
-          {item.label}
-        </NavMenuItem>
+        {item.path ? (
+          <NavMenuItem {...linkProps(item.path)} onClick={() => setAnchor(null)}>
+            {item.label}
+          </NavMenuItem>
+        ) : null}
         {children.map((child) => (
           <NavMenuItem
             key={child.id}
@@ -134,7 +139,9 @@ function DrawerBranch({
           </ListItemIcon>
           <ListItemText primary={item.label} />
         </ListItemButton>
-        <DrawerBranch items={items} parentId={item.id} current={current} depth={depth + 1} onClose={onClose} />
+        {item.path === '/manage' ? null : (
+          <DrawerBranch items={items} parentId={item.id} current={current} depth={depth + 1} onClose={onClose} />
+        )}
       </Box>
     ));
 }

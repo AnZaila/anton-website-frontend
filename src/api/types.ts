@@ -4,14 +4,14 @@ export type Role = {
   name: string;
 };
 
-export type MenuPlacement = 'site' | 'manage';
+export type MenuKind = 'directory' | 'menu';
 
 export type MenuItem = {
   id: number;
   label: string;
   path: string;
   icon: string;
-  placement: MenuPlacement;
+  kind: MenuKind;
   parentId: number | null;
   sortOrder: number;
   visible: boolean;
