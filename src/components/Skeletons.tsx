@@ -57,10 +57,10 @@ export function HomeSkeleton() {
 export function CardListSkeleton() {
   return (
     <Frame>
-      <Stack spacing={2}>
-        {Array.from({ length: 3 }, (_, index) => (
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
+        {Array.from({ length: 4 }, (_, index) => (
           <Stack key={index} direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
-            <Skeleton variant="rounded" sx={{ width: { xs: '100%', md: 240 }, height: 'auto', aspectRatio: '4 / 3' }} />
+            <Skeleton variant="rounded" sx={{ width: { xs: '100%', md: 180 }, height: 'auto', aspectRatio: '4 / 3' }} />
             <Stack spacing={1} sx={{ flex: 1, width: '100%' }}>
               <Skeleton width="46%" height={32} />
               <Skeleton width={96} />
@@ -68,7 +68,7 @@ export function CardListSkeleton() {
             </Stack>
           </Stack>
         ))}
-      </Stack>
+      </Box>
     </Frame>
   );
 }

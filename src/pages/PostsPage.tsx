@@ -30,8 +30,9 @@ export function PostsPage() {
       {query.isPending ? <CardListSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && query.data.items.length === 0 ? <EmptyBlock>还没有公开的帖子。</EmptyBlock> : null}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
       {query.data?.items.map((post) => (
-        <Card key={post.id} variant="outlined">
+        <Card key={post.id} variant="outlined" sx={{ height: '100%' }}>
           <CardContent>
             <Stack
               direction={{ xs: 'column', md: 'row' }}
@@ -39,7 +40,7 @@ export function PostsPage() {
               sx={{ alignItems: { md: 'flex-start' } }}
             >
               {post.coverUrl ? (
-                <Box sx={{ width: { xs: '100%', md: 240 }, flexShrink: 0 }}>
+                <Box sx={{ width: { xs: '100%', md: 180 }, flexShrink: 0 }}>
                   <Cover src={post.coverUrl} title={post.title} wide />
                 </Box>
               ) : null}
@@ -61,6 +62,7 @@ export function PostsPage() {
           </CardContent>
         </Card>
       ))}
+      </Box>
       {query.data && query.data.total > query.data.pageSize ? (
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}>
