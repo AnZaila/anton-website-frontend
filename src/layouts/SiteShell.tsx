@@ -211,6 +211,13 @@ export function SiteShell() {
             <Box sx={{ flex: 1 }} />
             <IconButton
               color="inherit"
+              aria-label={dark ? '切换到浅色' : '切换到深色'}
+              onClick={() => setMode(dark ? 'light' : 'dark')}
+            >
+              {dark ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
+            </IconButton>
+            <IconButton
+              color="inherit"
               aria-label="打开菜单"
               aria-expanded={menuOpen}
               aria-controls="site-nav"
@@ -219,20 +226,13 @@ export function SiteShell() {
             >
               <MenuIcon />
             </IconButton>
-            <IconButton
-              color="inherit"
-              aria-label={dark ? '切换到浅色' : '切换到深色'}
-              onClick={() => setMode(dark ? 'light' : 'dark')}
-            >
-              {dark ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
-            </IconButton>
           </Toolbar>
           <Drawer
             id="site-nav"
-            anchor="top"
+            anchor="right"
             open={menuOpen}
             onClose={() => setMenuOpen(false)}
-            slotProps={{ paper: { sx: { width: '100%', height: '100%' } } }}
+            slotProps={{ paper: { sx: { width: 'min(20rem, 100%)' } } }}
           >
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1 }}>
               {profile.isPending ? <Skeleton width={88} height={32} /> : <Typography variant="h6">{name}</Typography>}

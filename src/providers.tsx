@@ -12,7 +12,10 @@ const queryClient = new QueryClient({
 
 const theme = createTheme({
   cssVariables: { colorSchemeSelector: 'class' },
-  colorSchemes: { light: true, dark: true },
+  colorSchemes: {
+    light: { palette: { AppBar: { defaultBg: '#fff' } } },
+    dark: true,
+  },
   typography: {
     fontFamily: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
     button: { textTransform: 'none', fontWeight: 500 },
