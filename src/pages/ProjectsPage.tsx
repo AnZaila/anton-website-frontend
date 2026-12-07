@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { getJson } from '../api/client';
 import type { Project } from '../api/types';
+import { Cover } from '../components/Cover';
 import { PageHeader } from '../components/PageHeader';
 import { ProjectGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
@@ -46,22 +47,31 @@ export function ProjectsPage() {
       {query.isPending ? <ProjectGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && shown.length === 0 ? <EmptyBlock>还没有放上项目。</EmptyBlock> : null}
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
         {shown.map((project) => {
           const body = (
             <CardContent>
-              <Typography variant="subtitle1">{project.name}</Typography>
-              {project.summary ? (
-                <Typography variant="body2" color="text.secondary">
-                  {project.summary}
-                </Typography>
-              ) : null}
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={2}
+                sx={{ alignItems: { md: 'flex-start' } }}
+              >
+                {project.coverUrl ? (
+                  <Box sx={{ width: { xs: '100%', md: 180 }, flexShrink: 0 }}>
+                    <Cover src={project.coverUrl} title={project.name} wide />
+                  </Box>
+                ) : null}
+                <Stack spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography variant="h5">{project.name}</Typography>
+                  <Typography>{project.summary}</Typography>
+                </Stack>
+              </Stack>
             </CardContent>
           );
           return (
-            <Card key={project.id} variant="outlined">
+            <Card key={project.id} variant="outlined" sx={{ height: '100%' }}>
               {project.url ? (
-                <CardActionArea component="a" href={project.url} target="_blank" rel="noreferrer">
+                <CardActionArea component="a" href={project.url} target="_blank" rel="noreferrer" sx={{ height: '100%', alignItems: 'stretch' }}>
                   {body}
                 </CardActionArea>
               ) : (

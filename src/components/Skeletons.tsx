@@ -76,9 +76,15 @@ export function CardListSkeleton() {
 export function ProjectGridSkeleton() {
   return (
     <Frame>
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
         {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} variant="rounded" height={88} />
+          <Stack key={index} direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
+            <Skeleton variant="rounded" sx={{ width: { xs: '100%', md: 180 }, height: 'auto', aspectRatio: '4 / 3' }} />
+            <Stack spacing={1} sx={{ flex: 1, width: '100%' }}>
+              <Skeleton width="46%" height={32} />
+              {lines(2)}
+            </Stack>
+          </Stack>
         ))}
       </Box>
     </Frame>
