@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import CloseIcon from '@mui/icons-material/Close';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import GitHubIcon from '@mui/icons-material/GitHub';
@@ -24,10 +24,30 @@ import Typography from '@mui/material/Typography';
 import { useColorScheme } from '@mui/material/styles';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation } from 'react-router';
-import { getJson } from '../api/client';
+import { getJson, mediaSrc } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
 import { MenuGlyph } from '../components/MenuGlyph';
 import { NavSkeleton } from '../components/Skeletons';
+
+function siteLogo(profile: Profile | undefined) {
+  return profile?.logoUrl || '/logo.png';
+}
+
+function SiteMark({ name, logo, compact = false }: { name: string; logo: string; compact?: boolean }) {
+  return (
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+      <Box
+        component="img"
+        src={mediaSrc(logo)}
+        alt=""
+        sx={{ width: compact ? 24 : 32, height: compact ? 24 : 32, objectFit: 'contain', flexShrink: 0 }}
+      />
+      <Typography variant={compact ? 'body1' : 'h6'} color={compact ? 'text.secondary' : 'inherit'} sx={{ fontWeight: compact ? 400 : 600 }}>
+        {name}
+      </Typography>
+    </Stack>
+  );
+}
 
 function matches(pathname: string, path: string) {
   if (!path.startsWith('/')) return false;
@@ -164,10 +184,25 @@ export function SiteShell() {
     queryFn: () => getJson<{ items: MenuItem[] }>('/menus'),
   });
   const name = profile.data?.name || '主页';
+  const logo = siteLogo(profile.data);
   const items = menus.data?.items ?? [];
   const current = currentItem(location.pathname, items);
   const dark = mode === 'dark';
   const mapFill = location.pathname === '/places';
+
+  useEffect(() => {
+    const href = profile.data?.logoUrl
+      ? `/api/profile/favicon.ico?v=${encodeURIComponent(profile.data.updatedAt)}`
+      : '/favicon.ico';
+    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.type = 'image/x-icon';
+    link.href = href;
+  }, [profile.data?.logoUrl, profile.data?.updatedAt]);
 
   return (
     <Box
@@ -184,16 +219,11 @@ export function SiteShell() {
         <Container maxWidth="lg">
           <Toolbar disableGutters sx={{ position: 'relative' }}>
             {profile.isPending ? (
-              <Skeleton width={88} height={32} />
+              <Skeleton width={120} height={32} />
             ) : (
-              <Typography
-                component={Link}
-                to="/"
-                variant="h6"
-                sx={{ color: 'text.primary', textDecoration: 'none', fontWeight: 600 }}
-              >
-                {name}
-              </Typography>
+              <Box component={Link} to="/" sx={{ color: 'text.primary', textDecoration: 'none' }}>
+                <SiteMark name={name} logo={logo} />
+              </Box>
             )}
             <Stack
               component="nav"
@@ -254,7 +284,7 @@ export function SiteShell() {
             slotProps={{ paper: { sx: { width: 'min(20rem, 100%)' } } }}
           >
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1 }}>
-              {profile.isPending ? <Skeleton width={88} height={32} /> : <Typography variant="h6">{name}</Typography>}
+              {profile.isPending ? <Skeleton width={120} height={32} /> : <SiteMark name={name} logo={logo} />}
               <IconButton aria-label="关闭菜单" onClick={() => setMenuOpen(false)}>
                 <CloseIcon />
               </IconButton>
@@ -299,7 +329,7 @@ export function SiteShell() {
             {profile.isPending ? (
               <Skeleton width={72} />
             ) : (
-              <Typography color="text.secondary">{profile.data?.name ?? ''}</Typography>
+              <SiteMark name={profile.data?.name ?? ''} logo={logo} compact />
             )}
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               {profile.data?.github ? (

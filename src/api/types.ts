@@ -27,6 +27,7 @@ export type Profile = {
   email: string;
   github: string;
   avatarUrl: string;
+  logoUrl: string;
   updatedAt: string;
 };
 

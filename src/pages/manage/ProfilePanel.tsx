@@ -18,6 +18,7 @@ const empty: Omit<Profile, 'id' | 'updatedAt'> = {
   email: '',
   github: '',
   avatarUrl: '',
+  logoUrl: '',
 };
 
 export function ProfilePanel() {
@@ -38,6 +39,7 @@ export function ProfilePanel() {
         email: query.data.email,
         github: query.data.github,
         avatarUrl: query.data.avatarUrl,
+        logoUrl: query.data.logoUrl,
       }
     : empty);
 
@@ -95,6 +97,7 @@ export function ProfilePanel() {
         value={form.github}
         onChange={(event) => set('github', event.target.value)}
       />
+      <ImageField label="标志" ratio="1:1" url={form.logoUrl} onChange={(logoUrl) => set('logoUrl', logoUrl)} />
       <ImageField label="照片" ratio="3:4" url={form.avatarUrl} onChange={(avatarUrl) => set('avatarUrl', avatarUrl)} />
       {error ? <Alert severity="error">{error}</Alert> : null}
       <div>
