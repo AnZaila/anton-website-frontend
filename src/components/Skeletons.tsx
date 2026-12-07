@@ -123,8 +123,8 @@ export function ArticleSkeleton() {
 export function DetailSkeleton() {
   return (
     <Frame>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
-        <Skeleton variant="rounded" sx={{ width: { xs: '100%', sm: 240 }, height: 'auto', aspectRatio: '3 / 4' }} />
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{ alignItems: 'flex-start' }}>
+        <Skeleton variant="rounded" sx={{ width: { xs: '100%', sm: 240 }, flexShrink: 0, height: 'auto', aspectRatio: '3 / 4' }} />
         <Stack spacing={1} sx={{ flex: 1 }}>
           <Skeleton width="50%" height={48} />
           <Skeleton width={96} />

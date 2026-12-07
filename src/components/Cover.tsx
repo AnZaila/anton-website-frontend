@@ -25,6 +25,7 @@ export function Cover({
         bgcolor: src ? 'transparent' : 'action.hover',
         display: 'grid',
         placeItems: 'center',
+        position: 'relative',
       }}
     >
       {src ? (
@@ -32,7 +33,7 @@ export function Cover({
           component="img"
           src={mediaSrc(src)}
           alt=""
-          sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
         />
       ) : (
         <Typography variant="h4" color="text.secondary" aria-hidden="true">
