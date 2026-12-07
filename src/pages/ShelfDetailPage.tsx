@@ -1,6 +1,6 @@
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
 import Button from '@mui/material/Button';
-import MuiLink from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
@@ -45,9 +45,17 @@ export function ShelfDetailPage({ kind }: { kind: 'game' | 'anime' }) {
             {'episodes' in item && item.episodes ? <Typography>{item.episodes} 集</Typography> : null}
             {item.rating ? <Typography>评分 {formatScore(item.rating)} / 10</Typography> : null}
             {item.url ? (
-              <MuiLink href={item.url} target="_blank" rel="noreferrer">
+              <Button
+                component="a"
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+                variant="contained"
+                startIcon={<OpenInNewOutlinedIcon />}
+                sx={{ alignSelf: 'flex-start' }}
+              >
                 打开链接
-              </MuiLink>
+              </Button>
             ) : null}
             {item.description ? (
               <Typography sx={{ whiteSpace: 'pre-wrap', maxWidth: '68ch' }}>{item.description}</Typography>
