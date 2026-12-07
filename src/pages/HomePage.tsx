@@ -156,19 +156,31 @@ function SkillTile({ skill }: { skill: Skill }) {
   );
 }
 
+function clamp(lines: number) {
+  return {
+    display: '-webkit-box',
+    WebkitLineClamp: lines,
+    WebkitBoxOrient: 'vertical',
+    overflow: 'hidden',
+    overflowWrap: 'anywhere',
+  } as const;
+}
+
 function ProjectCard({ project }: { project: Project }) {
   const content = (
     <CardContent>
-      <Typography variant="subtitle1">{project.name}</Typography>
+      <Typography variant="subtitle1" sx={clamp(2)}>
+        {project.name}
+      </Typography>
       {project.summary ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="text.secondary" sx={clamp(3)}>
           {project.summary}
         </Typography>
       ) : null}
     </CardContent>
   );
   return (
-    <Card variant="outlined" sx={{ height: '100%' }}>
+    <Card variant="outlined" sx={{ height: '100%', minWidth: 0 }}>
       {project.url ? (
         <CardActionArea component="a" href={project.url} target="_blank" rel="noreferrer">
           {content}

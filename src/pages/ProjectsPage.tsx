@@ -16,6 +16,16 @@ import { ProjectGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { useTitle } from '../utils/format';
 
+function clamp(lines: number) {
+  return {
+    display: '-webkit-box',
+    WebkitLineClamp: lines,
+    WebkitBoxOrient: 'vertical',
+    overflow: 'hidden',
+    overflowWrap: 'anywhere',
+  } as const;
+}
+
 export function ProjectsPage() {
   useTitle('项目');
   const [tag, setTag] = useState('');
@@ -62,8 +72,10 @@ export function ProjectsPage() {
                   </Box>
                 ) : null}
                 <Stack spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography variant="h5">{project.name}</Typography>
-                  <Typography>{project.summary}</Typography>
+                  <Typography variant="h5" sx={clamp(2)}>
+                    {project.name}
+                  </Typography>
+                  <Typography sx={clamp(3)}>{project.summary}</Typography>
                 </Stack>
               </Stack>
             </CardContent>

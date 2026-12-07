@@ -15,6 +15,16 @@ import { CardListSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { formatDate, useTitle } from '../utils/format';
 
+function clamp(lines: number) {
+  return {
+    display: '-webkit-box',
+    WebkitLineClamp: lines,
+    WebkitBoxOrient: 'vertical',
+    overflow: 'hidden',
+    overflowWrap: 'anywhere',
+  } as const;
+}
+
 export function PostsPage() {
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -49,14 +59,14 @@ export function PostsPage() {
                   variant="h5"
                   component={Link}
                   to={`/posts/${encodeURIComponent(post.slug)}`}
-                  sx={{ color: 'inherit', textDecoration: 'none' }}
+                  sx={{ color: 'inherit', textDecoration: 'none', ...clamp(2) }}
                 >
                   {post.title}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                   {formatDate(post.publishedAt)}
                 </Typography>
-                <Typography>{post.summary}</Typography>
+                <Typography sx={clamp(3)}>{post.summary}</Typography>
               </Stack>
             </Stack>
           </CardContent>
