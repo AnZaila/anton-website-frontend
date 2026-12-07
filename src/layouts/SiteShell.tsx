@@ -24,7 +24,6 @@ import Typography from '@mui/material/Typography';
 import { useColorScheme } from '@mui/material/styles';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation } from 'react-router';
-
 import { getJson } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
 import { MenuGlyph } from '../components/MenuGlyph';
@@ -168,9 +167,16 @@ export function SiteShell() {
   const items = menus.data?.items ?? [];
   const current = currentItem(location.pathname, items);
   const dark = mode === 'dark';
+  const mapFill = location.pathname === '/places';
 
   return (
-    <>
+    <Box
+      sx={
+        mapFill
+          ? { height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+          : undefined
+      }
+    >
       <a className="skip-link" href="#content">
         跳到内容
       </a>
@@ -277,10 +283,17 @@ export function SiteShell() {
           </Drawer>
         </Container>
       </AppBar>
-      <Container component="main" id="content" maxWidth="lg" sx={{ py: 4 }}>
+      <Container
+        component="main"
+        id="content"
+        maxWidth={mapFill ? false : 'lg'}
+        disableGutters={mapFill}
+        sx={mapFill ? { flex: 1, minHeight: 0, display: 'flex', p: 0 } : { py: 4 }}
+      >
         <Outlet />
       </Container>
-      <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', py: 3 }}>
+      {mapFill ? null : (
+        <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', py: 3 }}>
         <Container maxWidth="lg">
           <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
             {profile.isPending ? (
@@ -313,7 +326,8 @@ export function SiteShell() {
             </Stack>
           </Stack>
         </Container>
-      </Box>
-    </>
+        </Box>
+      )}
+    </Box>
   );
 }

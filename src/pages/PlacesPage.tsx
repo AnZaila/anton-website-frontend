@@ -1,11 +1,15 @@
 import { useState } from 'react';
-import Stack from '@mui/material/Stack';
+import Box from '@mui/material/Box';
+import Dialog from '@mui/material/Dialog';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
+import CloseIcon from '@mui/icons-material/Close';
 import { useQuery } from '@tanstack/react-query';
 
-import { getJson } from '../api/client';
+import { getJson, mediaSrc } from '../api/client';
 import type { Place } from '../api/types';
-import { PageHeader } from '../components/PageHeader';
 import { PlaceMap } from '../components/PlaceMap';
 import { ErrorBlock } from '../components/StateView';
 import { formatDate, useTitle } from '../utils/format';
@@ -21,10 +25,14 @@ export function PlacesPage() {
   const active = items.find((item) => item.id === activeId) ?? null;
 
   return (
-    <Stack spacing={2}>
-      <PageHeader title="去过" />
-      {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
+    <Box sx={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
+      {query.isError ? (
+        <Box sx={{ position: 'absolute', top: 16, left: 16, zIndex: 5, maxWidth: 420 }}>
+          <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
+        </Box>
+      ) : null}
       <PlaceMap
+        fill
         markers={items.map((item) => ({
           id: item.id,
           latitude: item.latitude,
@@ -34,20 +42,68 @@ export function PlacesPage() {
         activeId={activeId}
         onOpen={setActiveId}
       />
-      {active ? (
-        <Stack spacing={0.5}>
-          <Typography variant="h5">{active.name}</Typography>
-          {active.visitedAt ? (
-            <Typography variant="body2" color="text.secondary">
-              {formatDate(active.visitedAt)}
-            </Typography>
-          ) : null}
-          {active.note ? <Typography sx={{ whiteSpace: 'pre-wrap' }}>{active.note}</Typography> : null}
-        </Stack>
-      ) : null}
       {query.data && items.length === 0 ? (
-        <Typography color="text.secondary">还没有标记去过的地方。</Typography>
+        <Typography
+          color="text.secondary"
+          sx={{
+            position: 'absolute',
+            left: 16,
+            bottom: 16,
+            zIndex: 4,
+            px: 1.5,
+            py: 0.5,
+            borderRadius: 1,
+            bgcolor: 'background.paper',
+          }}
+        >
+          还没有标记去过的地方。
+        </Typography>
       ) : null}
-    </Stack>
+      <Dialog open={active !== null} onClose={() => setActiveId(null)} fullWidth maxWidth="md">
+        {active ? (
+          <>
+            <DialogTitle sx={{ pr: 6 }}>
+              {active.name}
+              <IconButton
+                aria-label="关闭"
+                onClick={() => setActiveId(null)}
+                sx={{ position: 'absolute', right: 8, top: 8 }}
+              >
+                <CloseIcon />
+              </IconButton>
+            </DialogTitle>
+            <DialogContent>
+              {active.visitedAt ? (
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  {formatDate(active.visitedAt)}
+                </Typography>
+              ) : null}
+              {active.note ? (
+                <Typography sx={{ whiteSpace: 'pre-wrap', mb: 2 }}>{active.note}</Typography>
+              ) : null}
+              {active.images.length > 0 ? (
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+                    gap: 1.5,
+                  }}
+                >
+                  {active.images.map((url) => (
+                    <Box
+                      key={url}
+                      component="img"
+                      src={mediaSrc(url)}
+                      alt=""
+                      sx={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 1, bgcolor: 'transparent' }}
+                    />
+                  ))}
+                </Box>
+              ) : null}
+            </DialogContent>
+          </>
+        ) : null}
+      </Dialog>
+    </Box>
   );
 }

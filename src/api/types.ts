@@ -111,6 +111,7 @@ export type Place = {
   latitude: number;
   longitude: number;
   visitedAt: string | null;
+  images: string[];
   sortOrder: number;
   createdAt: string;
   updatedAt: string;

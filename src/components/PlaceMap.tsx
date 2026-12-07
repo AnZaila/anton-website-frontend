@@ -57,6 +57,7 @@ export function PlaceMap({
   longitude = null,
   activeId = null,
   height = 'min(70vh, 640px)',
+  fill = false,
   onPick,
   onOpen,
 }: {
@@ -66,6 +67,7 @@ export function PlaceMap({
   longitude?: number | null;
   activeId?: string | null;
   height?: string;
+  fill?: boolean;
   onPick?: (latitude: number, longitude: number) => void;
   onOpen?: (id: string) => void;
 }) {
@@ -298,9 +300,12 @@ export function PlaceMap({
       }}
       sx={{
         position: 'relative',
-        height,
+        width: fill ? '100%' : undefined,
+        height: fill ? '100%' : height,
+        flex: fill ? 1 : undefined,
+        minHeight: fill ? 0 : undefined,
         overflow: 'hidden',
-        borderRadius: 1,
+        borderRadius: fill ? 0 : 1,
         bgcolor: 'action.hover',
         cursor: pick ? 'crosshair' : 'grab',
         userSelect: 'none',

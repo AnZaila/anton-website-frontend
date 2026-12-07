@@ -1,17 +1,24 @@
 import { useState } from 'react';
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
+import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import CloseIcon from '@mui/icons-material/Close';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Area } from 'react-easy-crop';
 
-import { api, errorText, getJson } from '../../api/client';
+import { api, errorText, getJson, mediaSrc, uploadImage } from '../../api/client';
 import type { Place } from '../../api/types';
+import { ImageCropDialog } from '../../components/ImageCropDialog';
 import { PlaceMap } from '../../components/PlaceMap';
 import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
+import { cropImage } from '../../utils/cropImage';
 
 const empty = {
   name: '',
@@ -19,6 +26,7 @@ const empty = {
   latitude: null as number | null,
   longitude: null as number | null,
   visitedAt: '',
+  images: [] as string[],
   sortOrder: '0',
 };
 
@@ -38,6 +46,7 @@ function fromPlace(place: Place) {
     latitude: place.latitude,
     longitude: place.longitude,
     visitedAt: dayOf(place.visitedAt),
+    images: place.images,
     sortOrder: String(place.sortOrder),
   };
 }
@@ -61,6 +70,7 @@ export function PlacesPanel() {
       latitude: form.latitude,
       longitude: form.longitude,
       visitedAt: form.visitedAt || null,
+      images: form.images,
       sortOrder: Number(form.sortOrder) || 0,
     };
   }
@@ -145,6 +155,7 @@ export function PlacesPanel() {
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
         />
+        <PlaceImages urls={form.images} onChange={(images) => setForm((current) => ({ ...current, images }))} />
         <PlaceMap
           key={editing ?? 'new'}
           pick
@@ -186,5 +197,102 @@ export function PlacesPanel() {
         onConfirm={() => remove.mutate()}
       />
     </div>
+  );
+}
+
+function PlaceImages({ urls, onChange }: { urls: string[]; onChange: (urls: string[]) => void }) {
+  const [queue, setQueue] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const current = queue[0] ?? null;
+
+  function addFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const room = 12 - urls.length - queue.length;
+    if (room <= 0) {
+      setError('最多 12 张图片');
+      return;
+    }
+    const picked = [...files];
+    if (picked.length > room) setError('最多 12 张图片');
+    else setError(null);
+    setQueue((list) => [...list, ...picked.slice(0, room).map((file) => URL.createObjectURL(file))]);
+  }
+
+  function dropCurrent() {
+    setQueue((list) => {
+      const [first, ...rest] = list;
+      if (first) URL.revokeObjectURL(first);
+      return rest;
+    });
+  }
+
+  async function confirmCrop(area: Area) {
+    if (!current) return;
+    const src = current;
+    setQueue((list) => list.slice(1));
+    setBusy(true);
+    setError(null);
+    try {
+      const blob = await cropImage(src, area);
+      const url = await uploadImage(new File([blob], 'image.png', { type: 'image/png' }));
+      onChange([...urls, url]);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      URL.revokeObjectURL(src);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Stack spacing={1} sx={{ alignItems: 'flex-start' }}>
+      <Typography variant="body2" color="text.secondary">
+        图片
+      </Typography>
+      {urls.length > 0 ? (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+          {urls.map((url) => (
+            <Box key={url} sx={{ position: 'relative', width: 148 }}>
+              <Box
+                component="img"
+                src={mediaSrc(url)}
+                alt=""
+                sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 1 }}
+              />
+              <IconButton
+                aria-label="移除图片"
+                size="small"
+                onClick={() => onChange(urls.filter((item) => item !== url))}
+                sx={{ position: 'absolute', top: 4, right: 4, bgcolor: 'background.paper' }}
+              >
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Box>
+          ))}
+        </Box>
+      ) : (
+        <Typography color="text.secondary">还没有图片</Typography>
+      )}
+      <Button component="label" variant="outlined" disabled={busy || urls.length + queue.length >= 12}>
+        {busy ? '正在上传' : queue.length > 0 ? `还要裁剪 ${queue.length} 张` : '上传图片'}
+        <input
+          hidden
+          multiple
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          onChange={(event) => {
+            addFiles(event.target.files);
+            event.target.value = '';
+          }}
+        />
+      </Button>
+      {error ? (
+        <Typography color="error" role="alert">
+          {error}
+        </Typography>
+      ) : null}
+      <ImageCropDialog src={current} ratio="4:3" onClose={dropCurrent} onConfirm={(area) => void confirmCrop(area)} />
+    </Stack>
   );
 }
