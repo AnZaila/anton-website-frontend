@@ -169,6 +169,7 @@ export function PlacesPanel() {
               latitude: place.latitude,
               longitude: place.longitude,
               label: place.name,
+              image: place.images[0],
             }))}
           onPick={(latitude, longitude) => setForm((current) => ({ ...current, latitude, longitude }))}
         />

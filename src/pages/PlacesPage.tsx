@@ -38,6 +38,7 @@ export function PlacesPage() {
           latitude: item.latitude,
           longitude: item.longitude,
           label: item.name,
+          image: item.images[0],
         }))}
         activeId={activeId}
         onOpen={setActiveId}

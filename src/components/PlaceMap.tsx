@@ -4,11 +4,14 @@ import RemoveIcon from '@mui/icons-material/Remove';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 
+import { mediaSrc } from '../api/client';
+
 export type PlaceMarker = {
   id: string;
   latitude: number;
   longitude: number;
   label: string;
+  image?: string;
 };
 
 const CHINA = { lng: 108.939174, lat: 34.341568 };
@@ -345,37 +348,57 @@ export function PlaceMap({
             style={pointStyle(latitude, longitude)}
           />
         ) : null}
-        {markers.map((marker) => (
-          <Box
-            key={marker.id}
-            component="button"
-            type="button"
-            onClick={() => onOpen?.(marker.id)}
-            sx={{
-              position: 'absolute',
-              zIndex: 3,
-              maxWidth: 160,
-              px: 1,
-              py: 0.25,
-              border: 0,
-              borderRadius: 10,
-              bgcolor: activeId === marker.id ? 'primary.main' : 'background.paper',
-              color: activeId === marker.id ? 'primary.contrastText' : 'text.primary',
-              font: 'inherit',
-              fontSize: 12,
-              lineHeight: 1.4,
-              boxShadow: 2,
-              cursor: 'pointer',
-              transform: 'translate(-50%, calc(-100% - 10px))',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-            style={pointStyle(marker.latitude, marker.longitude)}
-          >
-            {marker.label}
-          </Box>
-        ))}
+        {markers.map((marker) => {
+          const selected = activeId === marker.id;
+          return (
+            <Box
+              key={marker.id}
+              component="button"
+              type="button"
+              onClick={() => onOpen?.(marker.id)}
+              sx={{
+                position: 'absolute',
+                zIndex: selected ? 4 : 3,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 0.5,
+                width: marker.image ? 128 : 'auto',
+                maxWidth: marker.image ? 128 : 160,
+                p: marker.image ? 0.5 : undefined,
+                px: marker.image ? 0.5 : 1,
+                py: marker.image ? 0.5 : 0.25,
+                border: selected ? 2 : 0,
+                borderColor: 'primary.main',
+                borderRadius: marker.image ? 1.5 : 10,
+                bgcolor: marker.image || !selected ? 'background.paper' : 'primary.main',
+                color: marker.image || !selected ? 'text.primary' : 'primary.contrastText',
+                font: 'inherit',
+                fontSize: 12,
+                lineHeight: 1.4,
+                boxShadow: 2,
+                cursor: 'pointer',
+                transform: 'translate(-50%, calc(-100% - 10px))',
+              }}
+              style={pointStyle(marker.latitude, marker.longitude)}
+            >
+              {marker.image ? (
+                <Box
+                  component="img"
+                  src={mediaSrc(marker.image)}
+                  alt=""
+                  draggable={false}
+                  sx={{ width: '100%', height: 80, objectFit: 'cover', borderRadius: 1, pointerEvents: 'none' }}
+                />
+              ) : null}
+              <Box
+                component="span"
+                sx={{ px: marker.image ? 0.5 : 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              >
+                {marker.label}
+              </Box>
+            </Box>
+          );
+        })}
       </Box>
       <Box sx={{ position: 'absolute', top: 12, right: 12, zIndex: 4, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
         <IconButton aria-label="放大" size="small" disabled={zoom >= 17} onClick={() => changeZoom(1)} sx={{ bgcolor: 'background.paper' }}>
