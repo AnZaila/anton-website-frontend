@@ -47,7 +47,7 @@ export function PostsPanel() {
   const detail = useQuery({
     queryKey: ['post-edit', editing],
     enabled: editing !== null,
-    queryFn: () => getJson<Post>(`/posts/id/${editing}`),
+    queryFn: () => getJson<Post>(`/posts/${editing}`),
   });
   const key = editing ?? 'new';
   const loaded = detail.data && detail.data.id === editing ? fromPost(detail.data) : empty;
@@ -133,11 +133,6 @@ export function PostsPanel() {
         }}
       >
         <TextField label="标题" value={form.title} onChange={(event) => patch({ ...form, title: event.target.value })} />
-        <TextField
-          label="地址标识，留空则按标题生成"
-          value={form.slug}
-          onChange={(event) => patch({ ...form, slug: event.target.value })}
-        />
         <TextField
           label="摘要"
           value={form.summary}

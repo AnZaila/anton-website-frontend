@@ -58,7 +58,7 @@ export function PostsPage() {
                 <Typography
                   variant="h5"
                   component={Link}
-                  to={`/posts/${encodeURIComponent(post.slug)}`}
+                  to={`/posts/${post.id}`}
                   sx={{ color: 'inherit', textDecoration: 'none', ...clamp(2) }}
                 >
                   {post.title}

@@ -25,7 +25,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: 'posts', element: <PostsPage /> },
-      { path: 'posts/:slug', element: <PostPage /> },
+      { path: 'posts/:id', element: <PostPage /> },
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'games', element: <ShelfPage kind="game" /> },
       { path: 'games/:id', element: <ShelfDetailPage kind="game" /> },
