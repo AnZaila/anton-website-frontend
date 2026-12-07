@@ -36,6 +36,7 @@ export type Skill = {
   category: string;
   level: number;
   iconUrl: string;
+  url: string;
   sortOrder: number;
 };
 

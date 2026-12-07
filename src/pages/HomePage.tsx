@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
@@ -127,8 +128,8 @@ export function HomePage() {
 }
 
 function SkillTile({ skill }: { skill: Skill }) {
-  return (
-    <Card variant="outlined" sx={{ width: 148, bgcolor: skill.iconUrl ? 'transparent' : 'background.paper' }}>
+  const body = (
+    <>
       <Box
         sx={{
           aspectRatio: '1 / 1',
@@ -149,9 +150,21 @@ function SkillTile({ skill }: { skill: Skill }) {
           </Typography>
         )}
       </Box>
-      <Typography variant="body2" align="center" sx={{ px: 1, pb: 1.5 }}>
-        {skill.name}
-      </Typography>
+      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', justifyContent: 'center', px: 1, pb: 1.5 }}>
+        <Typography variant="body2">{skill.name}</Typography>
+        {skill.url ? <OpenInNewOutlinedIcon sx={{ fontSize: 14, color: 'text.secondary' }} /> : null}
+      </Stack>
+    </>
+  );
+  return (
+    <Card variant="outlined" sx={{ width: 148, bgcolor: skill.iconUrl ? 'transparent' : 'background.paper' }}>
+      {skill.url ? (
+        <CardActionArea component="a" href={skill.url} target="_blank" rel="noreferrer">
+          {body}
+        </CardActionArea>
+      ) : (
+        body
+      )}
     </Card>
   );
 }

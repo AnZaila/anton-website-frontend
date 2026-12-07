@@ -13,7 +13,7 @@ import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { levelWord } from '../../utils/format';
 
-const empty = { name: '', category: '', level: '3', sortOrder: '0', iconUrl: '' };
+const empty = { name: '', category: '', level: '3', sortOrder: '0', iconUrl: '', url: '' };
 
 export function SkillsPanel() {
   const client = useQueryClient();
@@ -33,6 +33,7 @@ export function SkillsPanel() {
       category: form.category,
       level: Number(form.level),
       iconUrl: form.iconUrl,
+      url: form.url,
       sortOrder: Number(form.sortOrder) || 0,
     };
   }
@@ -89,6 +90,7 @@ export function SkillsPanel() {
             category: skill.category,
             level: String(skill.level),
             iconUrl: skill.iconUrl,
+            url: skill.url,
             sortOrder: String(skill.sortOrder),
           });
         }}
@@ -123,6 +125,11 @@ export function SkillsPanel() {
           type="number"
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
+        />
+        <TextField
+          label="链接"
+          value={form.url}
+          onChange={(event) => setForm({ ...form, url: event.target.value })}
         />
         <ImageField label="图标" ratio="1:1" url={form.iconUrl} onChange={(iconUrl) => setForm({ ...form, iconUrl })} />
         {error ? <Alert severity="error">{error}</Alert> : null}
