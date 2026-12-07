@@ -4,11 +4,15 @@ export type Role = {
   name: string;
 };
 
+export type MenuPlacement = 'site' | 'manage';
+
 export type MenuItem = {
   id: number;
   label: string;
   path: string;
   icon: string;
+  placement: MenuPlacement;
+  parentId: number | null;
   sortOrder: number;
   visible: boolean;
   roles: Role[];

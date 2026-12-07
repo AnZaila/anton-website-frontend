@@ -11,17 +11,40 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { MenuItem as SiteMenu, Role } from '../../api/types';
+import type { MenuItem as SiteMenu, MenuPlacement, Role } from '../../api/types';
 import { menuIconOptions } from '../../utils/menuIcons';
 import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
-import { EntryList } from '../../components/manage/EntryList';
+import { MenuTree } from '../../components/manage/MenuTree';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 
-const empty = { label: '', path: '/', icon: 'link', sortOrder: '0', visible: true, roleIds: [] as number[] };
+const empty = {
+  label: '',
+  path: '/',
+  icon: 'link',
+  placement: 'site' as MenuPlacement,
+  parentId: '',
+  sortOrder: '0',
+  visible: true,
+  roleIds: [] as number[],
+};
 
-function blank(roleIds: number[]) {
-  return { ...empty, roleIds };
+function blank(roleIds: number[], placement: MenuPlacement = 'site') {
+  return { ...empty, roleIds, placement };
+}
+
+function descendantIds(items: SiteMenu[], id: number) {
+  const ids = new Set<number>();
+  const walk = (parentId: number) => {
+    for (const item of items) {
+      if (item.parentId === parentId && !ids.has(item.id)) {
+        ids.add(item.id);
+        walk(item.id);
+      }
+    }
+  };
+  walk(id);
+  return ids;
 }
 
 export function MenusPanel() {
@@ -50,6 +73,8 @@ export function MenusPanel() {
       label: form.label,
       path: form.path,
       icon: form.icon,
+      placement: form.placement,
+      parentId: form.parentId === '' ? null : Number(form.parentId),
       sortOrder: Number(form.sortOrder) || 0,
       visible: form.visible,
       roleIds: form.roleIds,
@@ -69,7 +94,7 @@ export function MenusPanel() {
       setError(null);
       setSaved(true);
       setEditing(null);
-      setForm(blank(roles.data?.items.map((role) => role.id) ?? []));
+      setForm(blank(roles.data?.items.map((role) => role.id) ?? [], form.placement));
       await refresh();
     },
     onError: (err) => setError(errorText(err)),
@@ -81,7 +106,7 @@ export function MenusPanel() {
       setRemoveId(null);
       if (editing === removeId) {
         setEditing(null);
-        setForm(blank(roles.data?.items.map((role) => role.id) ?? []));
+        setForm(blank(roles.data?.items.map((role) => role.id) ?? [], form.placement));
       }
       await refresh();
     },
@@ -92,33 +117,45 @@ export function MenusPanel() {
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
   if (roles.isError) return <ErrorBlock error={roles.error} onRetry={() => void roles.refetch()} />;
 
+  const menuItems = query.data.items;
+  const roleIds = roles.data.items.map((role) => role.id);
+  const blocked = new Set<number>();
+  if (editing) {
+    blocked.add(editing);
+    for (const id of descendantIds(menuItems, editing)) blocked.add(id);
+  }
+  const parents = menuItems.filter((item) => item.placement === form.placement && !blocked.has(item.id));
+  const selectedTreeId = editing ? String(editing) : form.placement === 'manage' ? 'group-manage' : 'group-site';
+
+  function choose(id: string) {
+    if (id === 'group-site' || id === 'group-manage') {
+      setEditing(null);
+      setForm(blank(roleIds, id === 'group-manage' ? 'manage' : 'site'));
+      return;
+    }
+    const item = menuItems.find((entry) => entry.id === Number(id));
+    if (!item) return;
+    setEditing(item.id);
+    setForm({
+      label: item.label,
+      path: item.path,
+      icon: item.icon,
+      placement: item.placement,
+      parentId: item.parentId == null ? '' : String(item.parentId),
+      sortOrder: String(item.sortOrder),
+      visible: item.visible,
+      roleIds: item.roles.map((role) => role.id),
+    });
+  }
+
   return (
-    <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <EntryList
-        createLabel="新菜单"
-        activeId={editing}
-        items={query.data.items.map((item) => ({
-          id: item.id,
-          label: item.visible ? item.label : `${item.label}（隐藏）`,
-        }))}
-        onCreate={() => {
-          setEditing(null);
-          setForm(blank(roles.data.items.map((role) => role.id)));
-        }}
-        onSelect={(id) => {
-          const item = query.data.items.find((entry) => entry.id === id);
-          if (!item) return;
-          setEditing(item.id);
-          setForm({
-            label: item.label,
-            path: item.path,
-            icon: item.icon,
-            sortOrder: String(item.sortOrder),
-            visible: item.visible,
-            roleIds: item.roles.map((role) => role.id),
-          });
-        }}
-      />
+    <div className="grid items-start gap-8 md:grid-cols-[18rem_minmax(0,1fr)]">
+      <div>
+        <Button variant="outlined" onClick={() => choose(form.placement === 'manage' ? 'group-manage' : 'group-site')} sx={{ mb: 1 }}>
+          新菜单
+        </Button>
+        <MenuTree items={menuItems} selectedId={selectedTreeId} onSelect={choose} />
+      </div>
       <form
         className="grid max-w-xl gap-4"
         onSubmit={(event) => {
@@ -132,6 +169,28 @@ export function MenusPanel() {
           value={form.path}
           onChange={(event) => setForm({ ...form, path: event.target.value })}
         />
+        <TextField
+          select
+          label="位置"
+          value={form.placement}
+          onChange={(event) => setForm({ ...form, placement: event.target.value as MenuPlacement, parentId: '' })}
+        >
+          <MenuItem value="site">站点导航</MenuItem>
+          <MenuItem value="manage">管理分区</MenuItem>
+        </TextField>
+        <TextField
+          select
+          label="上级菜单"
+          value={form.parentId}
+          onChange={(event) => setForm({ ...form, parentId: event.target.value })}
+        >
+          <MenuItem value="">最外层</MenuItem>
+          {parents.map((item) => (
+            <MenuItem key={item.id} value={String(item.id)}>
+              {item.label}
+            </MenuItem>
+          ))}
+        </TextField>
         <TextField
           select
           label="图标"
@@ -152,7 +211,7 @@ export function MenusPanel() {
         />
         <div>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-            访客是未登录，管理员是输入密钥之后。勾选的身份才能看到这项。
+            最外层会出现在站点导航或管理页标签上。选了上级后，就收在那一项下面。访客是未登录，管理员是输入密钥之后。
           </Typography>
           <FormGroup row>
             {roles.data.items.map((role) => (
@@ -180,7 +239,7 @@ export function MenusPanel() {
           control={
             <Switch checked={form.visible} onChange={(_event, visible) => setForm({ ...form, visible })} />
           }
-          label="在导航里显示"
+          label={form.placement === 'manage' ? '在管理页显示' : '在导航里显示'}
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">

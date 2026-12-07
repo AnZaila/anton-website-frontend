@@ -3,6 +3,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import GitHubIcon from '@mui/icons-material/GitHub';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
+import ArrowDropDownOutlinedIcon from '@mui/icons-material/ArrowDropDownOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
@@ -11,6 +12,8 @@ import Container from '@mui/material/Container';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
+import Menu from '@mui/material/Menu';
+import NavMenuItem from '@mui/material/MenuItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
@@ -31,6 +34,109 @@ function matches(pathname: string, path: string) {
   if (!path.startsWith('/')) return false;
   if (path === '/') return pathname === '/';
   return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+function childMenus(items: MenuItem[], parentId: number) {
+  return items.filter((item) => item.parentId === parentId);
+}
+
+function sameBranch(item: MenuItem, current: MenuItem | undefined, items: MenuItem[]) {
+  if (!current) return false;
+  let cursor: MenuItem | undefined = current;
+  const seen = new Set<number>();
+  while (cursor && !seen.has(cursor.id)) {
+    if (cursor.id === item.id) return true;
+    seen.add(cursor.id);
+    cursor = items.find((entry) => entry.id === cursor?.parentId);
+  }
+  return false;
+}
+
+function linkProps(path: string) {
+  return path.startsWith('/')
+    ? { component: Link, to: path }
+    : { component: 'a' as const, href: path, target: '_blank', rel: 'noreferrer' };
+}
+
+function NavBranch({ item, items, current }: { item: MenuItem; items: MenuItem[]; current: MenuItem | undefined }) {
+  const children = childMenus(items, item.id);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const selected = sameBranch(item, current, items);
+  if (children.length === 0) {
+    return (
+      <Button
+        {...linkProps(item.path)}
+        color={selected ? 'primary' : 'inherit'}
+        startIcon={<MenuGlyph name={item.icon} />}
+        aria-current={selected ? 'page' : undefined}
+      >
+        {item.label}
+      </Button>
+    );
+  }
+  return (
+    <>
+      <Button
+        color={selected ? 'primary' : 'inherit'}
+        startIcon={<MenuGlyph name={item.icon} />}
+        endIcon={<ArrowDropDownOutlinedIcon />}
+        aria-haspopup="true"
+        aria-expanded={anchor ? true : undefined}
+        aria-current={selected ? 'page' : undefined}
+        onClick={(event) => setAnchor(event.currentTarget)}
+      >
+        {item.label}
+      </Button>
+      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+        <NavMenuItem {...linkProps(item.path)} onClick={() => setAnchor(null)}>
+          {item.label}
+        </NavMenuItem>
+        {children.map((child) => (
+          <NavMenuItem
+            key={child.id}
+            {...linkProps(child.path)}
+            selected={child.id === current?.id}
+            onClick={() => setAnchor(null)}
+          >
+            {child.label}
+          </NavMenuItem>
+        ))}
+      </Menu>
+    </>
+  );
+}
+
+function DrawerBranch({
+  items,
+  parentId,
+  current,
+  depth,
+  onClose,
+}: {
+  items: MenuItem[];
+  parentId: number | null;
+  current: MenuItem | undefined;
+  depth: number;
+  onClose: () => void;
+}) {
+  return items
+    .filter((item) => item.parentId === parentId)
+    .map((item) => (
+      <Box key={item.id}>
+        <ListItemButton
+          {...linkProps(item.path)}
+          selected={item.id === current?.id}
+          sx={{ pl: 2 + depth * 2 }}
+          onClick={onClose}
+        >
+          <ListItemIcon>
+            <MenuGlyph name={item.icon} />
+          </ListItemIcon>
+          <ListItemText primary={item.label} />
+        </ListItemButton>
+        <DrawerBranch items={items} parentId={item.id} current={current} depth={depth + 1} onClose={onClose} />
+      </Box>
+    ));
 }
 
 function currentItem(pathname: string, items: MenuItem[]) {
@@ -89,23 +195,11 @@ export function SiteShell() {
               }}
             >
               {menus.isPending ? <NavSkeleton /> : null}
-              {items.map((item) => {
-                const selected = item.id === current?.id;
-                const internal = item.path.startsWith('/');
-                return (
-                  <Button
-                    key={item.id}
-                    {...(internal
-                      ? { component: Link, to: item.path }
-                      : { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' })}
-                    color={selected ? 'primary' : 'inherit'}
-                    startIcon={<MenuGlyph name={item.icon} />}
-                    aria-current={selected ? 'page' : undefined}
-                  >
-                    {item.label}
-                  </Button>
-                );
-              })}
+              {items
+                .filter((item) => item.parentId == null)
+                .map((item) => (
+                  <NavBranch key={item.id} item={item} items={items} current={current} />
+                ))}
             </Stack>
             <Box sx={{ flex: 1 }} />
             <IconButton
@@ -150,25 +244,15 @@ export function SiteShell() {
                     </ListItemButton>
                   ))
                 : null}
-              {items.map((item) => {
-                const selected = item.id === current?.id;
-                const internal = item.path.startsWith('/');
-                return (
-                  <ListItemButton
-                    key={item.id}
-                    {...(internal
-                      ? { component: Link, to: item.path }
-                      : { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' })}
-                    selected={selected}
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    <ListItemIcon>
-                      <MenuGlyph name={item.icon} />
-                    </ListItemIcon>
-                    <ListItemText primary={item.label} />
-                  </ListItemButton>
-                );
-              })}
+              {menus.isPending ? null : (
+                <DrawerBranch
+                  items={items}
+                  parentId={null}
+                  current={current}
+                  depth={0}
+                  onClose={() => setMenuOpen(false)}
+                />
+              )}
             </List>
           </Drawer>
         </Container>

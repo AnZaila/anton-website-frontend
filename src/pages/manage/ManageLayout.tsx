@@ -1,38 +1,34 @@
 import { useState } from 'react';
-import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
-import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined';
-import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
-import MovieOutlinedIcon from '@mui/icons-material/MovieOutlined';
-import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
-import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined';
-import WorkOutlineOutlinedIcon from '@mui/icons-material/WorkOutlineOutlined';
-import MenuIcon from '@mui/icons-material/Menu';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation } from 'react-router';
 
-import { api, errorText } from '../../api/client';
+import { api, errorText, getJson } from '../../api/client';
+import type { MenuItem } from '../../api/types';
+import { MenuGlyph } from '../../components/MenuGlyph';
 import { setToken, useAdminToken } from '../../store/auth';
 import { useTitle } from '../../utils/format';
 
-const sections = [
-  { id: 'menus', label: '菜单', icon: MenuIcon },
-  { id: 'profile', label: '资料', icon: PersonOutlinedIcon },
-  { id: 'skills', label: '技能', icon: CodeOutlinedIcon },
-  { id: 'posts', label: '帖子', icon: ArticleOutlinedIcon },
-  { id: 'projects', label: '项目', icon: WorkOutlineOutlinedIcon },
-  { id: 'games', label: '游戏', icon: SportsEsportsOutlinedIcon },
-  { id: 'anime', label: '番剧', icon: MovieOutlinedIcon },
-  { id: 'resume', label: '简历', icon: DescriptionOutlinedIcon },
-] as const;
+function rootOf(item: MenuItem, items: MenuItem[]) {
+  let current = item;
+  const seen = new Set<number>();
+  while (current.parentId != null && !seen.has(current.id)) {
+    seen.add(current.id);
+    const parent = items.find((entry) => entry.id === current.parentId);
+    if (!parent) break;
+    current = parent;
+  }
+  return current;
+}
 
 function LoginGate() {
   const client = useQueryClient();
@@ -85,7 +81,17 @@ export function ManageLayout() {
   const token = useAdminToken();
   const location = useLocation();
   useTitle('管理');
-  const current = sections.find((section) => location.pathname.endsWith(`/manage/${section.id}`)) ?? sections[0];
+  const menus = useQuery({
+    queryKey: ['menus', 'manage'],
+    queryFn: () => getJson<{ items: MenuItem[] }>('/menus?placement=manage'),
+    enabled: Boolean(token),
+  });
+  const items = menus.data?.items ?? [];
+  const roots = items.filter((item) => item.parentId == null);
+  const matched = items
+    .filter((item) => item.path.startsWith('/') && (location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)))
+    .sort((left, right) => right.path.length - left.path.length)[0];
+  const current = matched ? rootOf(matched, items) : undefined;
 
   if (!token) return <LoginGate />;
 
@@ -106,27 +112,26 @@ export function ManageLayout() {
           退出
         </Button>
       </Stack>
-      <Tabs
-        value={current.id}
-        aria-label="管理分区"
-        variant="scrollable"
-        scrollButtons="auto"
-      >
-        {sections.map((section) => {
-          const Icon = section.icon;
-          return (
-            <Tab
-              key={section.id}
-              value={section.id}
-              label={section.label}
-              icon={<Icon />}
-              iconPosition="start"
-              component={Link}
-              to={`/manage/${section.id}`}
-            />
-          );
-        })}
-      </Tabs>
+      {menus.isPending ? <Skeleton variant="rounded" height={48} /> : null}
+      {roots.length > 0 ? (
+        <Tabs value={current && roots.some((item) => item.id === current.id) ? current.id : false} aria-label="管理分区" variant="scrollable" scrollButtons="auto">
+          {roots.map((item) => {
+            const internal = item.path.startsWith('/');
+            return (
+              <Tab
+                key={item.id}
+                value={item.id}
+                label={item.label}
+                icon={<MenuGlyph name={item.icon} />}
+                iconPosition="start"
+                {...(internal
+                  ? { component: Link, to: item.path }
+                  : { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' })}
+              />
+            );
+          })}
+        </Tabs>
+      ) : null}
       <Outlet />
     </Stack>
   );

@@ -5,6 +5,7 @@ import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
+import MenuOutlinedIcon from '@mui/icons-material/MenuOutlined';
 import MovieOutlinedIcon from '@mui/icons-material/MovieOutlined';
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
 import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined';
@@ -18,6 +19,7 @@ export const menuIconOptions = [
   { value: 'movie', label: '番剧', icon: MovieOutlinedIcon },
   { value: 'resume', label: '简历', icon: DescriptionOutlinedIcon },
   { value: 'manage', label: '管理', icon: AdminPanelSettingsOutlinedIcon },
+  { value: 'menu', label: '菜单', icon: MenuOutlinedIcon },
   { value: 'person', label: '人物', icon: PersonOutlinedIcon },
   { value: 'code', label: '代码', icon: CodeOutlinedIcon },
   { value: 'link', label: '链接', icon: LinkOutlinedIcon },
