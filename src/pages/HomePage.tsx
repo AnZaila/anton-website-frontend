@@ -14,6 +14,7 @@ import { getJson, mediaSrc } from '../api/client';
 import type { HomePayload, Project, Skill } from '../api/types';
 import { HomeSkeleton } from '../components/Skeletons';
 import { ErrorBlock } from '../components/StateView';
+import { useI18n } from '../i18n';
 import { useTitle } from '../utils/format';
 
 export function HomePage() {
@@ -21,7 +22,8 @@ export function HomePage() {
     queryKey: ['home'],
     queryFn: () => getJson<HomePayload>('/home'),
   });
-  useTitle(query.data ? query.data.profile.name : '主页');
+  const { t } = useI18n();
+  useTitle(query.data ? query.data.profile.name : t.siteName);
   const [category, setCategory] = useState('');
 
   if (query.isPending) return <HomeSkeleton />;
@@ -62,7 +64,7 @@ export function HomePage() {
           </Box>
           <Stack spacing={1}>
             <Typography variant="h5" component="h2">
-              关于我
+              {t.about}
             </Typography>
             {profile.bio ? <Typography sx={{ whiteSpace: 'pre-wrap' }}>{profile.bio}</Typography> : null}
           </Stack>
@@ -71,12 +73,12 @@ export function HomePage() {
 
       <section>
         <Typography variant="h5" component="h2" gutterBottom>
-          技术栈
+          {t.skills}
         </Typography>
         {categories.length > 1 ? (
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
             <Chip
-              label="全部"
+              label={t.all}
               color={category === '' ? 'primary' : 'default'}
               variant={category === '' ? 'filled' : 'outlined'}
               onClick={() => setCategory('')}
@@ -93,7 +95,7 @@ export function HomePage() {
           </Stack>
         ) : null}
         {visibleSkills.length === 0 ? (
-          <Typography color="text.secondary">还没有写下技术栈。</Typography>
+          <Typography color="text.secondary">{t.noSkills}</Typography>
         ) : (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
             {visibleSkills.map((skill) => (
@@ -105,10 +107,10 @@ export function HomePage() {
 
       <section>
         <Typography variant="h5" component="h2" gutterBottom>
-          项目
+          {t.projects}
         </Typography>
         {projects.length === 0 ? (
-          <Typography color="text.secondary">还没有放上项目。</Typography>
+          <Typography color="text.secondary">{t.noProjects}</Typography>
         ) : (
           <Box
             sx={{
@@ -180,6 +182,7 @@ function clamp(lines: number) {
 }
 
 function ProjectCard({ project }: { project: Project }) {
+  const { path } = useI18n();
   const content = (
     <CardContent>
       <Typography variant="subtitle1" sx={clamp(2)}>
@@ -199,7 +202,7 @@ function ProjectCard({ project }: { project: Project }) {
           {content}
         </CardActionArea>
       ) : (
-        <CardActionArea component={Link} to="/projects">
+        <CardActionArea component={Link} to={path('/projects')}>
           {content}
         </CardActionArea>
       )}

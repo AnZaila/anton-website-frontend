@@ -11,25 +11,27 @@ import { Cover } from "../components/Cover";
 import { RichText } from "../components/RichTextEditor";
 import { ArticleSkeleton } from "../components/Skeletons";
 import { ErrorBlock } from "../components/StateView";
+import { useI18n } from "../i18n";
 import { formatDate, useTitle } from "../utils/format";
 
 export function PostPage() {
   const { id = "" } = useParams();
+  const { locale, t, path } = useI18n();
   const query = useQuery({
     queryKey: ["post", id],
     queryFn: () => getJson<Post>(`/posts/${id}`),
   });
-  useTitle(query.data?.title ?? "帖子");
+  useTitle(query.data?.title ?? t.posts);
 
   return (
     <Stack spacing={2}>
       <Button
         component={Link}
-        to="/posts"
+        to={path("/posts")}
         startIcon={<ArrowBackIcon />}
         sx={{ alignSelf: "flex-start" }}
       >
-        返回帖子
+        {t.backTo(t.posts)}
       </Button>
       {query.isPending ? <ArticleSkeleton /> : null}
       {query.isError ? (
@@ -41,7 +43,7 @@ export function PostPage() {
             {query.data.title}
           </Typography>
           <Typography color="text.secondary" sx={{ mb: 2 }}>
-            {formatDate(query.data.publishedAt)}
+            {formatDate(query.data.publishedAt, locale)}
           </Typography>
           {query.data.coverUrl ? (
             <Cover src={query.data.coverUrl} title={query.data.title} wide />

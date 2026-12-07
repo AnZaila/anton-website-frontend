@@ -14,6 +14,7 @@ import { Cover } from '../components/Cover';
 import { PageHeader } from '../components/PageHeader';
 import { ProjectGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
+import { useI18n } from '../i18n';
 import { useTitle } from '../utils/format';
 
 function clamp(lines: number) {
@@ -27,7 +28,8 @@ function clamp(lines: number) {
 }
 
 export function ProjectsPage() {
-  useTitle('项目');
+  const { t } = useI18n();
+  useTitle(t.projects);
   const [tag, setTag] = useState('');
   const query = useQuery({
     queryKey: ['projects'],
@@ -39,10 +41,10 @@ export function ProjectsPage() {
 
   return (
     <Stack spacing={2}>
-      <PageHeader title="项目" />
+      <PageHeader title={t.projects} />
       {tags.length > 0 ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          <Chip label="全部" color={tag === '' ? 'primary' : 'default'} variant={tag === '' ? 'filled' : 'outlined'} onClick={() => setTag('')} />
+          <Chip label={t.all} color={tag === '' ? 'primary' : 'default'} variant={tag === '' ? 'filled' : 'outlined'} onClick={() => setTag('')} />
           {tags.map((item) => (
             <Chip
               key={item}
@@ -56,7 +58,7 @@ export function ProjectsPage() {
       ) : null}
       {query.isPending ? <ProjectGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
-      {query.data && shown.length === 0 ? <EmptyBlock>还没有放上项目。</EmptyBlock> : null}
+      {query.data && shown.length === 0 ? <EmptyBlock>{t.noProjects}</EmptyBlock> : null}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
         {shown.map((project) => {
           const body = (

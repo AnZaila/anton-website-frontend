@@ -14,6 +14,7 @@ import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bi
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
+import { useI18n } from '../../i18n';
 
 const empty = {
   title: '',
@@ -36,6 +37,7 @@ function fromPost(post: Post) {
 }
 
 export function PostsPanel() {
+  const { t } = useI18n();
   const client = useQueryClient();
   const list = useQuery({
     queryKey: ['posts', 'manage'],
@@ -108,11 +110,11 @@ export function PostsPanel() {
   return (
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
       <EntryList
-        createLabel="新帖子"
+        createLabel={t.newPost}
         activeId={editing}
         items={list.data.items.map((post) => ({
           id: post.id,
-          label: post.published ? post.title : `${post.title}（草稿）`,
+          label: post.published ? post.title : t.draftMark(post.title),
         }))}
         onCreate={() => {
           setEditing(null);
@@ -132,9 +134,9 @@ export function PostsPanel() {
           save.mutate();
         }}
       >
-        <TextField label="标题" value={form.title} onChange={(event) => patch({ ...form, title: event.target.value })} />
+        <TextField label={t.title} value={form.title} onChange={(event) => patch({ ...form, title: event.target.value })} />
         <TextField
-          label="摘要"
+          label={t.summary}
           value={form.summary}
           multiline
           minRows={2}
@@ -143,7 +145,7 @@ export function PostsPanel() {
         {editing !== null && detail.data?.id !== editing ? (
           <Skeleton variant="rounded" height={320} />
         ) : (
-          <RichTextEditor key={key} label="正文" value={form.content} onChange={(content) => patch({ ...form, content })} />
+          <RichTextEditor key={key} label={t.body} value={form.content} onChange={(content) => patch({ ...form, content })} />
         )}
         <ImageField url={form.coverUrl} onChange={(coverUrl) => patch({ ...form, coverUrl })} />
         <FormControlLabel
@@ -153,16 +155,16 @@ export function PostsPanel() {
               onChange={(_event, published) => patch({ ...form, published })}
             />
           }
-          label="公开"
+          label={t.published}
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">
           <Button type="submit" variant="contained" disabled={save.isPending}>
-            保存
+            {t.save}
           </Button>
           {editing ? (
             <Button color="error" onClick={() => setConfirming(true)}>
-              删除
+              {t.delete}
             </Button>
           ) : null}
         </div>

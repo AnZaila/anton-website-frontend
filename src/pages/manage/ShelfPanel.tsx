@@ -11,7 +11,8 @@ import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bi
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
-import { animeStatuses, formatScore, gameStatuses } from '../../utils/format';
+import { useI18n } from '../../i18n';
+import { formatScore } from '../../utils/format';
 
 type Kind = 'game' | 'anime';
 
@@ -27,10 +28,11 @@ const empty = {
 };
 
 export function ShelfPanel({ kind }: { kind: Kind }) {
+  const { t } = useI18n();
   const meta =
     kind === 'game'
-      ? { path: '/games', noun: '游戏', extra: '平台', statuses: gameStatuses, initial: 'playing' }
-      : { path: '/anime', noun: '番剧', extra: '集数', statuses: animeStatuses, initial: 'watching' };
+      ? { path: '/games', create: t.newGame, extra: t.platformField, statuses: t.gameStatus, initial: 'playing' }
+      : { path: '/anime', create: t.newAnime, extra: t.episodesField, statuses: t.animeStatus, initial: 'watching' };
   const client = useQueryClient();
   const query = useQuery({
     queryKey: [kind],
@@ -108,7 +110,7 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
   return (
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
       <EntryList
-        createLabel={`新${meta.noun}`}
+        createLabel={meta.create}
         activeId={editing}
         items={query.data.items.map((item) => ({ id: item.id, label: item.title }))}
         onCreate={() => {
@@ -127,16 +129,16 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
           save.mutate();
         }}
       >
-        <TextField label="名称" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
+        <TextField label={t.name} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
         <TextField
           select
-          label="状态"
+          label={t.status}
           value={form.status}
           onChange={(event) => setForm({ ...form, status: event.target.value })}
         >
-          {meta.statuses.map((status) => (
-            <MenuItem key={status.value} value={status.value}>
-              {status.label}
+          {Object.entries(meta.statuses).map(([value, label]) => (
+            <MenuItem key={value} value={value}>
+              {label}
             </MenuItem>
           ))}
         </TextField>
@@ -146,25 +148,25 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
           onChange={(event) => setForm({ ...form, extra: event.target.value })}
         />
         <TextField
-          label="链接"
+          label={t.link}
           value={form.url}
           onChange={(event) => setForm({ ...form, url: event.target.value })}
         />
         <TextField
-          label="评分，1 到 10，最多两位小数，可以留空"
+          label={t.ratingHint}
           type="number"
           value={form.rating}
           slotProps={{ htmlInput: { min: 1, max: 10, step: 0.01 } }}
           onChange={(event) => setForm({ ...form, rating: event.target.value })}
         />
         <TextField
-          label="排序"
+          label={t.sort}
           type="number"
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
         />
         <TextField
-          label="描述"
+          label={t.fieldDescription}
           value={form.description}
           multiline
           minRows={4}
@@ -174,11 +176,11 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">
           <Button type="submit" variant="contained" disabled={save.isPending}>
-            保存
+            {t.save}
           </Button>
           {editing ? (
             <Button color="error" onClick={() => setConfirming(true)}>
-              删除
+              {t.delete}
             </Button>
           ) : null}
         </div>

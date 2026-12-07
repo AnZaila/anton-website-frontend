@@ -28,6 +28,7 @@ import StarterKit from '@tiptap/starter-kit';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 
+import { useI18n } from '../i18n';
 import { Markdown } from './Markdown';
 
 function looksLikeHtml(value: string) {
@@ -61,6 +62,7 @@ export function RichTextEditor({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const { t } = useI18n();
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkValue, setLinkValue] = useState('');
   const editor = useEditor({
@@ -110,42 +112,42 @@ export function RichTextEditor({
     <Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1 }}>
         <ToggleButtonGroup size="small" value={marks} aria-label={label}>
-          <ToggleButton value="bold" aria-label="加粗" onClick={() => editor?.chain().focus().toggleBold().run()}>
+          <ToggleButton value="bold" aria-label={t.bold} onClick={() => editor?.chain().focus().toggleBold().run()}>
             <FormatBoldOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="italic" aria-label="斜体" onClick={() => editor?.chain().focus().toggleItalic().run()}>
+          <ToggleButton value="italic" aria-label={t.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}>
             <FormatItalicOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="underline" aria-label="下划线" onClick={() => editor?.chain().focus().toggleUnderline().run()}>
+          <ToggleButton value="underline" aria-label={t.underline} onClick={() => editor?.chain().focus().toggleUnderline().run()}>
             <FormatUnderlinedOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="strike" aria-label="删除线" onClick={() => editor?.chain().focus().toggleStrike().run()}>
+          <ToggleButton value="strike" aria-label={t.strike} onClick={() => editor?.chain().focus().toggleStrike().run()}>
             <StrikethroughSOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="code" aria-label="行内代码" onClick={() => editor?.chain().focus().toggleCode().run()}>
+          <ToggleButton value="code" aria-label={t.inlineCode} onClick={() => editor?.chain().focus().toggleCode().run()}>
             <CodeOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="h2" aria-label="标题" onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>
+          <ToggleButton value="h2" aria-label={t.heading} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>
             <TitleOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="bullet" aria-label="无序列表" onClick={() => editor?.chain().focus().toggleBulletList().run()}>
+          <ToggleButton value="bullet" aria-label={t.bulletList} onClick={() => editor?.chain().focus().toggleBulletList().run()}>
             <FormatListBulletedOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="ordered" aria-label="有序列表" onClick={() => editor?.chain().focus().toggleOrderedList().run()}>
+          <ToggleButton value="ordered" aria-label={t.orderedList} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>
             <FormatListNumberedOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="quote" aria-label="引用" onClick={() => editor?.chain().focus().toggleBlockquote().run()}>
+          <ToggleButton value="quote" aria-label={t.quote} onClick={() => editor?.chain().focus().toggleBlockquote().run()}>
             <FormatQuoteOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="link" aria-label="链接" onClick={openLink}>
+          <ToggleButton value="link" aria-label={t.link} onClick={openLink}>
             <LinkOutlinedIcon fontSize="small" />
           </ToggleButton>
         </ToggleButtonGroup>
         <ToggleButtonGroup size="small">
-          <ToggleButton value="undo" aria-label="撤销" onClick={() => editor?.chain().focus().undo().run()}>
+          <ToggleButton value="undo" aria-label={t.undo} onClick={() => editor?.chain().focus().undo().run()}>
             <UndoOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="redo" aria-label="重做" onClick={() => editor?.chain().focus().redo().run()}>
+          <ToggleButton value="redo" aria-label={t.redo} onClick={() => editor?.chain().focus().redo().run()}>
             <RedoOutlinedIcon fontSize="small" />
           </ToggleButton>
         </ToggleButtonGroup>
@@ -168,21 +170,21 @@ export function RichTextEditor({
         <EditorContent editor={editor} className="rich-text" />
       </Box>
       <Dialog open={linkOpen} onClose={() => setLinkOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>链接</DialogTitle>
+        <DialogTitle>{t.link}</DialogTitle>
         <DialogContent>
           <TextField
             autoFocus
             fullWidth
-            label="地址"
+            label={t.linkAddress}
             value={linkValue}
             onChange={(event) => setLinkValue(event.target.value)}
             sx={{ mt: 1 }}
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setLinkOpen(false)}>取消</Button>
+          <Button onClick={() => setLinkOpen(false)}>{t.cancel}</Button>
           <Button variant="contained" onClick={applyLink}>
-            确定
+            {t.confirm}
           </Button>
         </DialogActions>
       </Dialog>

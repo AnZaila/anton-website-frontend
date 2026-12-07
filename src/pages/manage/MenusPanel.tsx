@@ -17,6 +17,7 @@ import { IconPicker } from '../../components/manage/IconPicker';
 import { MenuTree } from '../../components/manage/MenuTree';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
+import { roleLabel, useI18n } from '../../i18n';
 
 const rootParent = 'root';
 
@@ -50,6 +51,7 @@ function descendantIds(items: SiteMenu[], id: string) {
 }
 
 export function MenusPanel() {
+  const { locale, t } = useI18n();
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['menus', 'all'],
@@ -154,7 +156,7 @@ export function MenusPanel() {
     <div className="grid items-start gap-8 md:grid-cols-[18rem_minmax(0,1fr)]">
       <div>
         <Button variant="outlined" onClick={startNew} sx={{ mb: 1 }}>
-          新建
+          {t.newMenu}
         </Button>
         <MenuTree items={menuItems} selectedId={editing ? String(editing) : null} onSelect={choose} />
       </div>
@@ -167,37 +169,37 @@ export function MenusPanel() {
       >
         <TextField
           select
-          label="类型"
+          label={t.kind}
           value={form.kind}
           onChange={(event) => setForm({ ...form, kind: event.target.value as MenuKind })}
         >
-          <MenuItem value="directory">目录</MenuItem>
+          <MenuItem value="directory">{t.directory}</MenuItem>
           <MenuItem value="menu" disabled={childCount > 0}>
-            菜单
+            {t.menu}
           </MenuItem>
         </TextField>
-        <TextField label="名称" value={form.label} onChange={(event) => setForm({ ...form, label: event.target.value })} />
+        <TextField label={t.name} value={form.label} onChange={(event) => setForm({ ...form, label: event.target.value })} />
         <TextField
-          label={form.kind === 'directory' ? '路径，可以留空' : '路径，站内以 / 开头'}
+          label={form.kind === 'directory' ? t.pathOptional : t.pathRequired}
           value={form.path}
           onChange={(event) => setForm({ ...form, path: event.target.value })}
           required={form.kind === 'menu'}
         />
         <TextField
           select
-          label="上级目录"
+          label={t.parentMenu}
           value={form.parentId}
           onChange={(event) => setForm({ ...form, parentId: event.target.value })}
           slotProps={{
             select: {
               renderValue: (selected) => {
-                if (selected === rootParent) return '最外层';
+                if (selected === rootParent) return t.topLevel;
                 return parents.find((item) => item.id === selected)?.label ?? '';
               },
             },
           }}
         >
-          <MenuItem value={rootParent}>最外层</MenuItem>
+          <MenuItem value={rootParent}>{t.topLevel}</MenuItem>
           {parents.map((item) => (
             <MenuItem key={item.id} value={item.id}>
               {item.label}
@@ -206,14 +208,14 @@ export function MenusPanel() {
         </TextField>
         <IconPicker value={form.icon} onChange={(icon) => setForm({ ...form, icon })} />
         <TextField
-          label="排序"
+          label={t.sort}
           type="number"
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
         />
         <div>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-            目录用来收纳菜单。菜单放进目录后就出现在那一项下面，不选上级则留在最外层。访客是未登录，管理员是输入密钥之后。
+            {t.menuHelp}
           </Typography>
           <FormGroup row>
             {roles.data.items.map((role) => (
@@ -232,7 +234,7 @@ export function MenusPanel() {
                     }
                   />
                 }
-                label={role.name}
+                label={roleLabel(locale, role)}
               />
             ))}
           </FormGroup>
@@ -241,16 +243,16 @@ export function MenusPanel() {
           control={
             <Switch checked={form.visible} onChange={(_event, visible) => setForm({ ...form, visible })} />
           }
-          label="显示"
+          label={t.visible}
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">
           <Button type="submit" variant="contained" disabled={save.isPending}>
-            保存
+            {t.save}
           </Button>
           {editing ? (
             <Button color="error" onClick={() => setRemoveId(editing)}>
-              删除
+              {t.delete}
             </Button>
           ) : null}
         </div>

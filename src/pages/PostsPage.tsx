@@ -13,6 +13,7 @@ import { Cover } from '../components/Cover';
 import { PageHeader } from '../components/PageHeader';
 import { CardListSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
+import { useI18n } from '../i18n';
 import { formatDate, useTitle } from '../utils/format';
 
 function clamp(lines: number) {
@@ -28,7 +29,8 @@ function clamp(lines: number) {
 export function PostsPage() {
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get('page')) || 1);
-  useTitle('帖子');
+  const { locale, t, path } = useI18n();
+  useTitle(t.posts);
   const query = useQuery({
     queryKey: ['posts', page],
     queryFn: () => getJson<Page<Post>>(`/posts?page=${page}&pageSize=10`),
@@ -36,10 +38,10 @@ export function PostsPage() {
 
   return (
     <Stack spacing={2}>
-      <PageHeader title="帖子" />
+      <PageHeader title={t.posts} />
       {query.isPending ? <CardListSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
-      {query.data && query.data.items.length === 0 ? <EmptyBlock>还没有公开的帖子。</EmptyBlock> : null}
+      {query.data && query.data.items.length === 0 ? <EmptyBlock>{t.noPosts}</EmptyBlock> : null}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
       {query.data?.items.map((post) => (
         <Card key={post.id} variant="outlined" sx={{ height: '100%' }}>
@@ -58,13 +60,13 @@ export function PostsPage() {
                 <Typography
                   variant="h5"
                   component={Link}
-                  to={`/posts/${post.id}`}
+                  to={path(`/posts/${post.id}`)}
                   sx={{ color: 'inherit', textDecoration: 'none', ...clamp(2) }}
                 >
                   {post.title}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {formatDate(post.publishedAt)}
+                  {formatDate(post.publishedAt, locale)}
                 </Typography>
                 <Typography sx={clamp(3)}>{post.summary}</Typography>
               </Stack>
@@ -76,14 +78,14 @@ export function PostsPage() {
       {query.data && query.data.total > query.data.pageSize ? (
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) })}>
-            上一页
+            {t.prev}
           </Button>
           <Button
             variant="outlined"
             disabled={page * query.data.pageSize >= query.data.total}
             onClick={() => setParams({ page: String(page + 1) })}
           >
-            下一页
+            {t.next}
           </Button>
         </Stack>
       ) : null}

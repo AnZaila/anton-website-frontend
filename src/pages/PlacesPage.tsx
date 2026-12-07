@@ -12,10 +12,12 @@ import { getJson, mediaSrc } from '../api/client';
 import type { Place } from '../api/types';
 import { PlaceMap } from '../components/PlaceMap';
 import { ErrorBlock } from '../components/StateView';
+import { useI18n } from '../i18n';
 import { formatDate, useTitle } from '../utils/format';
 
 export function PlacesPage() {
-  useTitle('去过');
+  const { locale, t } = useI18n();
+  useTitle(t.places);
   const query = useQuery({
     queryKey: ['places'],
     queryFn: () => getJson<{ items: Place[] }>('/places'),
@@ -57,7 +59,7 @@ export function PlacesPage() {
             bgcolor: 'background.paper',
           }}
         >
-          还没有标记去过的地方。
+          {t.noPlaces}
         </Typography>
       ) : null}
       <Dialog open={active !== null} onClose={() => setActiveId(null)} fullWidth maxWidth="md">
@@ -66,7 +68,7 @@ export function PlacesPage() {
             <DialogTitle sx={{ pr: 6 }}>
               {active.name}
               <IconButton
-                aria-label="关闭"
+                aria-label={t.close}
                 onClick={() => setActiveId(null)}
                 sx={{ position: 'absolute', right: 8, top: 8 }}
               >
@@ -76,7 +78,7 @@ export function PlacesPage() {
             <DialogContent>
               {active.visitedAt ? (
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                  {formatDate(active.visitedAt)}
+                  {formatDate(active.visitedAt, locale)}
                 </Typography>
               ) : null}
               {active.note ? (

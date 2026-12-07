@@ -18,6 +18,7 @@ import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
+import { useI18n } from '../../i18n';
 import { cropImage } from '../../utils/cropImage';
 
 const empty = {
@@ -52,6 +53,7 @@ function fromPlace(place: Place) {
 }
 
 export function PlacesPanel() {
+  const { t } = useI18n();
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['places'],
@@ -109,7 +111,7 @@ export function PlacesPanel() {
   return (
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
       <EntryList
-        createLabel="新地方"
+        createLabel={t.newPlace}
         activeId={editing}
         items={query.data.items.map((place) => ({ id: place.id, label: place.name }))}
         onCreate={() => {
@@ -128,29 +130,29 @@ export function PlacesPanel() {
         onSubmit={(event) => {
           event.preventDefault();
           if (form.latitude == null || form.longitude == null) {
-            setError('在地图上点一个位置');
+            setError(t.pickPlace);
             return;
           }
           save.mutate();
         }}
       >
-        <TextField label="地名" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+        <TextField label={t.placeName} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
         <TextField
-          label="去过的日期"
+          label={t.visitedOn}
           type="date"
           value={form.visitedAt}
           slotProps={{ inputLabel: { shrink: true } }}
           onChange={(event) => setForm({ ...form, visitedAt: event.target.value })}
         />
         <TextField
-          label="备注"
+          label={t.note}
           value={form.note}
           multiline
           minRows={2}
           onChange={(event) => setForm({ ...form, note: event.target.value })}
         />
         <TextField
-          label="排序"
+          label={t.sort}
           type="number"
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
@@ -175,17 +177,17 @@ export function PlacesPanel() {
         />
         <Typography variant="body2" color="text.secondary">
           {form.latitude == null || form.longitude == null
-            ? '在地图上点一个位置'
-            : `已标记 ${form.latitude.toFixed(6)}, ${form.longitude.toFixed(6)}`}
+            ? t.pickPlace
+            : t.markedAt(form.latitude.toFixed(6), form.longitude.toFixed(6))}
         </Typography>
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">
           <Button type="submit" variant="contained" disabled={save.isPending}>
-            保存
+            {t.save}
           </Button>
           {editing ? (
             <Button color="error" onClick={() => setConfirming(true)}>
-              删除
+              {t.delete}
             </Button>
           ) : null}
         </div>
@@ -202,6 +204,7 @@ export function PlacesPanel() {
 }
 
 function PlaceImages({ urls, onChange }: { urls: string[]; onChange: (urls: string[]) => void }) {
+  const { t } = useI18n();
   const [queue, setQueue] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -211,11 +214,11 @@ function PlaceImages({ urls, onChange }: { urls: string[]; onChange: (urls: stri
     if (!files || files.length === 0) return;
     const room = 12 - urls.length - queue.length;
     if (room <= 0) {
-      setError('最多 12 张图片');
+      setError(t.imageLimit);
       return;
     }
     const picked = [...files];
-    if (picked.length > room) setError('最多 12 张图片');
+    if (picked.length > room) setError(t.imageLimit);
     else setError(null);
     setQueue((list) => [...list, ...picked.slice(0, room).map((file) => URL.createObjectURL(file))]);
   }
@@ -249,7 +252,7 @@ function PlaceImages({ urls, onChange }: { urls: string[]; onChange: (urls: stri
   return (
     <Stack spacing={1} sx={{ alignItems: 'flex-start' }}>
       <Typography variant="body2" color="text.secondary">
-        图片
+        {t.images}
       </Typography>
       {urls.length > 0 ? (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
@@ -262,7 +265,7 @@ function PlaceImages({ urls, onChange }: { urls: string[]; onChange: (urls: stri
                 sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 1 }}
               />
               <IconButton
-                aria-label="移除图片"
+                aria-label={t.removeImage}
                 size="small"
                 onClick={() => onChange(urls.filter((item) => item !== url))}
                 sx={{ position: 'absolute', top: 4, right: 4, bgcolor: 'background.paper' }}
@@ -273,10 +276,10 @@ function PlaceImages({ urls, onChange }: { urls: string[]; onChange: (urls: stri
           ))}
         </Box>
       ) : (
-        <Typography color="text.secondary">还没有图片</Typography>
+        <Typography color="text.secondary">{t.noImages}</Typography>
       )}
       <Button component="label" variant="outlined" disabled={busy || urls.length + queue.length >= 12}>
-        {busy ? '正在上传' : queue.length > 0 ? `还要裁剪 ${queue.length} 张` : '上传图片'}
+        {busy ? t.uploading : queue.length > 0 ? t.cropsLeft(queue.length) : t.uploadImage}
         <input
           hidden
           multiple

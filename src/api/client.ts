@@ -1,5 +1,6 @@
 import axios from 'axios';
 
+import { localeOf, translateError } from '../i18n';
 import { getToken, setToken } from '../store/auth';
 
 const origin = import.meta.env.VITE_API_ORIGIN ?? '';
@@ -43,11 +44,13 @@ export function mediaSrc(url: string): string {
 }
 
 export function errorText(error: unknown): string {
+  let message = '没有完成，再试一次。';
   if (axios.isAxiosError(error)) {
-    const message = (error.response?.data as { error?: unknown } | undefined)?.error;
-    if (typeof message === 'string') return message;
-    if (!error.response) return '连不上服务器。先把后端跑起来。';
+    const body = (error.response?.data as { error?: unknown } | undefined)?.error;
+    if (typeof body === 'string') message = body;
+    else if (!error.response) message = '连不上服务器。先把后端跑起来。';
+  } else if (error instanceof Error && error.message) {
+    message = error.message;
   }
-  if (error instanceof Error && error.message) return error.message;
-  return '没有完成，再试一次。';
+  return translateError(message, localeOf(window.location.pathname));
 }

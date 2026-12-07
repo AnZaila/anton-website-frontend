@@ -12,8 +12,10 @@ import { PdfPreview } from "../../components/PdfPreview";
 import { SavedNote } from "../../components/manage/Bits";
 import { EditorSkeleton } from "../../components/Skeletons";
 import { ErrorBlock } from "../../components/StateView";
+import { useI18n } from "../../i18n";
 
 export function ResumePanel() {
+  const { t } = useI18n();
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["resume"],
@@ -77,10 +79,10 @@ export function ResumePanel() {
         save.mutate();
       }}
     >
-      <RichTextEditor label="简历正文" value={content} onChange={setDraft} />
+      <RichTextEditor label={t.resumeBody} value={content} onChange={setDraft} />
       <div className="row-actions">
         <Button type="submit" variant="contained" disabled={save.isPending}>
-          保存正文
+          {t.saveBody}
         </Button>
         <Button
           component="label"
@@ -88,7 +90,7 @@ export function ResumePanel() {
           startIcon={<UploadFileOutlinedIcon />}
           disabled={uploading}
         >
-          {uploading ? "正在上传" : "上传 PDF"}
+          {uploading ? t.uploading : t.uploadPdf}
           <input
             hidden
             type="file"
@@ -102,28 +104,28 @@ export function ResumePanel() {
             onClick={() => removePdf.mutate()}
             disabled={removePdf.isPending}
           >
-            移除 PDF
+            {t.removePdf}
           </Button>
         ) : null}
       </div>
       {query.data.pdfUrl ? (
         <Typography>
-          当前文件{" "}
+          {t.currentFile}{" "}
           <a
             href={mediaSrc(query.data.pdfUrl)}
             target="_blank"
             rel="noreferrer"
           >
-            {query.data.pdfName || "简历.pdf"}
+            {query.data.pdfName || t.resumeFile}
           </a>
         </Typography>
       ) : (
-        <Typography color="text.secondary">还没有 PDF。</Typography>
+        <Typography color="text.secondary">{t.noPdf}</Typography>
       )}
       {query.data.pdfUrl ? (
         <PdfPreview
           url={mediaSrc(query.data.pdfUrl)}
-          title={query.data.pdfName || "简历 PDF"}
+          title={query.data.pdfName || t.resumePdf}
         />
       ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}

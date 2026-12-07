@@ -23,11 +23,12 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import { useColorScheme } from '@mui/material/styles';
 import { useQuery } from '@tanstack/react-query';
-import { Link, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { getJson, mediaSrc } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
 import { MenuGlyph } from '../components/MenuGlyph';
 import { NavSkeleton } from '../components/Skeletons';
+import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
 
 function siteLogo(profile: Profile | undefined) {
   return profile?.logoUrl || '/logo.png';
@@ -72,27 +73,38 @@ function sameBranch(item: MenuItem, current: MenuItem | undefined, items: MenuIt
   return false;
 }
 
-function linkProps(path: string) {
-  if (path.startsWith('/')) return { component: Link, to: path };
+function linkProps(path: string, locale: Locale) {
+  if (path.startsWith('/')) return { component: Link, to: localizedPath(path, locale) };
   if (/^https?:\/\/\S+$/.test(path)) {
     return { component: 'a' as const, href: path, target: '_blank', rel: 'noreferrer' };
   }
   return {};
 }
 
-function NavBranch({ item, items, current }: { item: MenuItem; items: MenuItem[]; current: MenuItem | undefined }) {
+function NavBranch({
+  item,
+  items,
+  current,
+  locale,
+}: {
+  item: MenuItem;
+  items: MenuItem[];
+  current: MenuItem | undefined;
+  locale: Locale;
+}) {
   const children = childMenus(items, item);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const selected = sameBranch(item, current, items);
+  const label = menuLabel(locale, item);
   if (children.length === 0) {
     return (
       <Button
-        {...linkProps(item.path)}
+        {...linkProps(item.path, locale)}
         color={selected ? 'primary' : 'inherit'}
         startIcon={<MenuGlyph name={item.icon} />}
         aria-current={selected ? 'page' : undefined}
       >
-        {item.label}
+        {label}
       </Button>
     );
   }
@@ -107,22 +119,22 @@ function NavBranch({ item, items, current }: { item: MenuItem; items: MenuItem[]
         aria-current={selected ? 'page' : undefined}
         onClick={(event) => setAnchor(event.currentTarget)}
       >
-        {item.label}
+        {label}
       </Button>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
         {item.path ? (
-          <NavMenuItem {...linkProps(item.path)} onClick={() => setAnchor(null)}>
-            {item.label}
+          <NavMenuItem {...linkProps(item.path, locale)} onClick={() => setAnchor(null)}>
+            {label}
           </NavMenuItem>
         ) : null}
         {children.map((child) => (
           <NavMenuItem
             key={child.id}
-            {...linkProps(child.path)}
+            {...linkProps(child.path, locale)}
             selected={child.id === current?.id}
             onClick={() => setAnchor(null)}
           >
-            {child.label}
+            {menuLabel(locale, child)}
           </NavMenuItem>
         ))}
       </Menu>
@@ -135,12 +147,14 @@ function DrawerBranch({
   parentId,
   current,
   depth,
+  locale,
   onClose,
 }: {
   items: MenuItem[];
   parentId: string | null;
   current: MenuItem | undefined;
   depth: number;
+  locale: Locale;
   onClose: () => void;
 }) {
   return items
@@ -148,7 +162,7 @@ function DrawerBranch({
     .map((item) => (
       <Box key={item.id}>
         <ListItemButton
-          {...linkProps(item.path)}
+          {...linkProps(item.path, locale)}
           selected={item.id === current?.id}
           sx={{ pl: 2 + depth * 2 }}
           onClick={onClose}
@@ -156,10 +170,17 @@ function DrawerBranch({
           <ListItemIcon>
             <MenuGlyph name={item.icon} />
           </ListItemIcon>
-          <ListItemText primary={item.label} />
+          <ListItemText primary={menuLabel(locale, item)} />
         </ListItemButton>
         {item.path === '/manage' ? null : (
-          <DrawerBranch items={items} parentId={item.id} current={current} depth={depth + 1} onClose={onClose} />
+          <DrawerBranch
+            items={items}
+            parentId={item.id}
+            current={current}
+            depth={depth + 1}
+            locale={locale}
+            onClose={onClose}
+          />
         )}
       </Box>
     ));
@@ -173,6 +194,8 @@ function currentItem(pathname: string, items: MenuItem[]) {
 
 export function SiteShell() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { locale, t } = useI18n();
   const { mode, setMode } = useColorScheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const profile = useQuery({
@@ -183,12 +206,18 @@ export function SiteShell() {
     queryKey: ['menus'],
     queryFn: () => getJson<{ items: MenuItem[] }>('/menus'),
   });
-  const name = profile.data?.name || '主页';
+  const name = profile.data?.name || t.siteName;
   const logo = siteLogo(profile.data);
   const items = menus.data?.items ?? [];
-  const current = currentItem(location.pathname, items);
+  const bare = barePath(location.pathname);
+  const current = currentItem(bare, items);
   const dark = mode === 'dark';
-  const mapFill = location.pathname === '/places';
+  const mapFill = bare === '/places';
+
+  useEffect(() => {
+    document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN';
+    document.querySelector('meta[name="description"]')?.setAttribute('content', t.description);
+  }, [locale, t.description]);
 
   useEffect(() => {
     const href = profile.data?.logoUrl
@@ -213,7 +242,7 @@ export function SiteShell() {
       }
     >
       <a className="skip-link" href="#content">
-        跳到内容
+        {t.skip}
       </a>
       <AppBar position="sticky" color="default" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Container maxWidth="lg">
@@ -221,14 +250,14 @@ export function SiteShell() {
             {profile.isPending ? (
               <Skeleton width={120} height={32} />
             ) : (
-              <Box component={Link} to="/" sx={{ color: 'text.primary', textDecoration: 'none' }}>
+              <Box component={Link} to={localizedPath('/', locale)} sx={{ color: 'text.primary', textDecoration: 'none' }}>
                 <SiteMark name={name} logo={logo} />
               </Box>
             )}
             <Stack
               component="nav"
               direction="row"
-              aria-label="主导航"
+              aria-label={t.nav}
               sx={{
                 display: { xs: 'none', md: 'flex' },
                 position: 'absolute',
@@ -241,17 +270,25 @@ export function SiteShell() {
               {items
                 .filter((item) => item.parentId == null)
                 .map((item) => (
-                  <NavBranch key={item.id} item={item} items={items} current={current} />
+                  <NavBranch key={item.id} item={item} items={items} current={current} locale={locale} />
                 ))}
             </Stack>
             <Box sx={{ flex: 1 }} />
             <IconButton
               color="inherit"
-              aria-label={dark ? '切换到浅色' : '切换到深色'}
+              aria-label={dark ? t.themeToLight : t.themeToDark}
               onClick={() => setMode(dark ? 'light' : 'dark')}
             >
               {dark ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
             </IconButton>
+            <Button
+              color="inherit"
+              aria-label={t.switchLang}
+              onClick={() => navigate(switchedPath(location.pathname, location.search, location.hash))}
+              sx={{ minWidth: 40, px: 1, fontWeight: 700 }}
+            >
+              {t.switchMark}
+            </Button>
             {profile.isPending ? <Skeleton variant="circular" width={40} height={40} /> : null}
             {profile.data?.github ? (
               <IconButton
@@ -267,7 +304,7 @@ export function SiteShell() {
             ) : null}
             <IconButton
               color="inherit"
-              aria-label="打开菜单"
+              aria-label={t.openMenu}
               aria-expanded={menuOpen}
               aria-controls="site-nav"
               sx={{ display: { md: 'none' } }}
@@ -285,11 +322,11 @@ export function SiteShell() {
           >
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1 }}>
               {profile.isPending ? <Skeleton width={120} height={32} /> : <SiteMark name={name} logo={logo} />}
-              <IconButton aria-label="关闭菜单" onClick={() => setMenuOpen(false)}>
+              <IconButton aria-label={t.closeMenu} onClick={() => setMenuOpen(false)}>
                 <CloseIcon />
               </IconButton>
             </Stack>
-            <List aria-label="主导航">
+            <List aria-label={t.nav}>
               {menus.isPending
                 ? Array.from({ length: 6 }, (_, index) => (
                     <ListItemButton key={index} disabled>
@@ -306,6 +343,7 @@ export function SiteShell() {
                   parentId={null}
                   current={current}
                   depth={0}
+                  locale={locale}
                   onClose={() => setMenuOpen(false)}
                 />
               )}

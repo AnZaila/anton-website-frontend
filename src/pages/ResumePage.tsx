@@ -10,10 +10,12 @@ import { PageHeader } from '../components/PageHeader';
 import { PdfPreview } from '../components/PdfPreview';
 import { ResumeSkeleton } from '../components/Skeletons';
 import { ErrorBlock } from '../components/StateView';
+import { useI18n } from '../i18n';
 import { useTitle } from '../utils/format';
 
 export function ResumePage() {
-  useTitle('简历');
+  const { t } = useI18n();
+  useTitle(t.resume);
   const query = useQuery({
     queryKey: ['resume'],
     queryFn: () => getJson<Resume>('/resume'),
@@ -21,7 +23,7 @@ export function ResumePage() {
 
   return (
     <Stack spacing={2}>
-      <PageHeader title="简历" />
+      <PageHeader title={t.resume} />
       {query.isPending ? <ResumeSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data ? (
@@ -34,12 +36,12 @@ export function ResumePage() {
               startIcon={<DownloadOutlinedIcon />}
               sx={{ alignSelf: 'flex-start' }}
             >
-              下载 PDF
+              {t.downloadPdf}
             </Button>
           ) : null}
           {query.data.content ? <RichText text={query.data.content} /> : null}
           {query.data.pdfUrl ? (
-            <PdfPreview url={mediaSrc(query.data.pdfUrl)} title={query.data.pdfName || '简历 PDF'} />
+            <PdfPreview url={mediaSrc(query.data.pdfUrl)} title={query.data.pdfName || t.resumePdf} />
           ) : null}
         </>
       ) : null}

@@ -8,6 +8,8 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Slider from '@mui/material/Slider';
 import Cropper, { type Area } from 'react-easy-crop';
 
+import { useI18n } from '../i18n';
+
 const aspects = { '1:1': 1, '4:3': 4 / 3, '3:4': 3 / 4 } as const;
 
 export type CropRatio = keyof typeof aspects;
@@ -23,9 +25,10 @@ export function ImageCropDialog({
   onClose: () => void;
   onConfirm: (area: Area) => void;
 }) {
+  const { t } = useI18n();
   return (
     <Dialog open={src !== null} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>按 {ratio} 裁剪</DialogTitle>
+      <DialogTitle>{t.cropTitle(ratio)}</DialogTitle>
       <DialogContent>
         {src ? (
           <CropStage key={src} src={src} ratio={ratio} onClose={onClose} onConfirm={onConfirm} />
@@ -46,6 +49,7 @@ function CropStage({
   onClose: () => void;
   onConfirm: (area: Area) => void;
 }) {
+  const { t } = useI18n();
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [area, setArea] = useState<Area | null>(null);
@@ -80,15 +84,15 @@ function CropStage({
         max={3}
         step={0.05}
         value={zoom}
-        aria-label="缩放"
+        aria-label={t.zoom}
         onChange={(_event, value) => {
           if (typeof value === 'number') setZoom(value);
         }}
       />
       <DialogActions sx={{ px: 0 }}>
-        <Button onClick={onClose}>取消</Button>
+        <Button onClick={onClose}>{t.cancel}</Button>
         <Button variant="contained" disabled={!area} onClick={() => area && onConfirm(area)}>
-          使用裁剪结果
+          {t.useCrop}
         </Button>
       </DialogActions>
     </>

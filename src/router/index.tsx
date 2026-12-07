@@ -20,36 +20,50 @@ import { ResumePanel } from '../pages/manage/ResumePanel';
 import { ShelfPanel } from '../pages/manage/ShelfPanel';
 import { SkillsPanel } from '../pages/manage/SkillsPanel';
 
+function manageRoute() {
+  return {
+    path: 'manage',
+    element: <ManageLayout />,
+    children: [
+      { index: true, element: <Navigate to="profile" replace /> },
+      { path: 'menus', element: <MenusPanel /> },
+      { path: 'profile', element: <ProfilePanel /> },
+      { path: 'skills', element: <SkillsPanel /> },
+      { path: 'posts', element: <PostsPanel /> },
+      { path: 'projects', element: <ProjectsPanel /> },
+      { path: 'games', element: <ShelfPanel kind="game" /> },
+      { path: 'anime', element: <ShelfPanel kind="anime" /> },
+      { path: 'places', element: <PlacesPanel /> },
+      { path: 'resume', element: <ResumePanel /> },
+    ],
+  };
+}
+
+function publicPages() {
+  return [
+    { index: true, element: <HomePage /> },
+    { path: 'posts', element: <PostsPage /> },
+    { path: 'posts/:id', element: <PostPage /> },
+    { path: 'projects', element: <ProjectsPage /> },
+    { path: 'games', element: <ShelfPage kind="game" /> },
+    { path: 'games/:id', element: <ShelfDetailPage kind="game" /> },
+    { path: 'anime', element: <ShelfPage kind="anime" /> },
+    { path: 'anime/:id', element: <ShelfDetailPage kind="anime" /> },
+    { path: 'places', element: <PlacesPage /> },
+    { path: 'resume', element: <ResumePage /> },
+  ];
+}
+
 const router = createBrowserRouter([
   {
     path: '/',
     element: <SiteShell />,
     children: [
-      { index: true, element: <HomePage /> },
-      { path: 'posts', element: <PostsPage /> },
-      { path: 'posts/:id', element: <PostPage /> },
-      { path: 'projects', element: <ProjectsPage /> },
-      { path: 'games', element: <ShelfPage kind="game" /> },
-      { path: 'games/:id', element: <ShelfDetailPage kind="game" /> },
-      { path: 'anime', element: <ShelfPage kind="anime" /> },
-      { path: 'anime/:id', element: <ShelfDetailPage kind="anime" /> },
-      { path: 'places', element: <PlacesPage /> },
-      { path: 'resume', element: <ResumePage /> },
+      ...publicPages(),
+      manageRoute(),
       {
-        path: 'manage',
-        element: <ManageLayout />,
-        children: [
-          { index: true, element: <Navigate to="profile" replace /> },
-          { path: 'menus', element: <MenusPanel /> },
-          { path: 'profile', element: <ProfilePanel /> },
-          { path: 'skills', element: <SkillsPanel /> },
-          { path: 'posts', element: <PostsPanel /> },
-          { path: 'projects', element: <ProjectsPanel /> },
-          { path: 'games', element: <ShelfPanel kind="game" /> },
-          { path: 'anime', element: <ShelfPanel kind="anime" /> },
-          { path: 'places', element: <PlacesPanel /> },
-          { path: 'resume', element: <ResumePanel /> },
-        ],
+        path: 'en',
+        children: [...publicPages(), manageRoute(), { path: '*', element: <NotFoundPage /> }],
       },
       { path: '*', element: <NotFoundPage /> },
     ],

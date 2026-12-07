@@ -9,6 +9,7 @@ import Pagination from '@mui/material/Pagination';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 
+import { useI18n } from '../../i18n';
 import { MenuGlyph } from '../MenuGlyph';
 import { menuIconName } from '../../utils/menuIconName';
 import { materialIconNames } from '../../utils/materialIconNames';
@@ -16,6 +17,7 @@ import { materialIconNames } from '../../utils/materialIconNames';
 const pageSize = 48;
 
 export function IconPicker({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const { t } = useI18n();
   const selected = menuIconName(value);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -38,16 +40,16 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (name
 
   return (
     <>
-      <Button variant="outlined" aria-label="选择图标" onClick={openPicker} sx={{ width: 56, height: 56, minWidth: 56 }}>
+      <Button variant="outlined" aria-label={t.pickIcon} onClick={openPicker} sx={{ width: 56, height: 56, minWidth: 56 }}>
         <MenuGlyph name={selected} />
       </Button>
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>选择图标</DialogTitle>
+        <DialogTitle>{t.pickIcon}</DialogTitle>
         <DialogContent>
           <TextField
             autoFocus
             fullWidth
-            label="搜索"
+            label={t.searchIcons}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);

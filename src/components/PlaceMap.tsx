@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 
 import { mediaSrc } from '../api/client';
+import { useI18n } from '../i18n';
 
 export type PlaceMarker = {
   id: string;
@@ -74,6 +75,7 @@ export function PlaceMap({
   onPick?: (latitude: number, longitude: number) => void;
   onOpen?: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const frame = useRef<HTMLDivElement>(null);
   const moved = useRef(latitude != null && longitude != null);
   const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
@@ -401,10 +403,10 @@ export function PlaceMap({
         })}
       </Box>
       <Box sx={{ position: 'absolute', top: 12, right: 12, zIndex: 4, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-        <IconButton aria-label="放大" size="small" disabled={zoom >= 17} onClick={() => changeZoom(1)} sx={{ bgcolor: 'background.paper' }}>
+        <IconButton aria-label={t.zoomIn} size="small" disabled={zoom >= 17} onClick={() => changeZoom(1)} sx={{ bgcolor: 'background.paper' }}>
           <AddIcon fontSize="small" />
         </IconButton>
-        <IconButton aria-label="缩小" size="small" disabled={zoom <= 3} onClick={() => changeZoom(-1)} sx={{ bgcolor: 'background.paper' }}>
+        <IconButton aria-label={t.zoomOut} size="small" disabled={zoom <= 3} onClick={() => changeZoom(-1)} sx={{ bgcolor: 'background.paper' }}>
           <RemoveIcon fontSize="small" />
         </IconButton>
       </Box>
@@ -426,7 +428,7 @@ export function PlaceMap({
           borderRadius: 0.5,
         }}
       >
-        高德地图
+        {t.amap}
       </Box>
     </Box>
   );

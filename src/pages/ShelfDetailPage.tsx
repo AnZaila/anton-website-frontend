@@ -12,23 +12,19 @@ import type { Anime, Game } from "../api/types";
 import { Cover } from "../components/Cover";
 import { DetailSkeleton } from "../components/Skeletons";
 import { ErrorBlock } from "../components/StateView";
-import {
-  animeStatuses,
-  formatScore,
-  gameStatuses,
-  labelOf,
-  useTitle,
-} from "../utils/format";
+import { statusText, useI18n } from "../i18n";
+import { formatScore, useTitle } from "../utils/format";
 
 export function ShelfDetailPage({ kind }: { kind: "game" | "anime" }) {
   const { id = "" } = useParams();
+  const { t, path } = useI18n();
   const meta =
     kind === "game"
-      ? { title: "游戏", path: "/games", statuses: gameStatuses }
-      : { title: "番剧", path: "/anime", statuses: animeStatuses };
+      ? { title: t.games, api: "/games", statuses: t.gameStatus }
+      : { title: t.anime, api: "/anime", statuses: t.animeStatus };
   const query = useQuery({
     queryKey: [kind, id],
-    queryFn: () => getJson<Game | Anime>(`${meta.path}/${id}`),
+    queryFn: () => getJson<Game | Anime>(`${meta.api}/${id}`),
   });
   useTitle(query.data?.title ?? meta.title);
   const item = query.data;
@@ -37,11 +33,11 @@ export function ShelfDetailPage({ kind }: { kind: "game" | "anime" }) {
     <Stack spacing={2}>
       <Button
         component={Link}
-        to={meta.path}
+        to={path(meta.api)}
         startIcon={<ArrowBackIcon />}
         sx={{ alignSelf: "flex-start" }}
       >
-        返回{meta.title}
+        {t.backTo(meta.title)}
       </Button>
       {query.isPending ? <DetailSkeleton /> : null}
       {query.isError ? (
@@ -61,16 +57,16 @@ export function ShelfDetailPage({ kind }: { kind: "game" | "anime" }) {
               {item.title}
             </Typography>
             <Typography color="text.secondary">
-              {labelOf(meta.statuses, item.status)}
+              {statusText(meta.statuses, item.status)}
             </Typography>
             {"platform" in item && item.platform ? (
-              <Typography>平台 {item.platform}</Typography>
+              <Typography>{t.platform(item.platform)}</Typography>
             ) : null}
             {"episodes" in item && item.episodes ? (
-              <Typography>{item.episodes} 集</Typography>
+              <Typography>{t.episodes(item.episodes)}</Typography>
             ) : null}
             {item.rating ? (
-              <Typography>评分 {formatScore(item.rating)} / 10</Typography>
+              <Typography>{t.rating(formatScore(item.rating))}</Typography>
             ) : null}
             {item.url ? (
               <Button
@@ -82,7 +78,7 @@ export function ShelfDetailPage({ kind }: { kind: "game" | "anime" }) {
                 startIcon={<OpenInNewOutlinedIcon />}
                 sx={{ alignSelf: "flex-start" }}
               >
-                打开链接
+                {t.openLink}
               </Button>
             ) : null}
             {item.description ? (

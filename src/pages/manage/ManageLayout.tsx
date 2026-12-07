@@ -15,6 +15,7 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { api, errorText, getJson } from '../../api/client';
 import type { MenuItem } from '../../api/types';
 import { MenuGlyph } from '../../components/MenuGlyph';
+import { barePath, menuLabel, useI18n } from '../../i18n';
 import { setToken, useAdminToken } from '../../store/auth';
 import { useTitle } from '../../utils/format';
 
@@ -40,6 +41,7 @@ function tabOf(pathname: string, items: MenuItem[], directoryId: string) {
 }
 
 function LoginGate() {
+  const { t } = useI18n();
   const client = useQueryClient();
   const [key, setKey] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -66,10 +68,10 @@ function LoginGate() {
       }}
     >
       <Typography variant="h4" component="h1">
-        管理
+        {t.admin}
       </Typography>
       <TextField
-        label="管理密钥"
+        label={t.adminKey}
         type="password"
         value={key}
         onChange={(event) => setKey(event.target.value)}
@@ -78,7 +80,7 @@ function LoginGate() {
       {error ? <Alert severity="error">{error}</Alert> : null}
       <Box>
         <Button type="submit" variant="contained" disabled={login.isPending || key.length === 0}>
-          进入
+          {t.enter}
         </Button>
       </Box>
     </Box>
@@ -89,7 +91,8 @@ export function ManageLayout() {
   const client = useQueryClient();
   const token = useAdminToken();
   const location = useLocation();
-  useTitle('管理');
+  const { locale, t, path } = useI18n();
+  useTitle(t.admin);
   const menus = useQuery({
     queryKey: ['menus', 'desk'],
     queryFn: () => getJson<{ items: MenuItem[] }>('/menus'),
@@ -102,7 +105,7 @@ export function ManageLayout() {
         .filter((item) => item.parentId === manageDir.id)
         .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id))
     : [];
-  const current = manageDir ? tabOf(location.pathname, items, manageDir.id) : undefined;
+  const current = manageDir ? tabOf(barePath(location.pathname), items, manageDir.id) : undefined;
 
   if (!token) return <LoginGate />;
 
@@ -110,7 +113,7 @@ export function ManageLayout() {
     <Stack spacing={2}>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
         <Typography variant="h4" component="h1">
-          管理
+          {t.admin}
         </Typography>
         <Button
           variant="outlined"
@@ -120,12 +123,12 @@ export function ManageLayout() {
             void client.invalidateQueries({ queryKey: ['menus'] });
           }}
         >
-          退出
+          {t.logout}
         </Button>
       </Stack>
       {menus.isPending ? <Skeleton variant="rounded" height={48} /> : null}
       {tabs.length > 0 ? (
-        <Tabs value={current && tabs.some((item) => item.id === current.id) ? current.id : false} aria-label="管理分区" variant="scrollable" scrollButtons="auto">
+        <Tabs value={current && tabs.some((item) => item.id === current.id) ? current.id : false} aria-label={t.sections} variant="scrollable" scrollButtons="auto">
           {tabs.map((item) => {
             const internal = item.path.startsWith('/');
             const external = /^https?:\/\/\S+$/.test(item.path);
@@ -133,11 +136,11 @@ export function ManageLayout() {
               <Tab
                 key={item.id}
                 value={item.id}
-                label={item.label}
+                label={menuLabel(locale, item)}
                 icon={<MenuGlyph name={item.icon} />}
                 iconPosition="start"
                 {...(internal
-                  ? { component: Link, to: item.path }
+                  ? { component: Link, to: path(item.path) }
                   : external
                     ? { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' }
                     : {})}

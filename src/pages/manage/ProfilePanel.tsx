@@ -8,6 +8,7 @@ import { api, errorText, getJson } from '../../api/client';
 import type { Profile } from '../../api/types';
 import { ImageField, SavedNote } from '../../components/manage/Bits';
 import { FormSkeleton } from '../../components/Skeletons';
+import { useI18n } from '../../i18n';
 import { ErrorBlock } from '../../components/StateView';
 
 const empty: Omit<Profile, 'id' | 'updatedAt'> = {
@@ -22,6 +23,7 @@ const empty: Omit<Profile, 'id' | 'updatedAt'> = {
 };
 
 export function ProfilePanel() {
+  const { t } = useI18n();
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['profile'],
@@ -73,36 +75,36 @@ export function ProfilePanel() {
         save.mutate();
       }}
     >
-      <TextField label="名字" value={form.name} onChange={(event) => set('name', event.target.value)} />
+      <TextField label={t.displayName} value={form.name} onChange={(event) => set('name', event.target.value)} />
       <TextField
-        label="一句话"
+        label={t.tagline}
         value={form.title}
         onChange={(event) => set('title', event.target.value)}
       />
       <TextField
-        label="介绍"
+        label={t.bio}
         value={form.bio}
         multiline
         minRows={4}
         onChange={(event) => set('bio', event.target.value)}
       />
       <TextField
-        label="所在地"
+        label={t.location}
         value={form.location}
         onChange={(event) => set('location', event.target.value)}
       />
-      <TextField label="邮箱" value={form.email} onChange={(event) => set('email', event.target.value)} />
+      <TextField label={t.email} value={form.email} onChange={(event) => set('email', event.target.value)} />
       <TextField
         label="GitHub"
         value={form.github}
         onChange={(event) => set('github', event.target.value)}
       />
-      <ImageField label="标志" ratio="1:1" url={form.logoUrl} onChange={(logoUrl) => set('logoUrl', logoUrl)} />
-      <ImageField label="照片" ratio="3:4" url={form.avatarUrl} onChange={(avatarUrl) => set('avatarUrl', avatarUrl)} />
+      <ImageField label={t.logo} ratio="1:1" url={form.logoUrl} onChange={(logoUrl) => set('logoUrl', logoUrl)} />
+      <ImageField label={t.photo} ratio="3:4" url={form.avatarUrl} onChange={(avatarUrl) => set('avatarUrl', avatarUrl)} />
       {error ? <Alert severity="error">{error}</Alert> : null}
       <div>
         <Button type="submit" variant="contained" disabled={save.isPending}>
-          保存资料
+          {t.saveProfile}
         </Button>
       </div>
       <SavedNote open={saved} onClose={() => setSaved(false)} />

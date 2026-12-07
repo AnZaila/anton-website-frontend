@@ -9,12 +9,14 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 import { mediaSrc, errorText, uploadImage } from '../../api/client';
+import { useI18n } from '../../i18n';
 import { ImageCropDialog, type CropRatio } from '../ImageCropDialog';
 import { cropImage } from '../../utils/cropImage';
 
 export function SavedNote({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useI18n();
   return (
-    <Snackbar open={open} autoHideDuration={2200} onClose={onClose} message="已保存" />
+    <Snackbar open={open} autoHideDuration={2200} onClose={onClose} message={t.saved} />
   );
 }
 
@@ -29,14 +31,15 @@ export function ConfirmDelete({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <Dialog open={open} onClose={onClose}>
-      <DialogTitle>删除这条？</DialogTitle>
-      <DialogContent>删除后不能恢复。</DialogContent>
+      <DialogTitle>{t.deleteTitle}</DialogTitle>
+      <DialogContent>{t.deleteBody}</DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>取消</Button>
+        <Button onClick={onClose}>{t.cancel}</Button>
         <Button color="error" disabled={pending} onClick={onConfirm}>
-          删除
+          {t.delete}
         </Button>
       </DialogActions>
     </Dialog>
@@ -46,7 +49,7 @@ export function ConfirmDelete({
 export function ImageField({
   url,
   onChange,
-  label = '封面',
+  label,
   ratio = '4:3',
 }: {
   url: string;
@@ -54,6 +57,8 @@ export function ImageField({
   label?: string;
   ratio?: CropRatio;
 }) {
+  const { t } = useI18n();
+  const name = label ?? t.cover;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
@@ -89,7 +94,7 @@ export function ImageField({
   return (
     <Stack spacing={1} sx={{ alignItems: 'flex-start' }}>
       <Typography variant="body2" color="text.secondary">
-        {label}
+        {name}
       </Typography>
       {url ? (
         <img
@@ -109,11 +114,11 @@ export function ImageField({
           }}
         />
       ) : (
-        <Typography color="text.secondary">还没有{label}</Typography>
+        <Typography color="text.secondary">{t.noImage(name)}</Typography>
       )}
       <Stack direction="row" spacing={1}>
         <Button component="label" variant="outlined" disabled={busy}>
-          {busy ? '正在上传' : '上传图片'}
+          {busy ? t.uploading : t.uploadImage}
           <input
             hidden
             type="file"
@@ -126,7 +131,7 @@ export function ImageField({
         </Button>
         {url ? (
           <Button variant="text" onClick={() => onChange('')}>
-            移除
+            {t.remove}
           </Button>
         ) : null}
       </Stack>

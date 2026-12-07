@@ -12,6 +12,7 @@ import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bi
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
+import { useI18n } from '../../i18n';
 
 const empty = {
   name: '',
@@ -40,6 +41,7 @@ function toForm(project: Project) {
 }
 
 export function ProjectsPanel() {
+  const { t } = useI18n();
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['projects'],
@@ -100,7 +102,7 @@ export function ProjectsPanel() {
   return (
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
       <EntryList
-        createLabel="新项目"
+        createLabel={t.newProject}
         activeId={editing}
         items={query.data.items.map((project) => ({ id: project.id, label: project.name }))}
         onCreate={() => {
@@ -121,24 +123,24 @@ export function ProjectsPanel() {
           save.mutate();
         }}
       >
-        <TextField label="名称" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
-        <TextField label="简介" value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} />
+        <TextField label={t.name} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+        <TextField label={t.projectSummary} value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} />
         <TextField
-          label="描述"
+          label={t.fieldDescription}
           value={form.description}
           multiline
           minRows={4}
           onChange={(event) => setForm({ ...form, description: event.target.value })}
         />
-        <TextField label="访问链接" value={form.url} onChange={(event) => setForm({ ...form, url: event.target.value })} />
-        <TextField label="仓库链接" value={form.repoUrl} onChange={(event) => setForm({ ...form, repoUrl: event.target.value })} />
+        <TextField label={t.visitUrl} value={form.url} onChange={(event) => setForm({ ...form, url: event.target.value })} />
+        <TextField label={t.repoUrl} value={form.repoUrl} onChange={(event) => setForm({ ...form, repoUrl: event.target.value })} />
         <TextField
-          label="标签，用逗号分开"
+          label={t.tagsHint}
           value={form.tags}
           onChange={(event) => setForm({ ...form, tags: event.target.value })}
         />
         <TextField
-          label="排序"
+          label={t.sort}
           type="number"
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
@@ -151,16 +153,16 @@ export function ProjectsPanel() {
               onChange={(_event, featured) => setForm({ ...form, featured })}
             />
           }
-          label="放在主页"
+          label={t.featured}
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
         <div className="row-actions">
           <Button type="submit" variant="contained" disabled={save.isPending}>
-            保存
+            {t.save}
           </Button>
           {editing ? (
             <Button color="error" onClick={() => setConfirming(true)}>
-              删除
+              {t.delete}
             </Button>
           ) : null}
         </div>

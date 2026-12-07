@@ -4,18 +4,37 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="个人主页：介绍、帖子、项目、游戏、番剧和简历。" />
+    <meta
+      name="description"
+      content="个人主页：介绍、帖子、项目、游戏、番剧和简历。"
+    />
+    <script>
+      if (
+        location.pathname === "/en" ||
+        location.pathname.indexOf("/en/") === 0
+      ) {
+        document.documentElement.lang = "en";
+        document.title = "Home";
+        var description = document.querySelector('meta[name="description"]');
+        if (description) {
+          description.setAttribute(
+            "content",
+            "Personal site: about, posts, projects, games, anime, and a resume.",
+          );
+        }
+      }
+    </script>
     <script>
       try {
-        var key = 'anton-theme';
+        var key = "anton-theme";
         var mode = localStorage.getItem(key);
-        if (mode !== 'light' && mode !== 'dark') {
-          var legacy = JSON.parse(mode || 'null');
-          mode = legacy && legacy.state ? legacy.state.mode : 'light';
+        if (mode !== "light" && mode !== "dark") {
+          var legacy = JSON.parse(mode || "null");
+          mode = legacy && legacy.state ? legacy.state.mode : "light";
         }
-        if (mode !== 'dark') mode = 'light';
+        if (mode !== "dark") mode = "light";
         localStorage.setItem(key, mode);
-        document.documentElement.classList.remove('light', 'dark');
+        document.documentElement.classList.remove("light", "dark");
         document.documentElement.classList.add(mode);
         document.documentElement.style.colorScheme = mode;
       } catch (error) {
@@ -26,7 +45,7 @@
   </head>
   <body>
     <noscript>
-      <p>这个主页需要开启 JavaScript，才能阅读帖子、项目和简历。</p>
+      <p>本网站需要您开启 JavaScript 才能正常访问哦。</p>
     </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

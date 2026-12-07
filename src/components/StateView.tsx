@@ -4,15 +4,17 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 
 import { errorText } from '../api/client';
+import { useI18n } from '../i18n';
 
 export function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const { t } = useI18n();
   return (
     <Alert
       severity="error"
       action={
         onRetry ? (
           <Button color="inherit" size="small" onClick={onRetry}>
-            再试一次
+            {t.retry}
           </Button>
         ) : undefined
       }

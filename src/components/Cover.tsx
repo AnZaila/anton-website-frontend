@@ -2,6 +2,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
 import { mediaSrc } from '../api/client';
+import { useI18n } from '../i18n';
 
 export function Cover({
   src,
@@ -14,6 +15,7 @@ export function Cover({
   wide?: boolean;
   ratio?: '4 / 3' | '3 / 4';
 }) {
+  const { t } = useI18n();
   return (
     <Box
       sx={{
@@ -37,7 +39,7 @@ export function Cover({
         />
       ) : (
         <Typography variant="h4" color="text.secondary" aria-hidden="true">
-          {title.slice(0, 1) || '空'}
+          {title.slice(0, 1) || t.emptyCover}
         </Typography>
       )}
     </Box>

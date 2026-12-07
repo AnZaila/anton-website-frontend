@@ -3,15 +3,17 @@ import Button from '@mui/material/Button';
 import { Link } from 'react-router';
 
 import { PageHeader } from '../components/PageHeader';
+import { useI18n } from '../i18n';
 import { useTitle } from '../utils/format';
 
 export function NotFoundPage() {
-  useTitle('没有这一页');
+  const { t, path } = useI18n();
+  useTitle(t.notFound);
   return (
     <>
-      <PageHeader title="没有这一页" />
-      <Button component={Link} to="/" variant="contained" startIcon={<HomeOutlinedIcon />}>
-        回主页
+      <PageHeader title={t.notFound} />
+      <Button component={Link} to={path('/')} variant="contained" startIcon={<HomeOutlinedIcon />}>
+        {t.backHome}
       </Button>
     </>
   );
