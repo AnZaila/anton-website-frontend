@@ -10,7 +10,7 @@ import type { Anime, Game } from '../api/types';
 import { Cover } from '../components/Cover';
 import { DetailSkeleton } from '../components/Skeletons';
 import { ErrorBlock } from '../components/StateView';
-import { animeStatuses, gameStatuses, labelOf, useTitle } from '../utils/format';
+import { animeStatuses, formatScore, gameStatuses, labelOf, useTitle } from '../utils/format';
 
 export function ShelfDetailPage({ kind }: { kind: 'game' | 'anime' }) {
   const { id = '' } = useParams();
@@ -42,7 +42,7 @@ export function ShelfDetailPage({ kind }: { kind: 'game' | 'anime' }) {
             <Typography color="text.secondary">{labelOf(meta.statuses, item.status)}</Typography>
             {'platform' in item && item.platform ? <Typography>平台 {item.platform}</Typography> : null}
             {'episodes' in item && item.episodes ? <Typography>{item.episodes} 集</Typography> : null}
-            {item.rating ? <Typography>评分 {item.rating} / 10</Typography> : null}
+            {item.rating ? <Typography>评分 {formatScore(item.rating)} / 10</Typography> : null}
             {item.description ? (
               <Typography sx={{ whiteSpace: 'pre-wrap', maxWidth: '68ch' }}>{item.description}</Typography>
             ) : null}

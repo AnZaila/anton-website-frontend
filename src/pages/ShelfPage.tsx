@@ -13,7 +13,7 @@ import type { Anime, Game } from '../api/types';
 import { PageHeader } from '../components/PageHeader';
 import { PosterGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
-import { animeStatuses, gameStatuses, labelOf, useTitle } from '../utils/format';
+import { animeStatuses, formatScore, gameStatuses, labelOf, useTitle } from '../utils/format';
 
 type Kind = 'game' | 'anime';
 
@@ -98,7 +98,7 @@ export function ShelfPage({ kind }: { kind: Kind }) {
                       lineHeight: 1.6,
                     }}
                   >
-                    {item.rating}
+                    {formatScore(item.rating)}
                   </Box>
                 ) : null}
               </Box>

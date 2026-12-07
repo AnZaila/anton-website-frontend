@@ -11,7 +11,7 @@ import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bi
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
-import { animeStatuses, gameStatuses } from '../../utils/format';
+import { animeStatuses, formatScore, gameStatuses } from '../../utils/format';
 
 type Kind = 'game' | 'anime';
 
@@ -49,7 +49,7 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
       description: item.description,
       status: item.status,
       extra: 'platform' in item ? item.platform : item.episodes ? String(item.episodes) : '',
-      rating: item.rating ? String(item.rating) : '',
+      rating: item.rating == null ? '' : formatScore(item.rating),
       sortOrder: String(item.sortOrder),
     });
   }
@@ -143,8 +143,10 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
           onChange={(event) => setForm({ ...form, extra: event.target.value })}
         />
         <TextField
-          label="评分，1 到 10，可以留空"
+          label="评分，1 到 10，最多两位小数，可以留空"
+          type="number"
           value={form.rating}
+          slotProps={{ htmlInput: { min: 1, max: 10, step: 0.01 } }}
           onChange={(event) => setForm({ ...form, rating: event.target.value })}
         />
         <TextField

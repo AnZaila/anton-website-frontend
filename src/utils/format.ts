@@ -32,6 +32,10 @@ export const animeStatuses = [
   { value: 'planned', label: '想看' },
 ] as const;
 
+export function formatScore(value: number): string {
+  return String(Number(value.toFixed(2)));
+}
+
 export function labelOf(
   list: readonly { value: string; label: string }[],
   value: string,
