@@ -14,6 +14,8 @@ export const zhSite = {
   noSkills: '还没有写下技术栈。',
   projects: '项目',
   noProjects: '还没有放上项目。',
+  visitLink: '访问链接',
+  repoLink: '仓库地址',
   posts: '帖子',
   noPosts: '还没有公开的帖子。',
   prev: '上一页',

@@ -7,6 +7,7 @@ import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
 
 import { getJson } from '../api/client';
 import type { Project } from '../api/types';
@@ -28,7 +29,7 @@ function clamp(lines: number) {
 }
 
 export function ProjectsPage() {
-  const { t } = useI18n();
+  const { t, path } = useI18n();
   useTitle(t.projects);
   const [tag, setTag] = useState('');
   const query = useQuery({
@@ -84,13 +85,13 @@ export function ProjectsPage() {
           );
           return (
             <Card key={project.id} variant="outlined" sx={{ height: '100%' }}>
-              {project.url ? (
-                <CardActionArea component="a" href={project.url} target="_blank" rel="noreferrer" sx={{ height: '100%', alignItems: 'stretch' }}>
-                  {body}
-                </CardActionArea>
-              ) : (
-                body
-              )}
+              <CardActionArea
+                component={Link}
+                to={path(`/projects/${project.id}`)}
+                sx={{ height: '100%', alignItems: 'stretch' }}
+              >
+                {body}
+              </CardActionArea>
             </Card>
           );
         })}

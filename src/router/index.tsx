@@ -6,6 +6,7 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { PlacesPage } from '../pages/PlacesPage';
 import { PostPage } from '../pages/PostPage';
 import { PostsPage } from '../pages/PostsPage';
+import { ProjectPage } from '../pages/ProjectPage';
 import { ProjectsPage } from '../pages/ProjectsPage';
 import { ResumePage } from '../pages/ResumePage';
 import { ShelfDetailPage } from '../pages/ShelfDetailPage';
@@ -45,6 +46,7 @@ function publicPages() {
     { path: 'posts', element: <PostsPage /> },
     { path: 'posts/:id', element: <PostPage /> },
     { path: 'projects', element: <ProjectsPage /> },
+    { path: 'projects/:id', element: <ProjectPage /> },
     { path: 'games', element: <ShelfPage kind="game" /> },
     { path: 'games/:id', element: <ShelfDetailPage kind="game" /> },
     { path: 'anime', element: <ShelfPage kind="anime" /> },

@@ -197,15 +197,9 @@ function ProjectCard({ project }: { project: Project }) {
   );
   return (
     <Card variant="outlined" sx={{ height: '100%', minWidth: 0 }}>
-      {project.url ? (
-        <CardActionArea component="a" href={project.url} target="_blank" rel="noreferrer">
-          {content}
-        </CardActionArea>
-      ) : (
-        <CardActionArea component={Link} to={path('/projects')}>
-          {content}
-        </CardActionArea>
-      )}
+      <CardActionArea component={Link} to={path(`/projects/${project.id}`)}>
+        {content}
+      </CardActionArea>
     </Card>
   );
 }
