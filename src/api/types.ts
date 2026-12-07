@@ -71,6 +71,7 @@ export type Game = {
   id: string;
   title: string;
   coverUrl: string;
+  url: string;
   description: string;
   status: string;
   platform: string;
@@ -84,6 +85,7 @@ export type Anime = {
   id: string;
   title: string;
   coverUrl: string;
+  url: string;
   description: string;
   status: string;
   episodes: number | null;

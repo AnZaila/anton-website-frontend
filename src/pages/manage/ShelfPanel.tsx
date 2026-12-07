@@ -18,6 +18,7 @@ type Kind = 'game' | 'anime';
 const empty = {
   title: '',
   coverUrl: '',
+  url: '',
   description: '',
   status: '',
   extra: '',
@@ -46,6 +47,7 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
     setForm({
       title: item.title,
       coverUrl: item.coverUrl,
+      url: item.url,
       description: item.description,
       status: item.status,
       extra: 'platform' in item ? item.platform : item.episodes ? String(item.episodes) : '',
@@ -58,6 +60,7 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
     const shared = {
       title: form.title,
       coverUrl: form.coverUrl,
+      url: form.url,
       description: form.description,
       status: form.status,
       rating: form.rating.trim() === '' ? null : Number(form.rating),
@@ -141,6 +144,11 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
           label={meta.extra}
           value={form.extra}
           onChange={(event) => setForm({ ...form, extra: event.target.value })}
+        />
+        <TextField
+          label="链接"
+          value={form.url}
+          onChange={(event) => setForm({ ...form, url: event.target.value })}
         />
         <TextField
           label="评分，1 到 10，最多两位小数，可以留空"
