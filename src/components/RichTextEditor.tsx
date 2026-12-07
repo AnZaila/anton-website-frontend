@@ -1,45 +1,52 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined';
+import DataObjectOutlinedIcon from '@mui/icons-material/DataObjectOutlined';
+import FormatAlignCenterOutlinedIcon from '@mui/icons-material/FormatAlignCenterOutlined';
+import FormatAlignLeftOutlinedIcon from '@mui/icons-material/FormatAlignLeftOutlined';
+import FormatAlignRightOutlinedIcon from '@mui/icons-material/FormatAlignRightOutlined';
 import FormatBoldOutlinedIcon from '@mui/icons-material/FormatBoldOutlined';
+import FormatClearOutlinedIcon from '@mui/icons-material/FormatClearOutlined';
 import FormatItalicOutlinedIcon from '@mui/icons-material/FormatItalicOutlined';
 import FormatListBulletedOutlinedIcon from '@mui/icons-material/FormatListBulletedOutlined';
 import FormatListNumberedOutlinedIcon from '@mui/icons-material/FormatListNumberedOutlined';
 import FormatQuoteOutlinedIcon from '@mui/icons-material/FormatQuoteOutlined';
 import FormatUnderlinedOutlinedIcon from '@mui/icons-material/FormatUnderlinedOutlined';
+import HighlightOutlinedIcon from '@mui/icons-material/HighlightOutlined';
+import HorizontalRuleOutlinedIcon from '@mui/icons-material/HorizontalRuleOutlined';
+import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import RedoOutlinedIcon from '@mui/icons-material/RedoOutlined';
 import StrikethroughSOutlinedIcon from '@mui/icons-material/StrikethroughSOutlined';
-import TitleOutlinedIcon from '@mui/icons-material/TitleOutlined';
 import UndoOutlinedIcon from '@mui/icons-material/UndoOutlined';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import Divider from '@mui/material/Divider';
 import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Highlight from '@tiptap/extension-highlight';
+import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
+import TextAlign from '@tiptap/extension-text-align';
 import Underline from '@tiptap/extension-underline';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import DOMPurify from 'dompurify';
 
+import { errorText, uploadImage } from '../api/client';
 import { useI18n } from '../i18n';
-import { looksLikeHtml, toEditorHtml } from '../utils/richText';
+import { looksLikeHtml, normalizeHref, sanitizeRichHtml, toEditorHtml } from '../utils/richText';
 import { Markdown } from './Markdown';
 
 export function RichText({ text }: { text: string }) {
   if (!text.trim()) return null;
   if (!looksLikeHtml(text)) return <Markdown text={text} />;
-  return (
-    <Box
-      className="prose rich-text"
-      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(text) }}
-    />
-  );
+  return <Box className="prose rich-text" dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(text) }} />;
 }
 
 export function RichTextEditor({
@@ -52,8 +59,14 @@ export function RichTextEditor({
   onChange: (value: string) => void;
 }) {
   const { t } = useI18n();
+  const selection = useRef<{ from: number; to: number } | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkValue, setLinkValue] = useState('');
+  const [imageOpen, setImageOpen] = useState(false);
+  const [imageValue, setImageValue] = useState('');
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const editor = useEditor({
     immediatelyRender: true,
     shouldRerenderOnTransaction: true,
@@ -64,6 +77,9 @@ export function RichTextEditor({
         underline: false,
       }),
       Underline,
+      Highlight,
+      TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right'] }),
+      Image,
       Link.configure({ openOnClick: false, autolink: true }),
       Placeholder.configure({ placeholder: label }),
     ],
@@ -71,36 +87,118 @@ export function RichTextEditor({
     onUpdate: ({ editor: current }) => onChange(current.getHTML()),
   });
 
+  function rememberSelection() {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    selection.current = { from, to };
+  }
+
+  function restoreSelection() {
+    if (!editor || !selection.current) return;
+    editor.commands.setTextSelection(selection.current);
+  }
+
   function openLink() {
+    rememberSelection();
     setLinkValue(editor?.getAttributes('link').href ?? '');
     setLinkOpen(true);
   }
 
   function applyLink() {
     if (!editor) return;
-    const href = linkValue.trim();
-    if (!href) editor.chain().focus().unsetLink().run();
-    else editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
+    restoreSelection();
+    const href = normalizeHref(linkValue);
+    const { from, to } = editor.state.selection;
+    const chain = editor.chain().focus();
+    if (!href) chain.extendMarkRange('link').unsetLink().run();
+    else if (from === to && !editor.isActive('link')) {
+      chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run();
+    } else chain.extendMarkRange('link').setLink({ href }).run();
     setLinkOpen(false);
   }
 
+  function openImage() {
+    rememberSelection();
+    setImageValue('');
+    setImageError(null);
+    setImageOpen(true);
+  }
+
+  function placeImage(src: string, alt?: string) {
+    if (!editor) return;
+    restoreSelection();
+    editor.chain().focus().insertContent({ type: 'image', attrs: { src, alt } }).run();
+  }
+
+  function applyImage() {
+    const src = normalizeHref(imageValue);
+    if (!src) return;
+    placeImage(src);
+    setImageOpen(false);
+  }
+
+  async function uploadPicked(file: File | undefined) {
+    if (!file || !editor) return;
+    setUploading(true);
+    setImageError(null);
+    try {
+      const src = await uploadImage(file);
+      placeImage(src, file.name);
+      setImageOpen(false);
+    } catch (err) {
+      setImageError(errorText(err));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  const align = editor?.isActive({ textAlign: 'center' })
+    ? 'center'
+    : editor?.isActive({ textAlign: 'right' })
+      ? 'right'
+      : 'left';
   const marks = [
     editor?.isActive('bold') ? 'bold' : '',
     editor?.isActive('italic') ? 'italic' : '',
     editor?.isActive('underline') ? 'underline' : '',
     editor?.isActive('strike') ? 'strike' : '',
+    editor?.isActive('highlight') ? 'highlight' : '',
     editor?.isActive('code') ? 'code' : '',
+  ].filter(Boolean);
+  const blocks = [
     editor?.isActive('heading', { level: 2 }) ? 'h2' : '',
+    editor?.isActive('heading', { level: 3 }) ? 'h3' : '',
     editor?.isActive('bulletList') ? 'bullet' : '',
     editor?.isActive('orderedList') ? 'ordered' : '',
     editor?.isActive('blockquote') ? 'quote' : '',
+    editor?.isActive('codeBlock') ? 'codeBlock' : '',
     editor?.isActive('link') ? 'link' : '',
   ].filter(Boolean);
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 1 }}>
-        <ToggleButtonGroup size="small" value={marks} aria-label={label}>
+      <Box
+        onMouseDown={(event) => event.preventDefault()}
+        sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mb: 1 }}
+      >
+        <ToggleButtonGroup size="small">
+          <ToggleButton value="undo" aria-label={t.undo} disabled={!editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()}>
+            <UndoOutlinedIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="redo" aria-label={t.redo} disabled={!editor?.can().redo()} onClick={() => editor?.chain().focus().redo().run()}>
+            <RedoOutlinedIcon fontSize="small" />
+          </ToggleButton>
+        </ToggleButtonGroup>
+        <BarDivider />
+        <ToggleButtonGroup size="small" value={blocks}>
+          <ToggleButton value="h2" aria-label={t.heading2} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>
+            H2
+          </ToggleButton>
+          <ToggleButton value="h3" aria-label={t.heading3} onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}>
+            H3
+          </ToggleButton>
+        </ToggleButtonGroup>
+        <ToggleButtonGroup size="small" value={marks}>
           <ToggleButton value="bold" aria-label={t.bold} onClick={() => editor?.chain().focus().toggleBold().run()}>
             <FormatBoldOutlinedIcon fontSize="small" />
           </ToggleButton>
@@ -113,12 +211,27 @@ export function RichTextEditor({
           <ToggleButton value="strike" aria-label={t.strike} onClick={() => editor?.chain().focus().toggleStrike().run()}>
             <StrikethroughSOutlinedIcon fontSize="small" />
           </ToggleButton>
+          <ToggleButton value="highlight" aria-label={t.highlight} onClick={() => editor?.chain().focus().toggleHighlight().run()}>
+            <HighlightOutlinedIcon fontSize="small" />
+          </ToggleButton>
           <ToggleButton value="code" aria-label={t.inlineCode} onClick={() => editor?.chain().focus().toggleCode().run()}>
             <CodeOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="h2" aria-label={t.heading} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>
-            <TitleOutlinedIcon fontSize="small" />
+        </ToggleButtonGroup>
+        <BarDivider />
+        <ToggleButtonGroup size="small" exclusive value={align}>
+          <ToggleButton value="left" aria-label={t.alignLeft} onClick={() => editor?.chain().focus().setTextAlign('left').run()}>
+            <FormatAlignLeftOutlinedIcon fontSize="small" />
           </ToggleButton>
+          <ToggleButton value="center" aria-label={t.alignCenter} onClick={() => editor?.chain().focus().setTextAlign('center').run()}>
+            <FormatAlignCenterOutlinedIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="right" aria-label={t.alignRight} onClick={() => editor?.chain().focus().setTextAlign('right').run()}>
+            <FormatAlignRightOutlinedIcon fontSize="small" />
+          </ToggleButton>
+        </ToggleButtonGroup>
+        <BarDivider />
+        <ToggleButtonGroup size="small" value={blocks}>
           <ToggleButton value="bullet" aria-label={t.bulletList} onClick={() => editor?.chain().focus().toggleBulletList().run()}>
             <FormatListBulletedOutlinedIcon fontSize="small" />
           </ToggleButton>
@@ -128,16 +241,22 @@ export function RichTextEditor({
           <ToggleButton value="quote" aria-label={t.quote} onClick={() => editor?.chain().focus().toggleBlockquote().run()}>
             <FormatQuoteOutlinedIcon fontSize="small" />
           </ToggleButton>
+          <ToggleButton value="codeBlock" aria-label={t.codeBlock} onClick={() => editor?.chain().focus().toggleCodeBlock().run()}>
+            <DataObjectOutlinedIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="rule" aria-label={t.horizontalRule} onClick={() => editor?.chain().focus().setHorizontalRule().run()}>
+            <HorizontalRuleOutlinedIcon fontSize="small" />
+          </ToggleButton>
+        </ToggleButtonGroup>
+        <ToggleButtonGroup size="small" value={blocks}>
           <ToggleButton value="link" aria-label={t.link} onClick={openLink}>
             <LinkOutlinedIcon fontSize="small" />
           </ToggleButton>
-        </ToggleButtonGroup>
-        <ToggleButtonGroup size="small">
-          <ToggleButton value="undo" aria-label={t.undo} onClick={() => editor?.chain().focus().undo().run()}>
-            <UndoOutlinedIcon fontSize="small" />
+          <ToggleButton value="image" aria-label={t.image} onClick={openImage}>
+            <ImageOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="redo" aria-label={t.redo} onClick={() => editor?.chain().focus().redo().run()}>
-            <RedoOutlinedIcon fontSize="small" />
+          <ToggleButton value="clear" aria-label={t.clearFormatting} onClick={() => editor?.chain().focus().unsetAllMarks().clearNodes().run()}>
+            <FormatClearOutlinedIcon fontSize="small" />
           </ToggleButton>
         </ToggleButtonGroup>
       </Box>
@@ -167,6 +286,12 @@ export function RichTextEditor({
             label={t.linkAddress}
             value={linkValue}
             onChange={(event) => setLinkValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                applyLink();
+              }
+            }}
             sx={{ mt: 1 }}
           />
         </DialogContent>
@@ -177,6 +302,50 @@ export function RichTextEditor({
           </Button>
         </DialogActions>
       </Dialog>
+      <Dialog open={imageOpen} onClose={() => setImageOpen(false)} fullWidth maxWidth="xs">
+        <DialogTitle>{t.image}</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            label={t.imageAddress}
+            value={imageValue}
+            onChange={(event) => setImageValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                applyImage();
+              }
+            }}
+            sx={{ mt: 1 }}
+          />
+          {imageError ? <Alert severity="error" sx={{ mt: 2 }}>{imageError}</Alert> : null}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => fileRef.current?.click()} disabled={uploading}>
+            {uploading ? t.uploading : t.uploadImage}
+          </Button>
+          <Button onClick={() => setImageOpen(false)}>{t.cancel}</Button>
+          <Button variant="contained" onClick={applyImage} disabled={!imageValue.trim() || uploading}>
+            {t.confirm}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          void uploadPicked(file);
+        }}
+      />
     </Box>
   );
+}
+
+function BarDivider() {
+  return <Divider flexItem orientation="vertical" sx={{ display: { xs: 'none', sm: 'block' } }} />;
 }
