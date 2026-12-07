@@ -29,6 +29,7 @@ import type { MenuItem, Profile } from '../api/types';
 import { MenuGlyph } from '../components/MenuGlyph';
 import { NavSkeleton } from '../components/Skeletons';
 import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
+import { childMenus, currentItem, sameBranch } from '../utils/menus';
 
 function siteLogo(profile: Profile | undefined) {
   return profile?.logoUrl || '/logo.png';
@@ -48,29 +49,6 @@ function SiteMark({ name, logo, compact = false }: { name: string; logo: string;
       </Typography>
     </Stack>
   );
-}
-
-function matches(pathname: string, path: string) {
-  if (!path.startsWith('/')) return false;
-  if (path === '/') return pathname === '/';
-  return pathname === path || pathname.startsWith(`${path}/`);
-}
-
-function childMenus(items: MenuItem[], parent: MenuItem) {
-  if (parent.path === '/manage') return [];
-  return items.filter((item) => item.parentId === parent.id);
-}
-
-function sameBranch(item: MenuItem, current: MenuItem | undefined, items: MenuItem[]) {
-  if (!current) return false;
-  let cursor: MenuItem | undefined = current;
-  const seen = new Set<string>();
-  while (cursor && !seen.has(cursor.id)) {
-    if (cursor.id === item.id) return true;
-    seen.add(cursor.id);
-    cursor = items.find((entry) => entry.id === cursor?.parentId);
-  }
-  return false;
 }
 
 function linkProps(path: string, locale: Locale) {
@@ -184,12 +162,6 @@ function DrawerBranch({
         )}
       </Box>
     ));
-}
-
-function currentItem(pathname: string, items: MenuItem[]) {
-  return items
-    .filter((item) => matches(pathname, item.path))
-    .sort((left, right) => right.path.length - left.path.length)[0];
 }
 
 export function SiteShell() {

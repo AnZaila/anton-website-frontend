@@ -16,16 +16,7 @@ import { CardListSkeleton } from "../components/Skeletons";
 import { EmptyBlock, ErrorBlock } from "../components/StateView";
 import { useI18n } from "../i18n";
 import { formatDate, useTitle } from "../utils/format";
-
-function clamp(lines: number) {
-  return {
-    display: "-webkit-box",
-    WebkitLineClamp: lines,
-    WebkitBoxOrient: "vertical",
-    overflow: "hidden",
-    overflowWrap: "anywhere",
-  } as const;
-}
+import { lineClamp } from "../utils/lineClamp";
 
 export function PostsPage() {
   const [params, setParams] = useSearchParams();
@@ -73,13 +64,13 @@ export function PostsPage() {
                     </Box>
                   ) : null}
                   <Stack spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="h5" sx={clamp(2)}>
+                    <Typography variant="h5" sx={lineClamp(2)}>
                       {post.title}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
                       {formatDate(post.publishedAt, locale)}
                     </Typography>
-                    <Typography sx={clamp(3)}>{post.summary}</Typography>
+                    <Typography sx={lineClamp(3)}>{post.summary}</Typography>
                   </Stack>
                 </Stack>
               </CardContent>

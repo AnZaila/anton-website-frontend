@@ -18,6 +18,7 @@ import { MenuTree } from '../../components/manage/MenuTree';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { roleLabel, useI18n } from '../../i18n';
+import { descendantIds } from '../../utils/menus';
 
 const rootParent = 'root';
 
@@ -34,20 +35,6 @@ const empty = {
 
 function blank(roleIds: string[]) {
   return { ...empty, roleIds };
-}
-
-function descendantIds(items: SiteMenu[], id: string) {
-  const ids = new Set<string>();
-  const walk = (parentId: string) => {
-    for (const item of items) {
-      if (item.parentId === parentId && !ids.has(item.id)) {
-        ids.add(item.id);
-        walk(item.id);
-      }
-    }
-  };
-  walk(id);
-  return ids;
 }
 
 export function MenusPanel() {

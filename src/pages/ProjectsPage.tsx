@@ -17,16 +17,7 @@ import { ProjectGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { useI18n } from '../i18n';
 import { useTitle } from '../utils/format';
-
-function clamp(lines: number) {
-  return {
-    display: '-webkit-box',
-    WebkitLineClamp: lines,
-    WebkitBoxOrient: 'vertical',
-    overflow: 'hidden',
-    overflowWrap: 'anywhere',
-  } as const;
-}
+import { lineClamp } from '../utils/lineClamp';
 
 export function ProjectsPage() {
   const { t, path } = useI18n();
@@ -75,10 +66,10 @@ export function ProjectsPage() {
                   </Box>
                 ) : null}
                 <Stack spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography variant="h5" sx={clamp(2)}>
+                  <Typography variant="h5" sx={lineClamp(2)}>
                     {project.name}
                   </Typography>
-                  <Typography sx={clamp(3)}>{project.summary}</Typography>
+                  <Typography sx={lineClamp(3)}>{project.summary}</Typography>
                 </Stack>
               </Stack>
             </CardContent>

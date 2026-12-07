@@ -20,6 +20,7 @@ import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
 import { cropImage } from '../../utils/cropImage';
+import { dayOf } from '../../utils/format';
 
 const empty = {
   name: '',
@@ -30,15 +31,6 @@ const empty = {
   images: [] as string[],
   sortOrder: '0',
 };
-
-function dayOf(value: string | null) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(date.getUTCDate()).padStart(2, '0');
-  return `${date.getUTCFullYear()}-${month}-${day}`;
-}
 
 function fromPlace(place: Place) {
   return {

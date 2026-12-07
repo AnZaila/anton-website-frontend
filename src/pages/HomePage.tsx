@@ -16,6 +16,7 @@ import { HomeSkeleton } from '../components/Skeletons';
 import { ErrorBlock } from '../components/StateView';
 import { useI18n } from '../i18n';
 import { useTitle } from '../utils/format';
+import { lineClamp } from '../utils/lineClamp';
 
 export function HomePage() {
   const query = useQuery({
@@ -182,25 +183,15 @@ function SkillTile({ skill }: { skill: Skill }) {
   );
 }
 
-function clamp(lines: number) {
-  return {
-    display: '-webkit-box',
-    WebkitLineClamp: lines,
-    WebkitBoxOrient: 'vertical',
-    overflow: 'hidden',
-    overflowWrap: 'anywhere',
-  } as const;
-}
-
 function ProjectCard({ project }: { project: Project }) {
   const { path } = useI18n();
   const content = (
     <CardContent>
-      <Typography variant="subtitle1" sx={clamp(2)}>
+      <Typography variant="subtitle1" sx={lineClamp(2)}>
         {project.name}
       </Typography>
       {project.summary ? (
-        <Typography variant="body2" color="text.secondary" sx={clamp(3)}>
+        <Typography variant="body2" color="text.secondary" sx={lineClamp(3)}>
           {project.summary}
         </Typography>
       ) : null}

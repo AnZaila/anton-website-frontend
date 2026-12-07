@@ -5,13 +5,8 @@ import { TreeItem } from '@mui/x-tree-view/TreeItem';
 
 import type { MenuItem } from '../../api/types';
 import { useI18n } from '../../i18n';
+import { sortedChildren } from '../../utils/menus';
 import { MenuGlyph } from '../MenuGlyph';
-
-function level(items: MenuItem[], parentId: string | null) {
-  return items
-    .filter((item) => item.parentId === parentId)
-    .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id));
-}
 
 function labelOf(item: MenuItem, hidden: (label: string) => string) {
   const name = item.visible ? item.label : hidden(item.label);
@@ -32,8 +27,8 @@ function Branches({
   parentId: string | null;
   hidden: (label: string) => string;
 }) {
-  return level(items, parentId).map((item) => {
-    const nested = level(items, item.id);
+  return sortedChildren(items, parentId).map((item) => {
+    const nested = sortedChildren(items, item.id);
     return (
       <TreeItem key={item.id} itemId={String(item.id)} label={labelOf(item, hidden)}>
         {nested.length > 0 ? <Branches items={items} parentId={item.id} hidden={hidden} /> : null}

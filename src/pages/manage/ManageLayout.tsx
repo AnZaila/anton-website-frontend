@@ -18,27 +18,7 @@ import { MenuGlyph } from '../../components/MenuGlyph';
 import { barePath, menuLabel, useI18n } from '../../i18n';
 import { setToken, useAdminToken } from '../../store/auth';
 import { useTitle } from '../../utils/format';
-
-function tabOf(pathname: string, items: MenuItem[], directoryId: string) {
-  const matched = items
-    .filter(
-      (item) =>
-        item.path.startsWith('/') &&
-        item.path !== '/manage' &&
-        (pathname === item.path || pathname.startsWith(`${item.path}/`)),
-    )
-    .sort((left, right) => right.path.length - left.path.length)[0];
-  if (!matched) return undefined;
-  let current = matched;
-  const seen = new Set<string>();
-  while (current.parentId != null && current.parentId !== directoryId && !seen.has(current.id)) {
-    seen.add(current.id);
-    const parent = items.find((entry) => entry.id === current.parentId);
-    if (!parent) return undefined;
-    current = parent;
-  }
-  return current.parentId === directoryId ? current : undefined;
-}
+import { tabOf } from '../../utils/menus';
 
 function LoginGate() {
   const { t } = useI18n();

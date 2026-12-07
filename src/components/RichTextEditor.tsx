@@ -26,21 +26,10 @@ import Underline from '@tiptap/extension-underline';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import DOMPurify from 'dompurify';
-import { marked } from 'marked';
 
 import { useI18n } from '../i18n';
+import { looksLikeHtml, toEditorHtml } from '../utils/richText';
 import { Markdown } from './Markdown';
-
-function looksLikeHtml(value: string) {
-  return /<\/?[a-z][\s\S]*>/i.test(value);
-}
-
-function toEditorHtml(value: string) {
-  const text = value.trim();
-  if (!text) return '';
-  if (looksLikeHtml(text)) return text;
-  return marked.parse(text, { async: false });
-}
 
 export function RichText({ text }: { text: string }) {
   if (!text.trim()) return null;
