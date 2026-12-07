@@ -104,6 +104,18 @@ export type Resume = {
   updatedAt: string;
 };
 
+export type Place = {
+  id: string;
+  name: string;
+  note: string;
+  latitude: number;
+  longitude: number;
+  visitedAt: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type Page<T> = {
   items: T[];
   total: number;

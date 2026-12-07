@@ -3,6 +3,7 @@ import { Navigate, createBrowserRouter, RouterProvider } from 'react-router';
 import { SiteShell } from '../layouts/SiteShell';
 import { HomePage } from '../pages/HomePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { PlacesPage } from '../pages/PlacesPage';
 import { PostPage } from '../pages/PostPage';
 import { PostsPage } from '../pages/PostsPage';
 import { ProjectsPage } from '../pages/ProjectsPage';
@@ -11,6 +12,7 @@ import { ShelfDetailPage } from '../pages/ShelfDetailPage';
 import { ShelfPage } from '../pages/ShelfPage';
 import { ManageLayout } from '../pages/manage/ManageLayout';
 import { MenusPanel } from '../pages/manage/MenusPanel';
+import { PlacesPanel } from '../pages/manage/PlacesPanel';
 import { PostsPanel } from '../pages/manage/PostsPanel';
 import { ProfilePanel } from '../pages/manage/ProfilePanel';
 import { ProjectsPanel } from '../pages/manage/ProjectsPanel';
@@ -31,6 +33,7 @@ const router = createBrowserRouter([
       { path: 'games/:id', element: <ShelfDetailPage kind="game" /> },
       { path: 'anime', element: <ShelfPage kind="anime" /> },
       { path: 'anime/:id', element: <ShelfDetailPage kind="anime" /> },
+      { path: 'places', element: <PlacesPage /> },
       { path: 'resume', element: <ResumePage /> },
       {
         path: 'manage',
@@ -44,6 +47,7 @@ const router = createBrowserRouter([
           { path: 'projects', element: <ProjectsPanel /> },
           { path: 'games', element: <ShelfPanel kind="game" /> },
           { path: 'anime', element: <ShelfPanel kind="anime" /> },
+          { path: 'places', element: <PlacesPanel /> },
           { path: 'resume', element: <ResumePanel /> },
         ],
       },
