@@ -44,7 +44,7 @@ function childMenus(items: MenuItem[], parent: MenuItem) {
 function sameBranch(item: MenuItem, current: MenuItem | undefined, items: MenuItem[]) {
   if (!current) return false;
   let cursor: MenuItem | undefined = current;
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   while (cursor && !seen.has(cursor.id)) {
     if (cursor.id === item.id) return true;
     seen.add(cursor.id);
@@ -119,7 +119,7 @@ function DrawerBranch({
   onClose,
 }: {
   items: MenuItem[];
-  parentId: number | null;
+  parentId: string | null;
   current: MenuItem | undefined;
   depth: number;
   onClose: () => void;

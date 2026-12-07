@@ -10,10 +10,10 @@ export function EntryList({
   onSelect,
 }: {
   createLabel: string;
-  activeId: number | null;
-  items: { id: number; label: string }[];
+  activeId: string | null;
+  items: { id: string; label: string }[];
   onCreate: () => void;
-  onSelect: (id: number) => void;
+  onSelect: (id: string) => void;
 }) {
   return (
     <List dense aria-label={createLabel} sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>

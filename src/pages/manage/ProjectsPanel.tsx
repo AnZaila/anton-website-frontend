@@ -45,7 +45,7 @@ export function ProjectsPanel() {
     queryKey: ['projects'],
     queryFn: () => getJson<{ items: Project[] }>('/projects'),
   });
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);

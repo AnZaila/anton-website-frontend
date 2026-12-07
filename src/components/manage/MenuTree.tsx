@@ -6,10 +6,10 @@ import { TreeItem } from '@mui/x-tree-view/TreeItem';
 import type { MenuItem } from '../../api/types';
 import { MenuGlyph } from '../MenuGlyph';
 
-function level(items: MenuItem[], parentId: number | null) {
+function level(items: MenuItem[], parentId: string | null) {
   return items
     .filter((item) => item.parentId === parentId)
-    .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id);
+    .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id));
 }
 
 function labelOf(item: MenuItem) {
@@ -22,7 +22,7 @@ function labelOf(item: MenuItem) {
   );
 }
 
-function Branches({ items, parentId }: { items: MenuItem[]; parentId: number | null }) {
+function Branches({ items, parentId }: { items: MenuItem[]; parentId: string | null }) {
   return level(items, parentId).map((item) => {
     const nested = level(items, item.id);
     return (

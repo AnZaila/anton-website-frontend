@@ -21,11 +21,11 @@ export function SkillsPanel() {
     queryKey: ['skills'],
     queryFn: () => getJson<{ items: Skill[] }>('/skills'),
   });
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [removeId, setRemoveId] = useState<number | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
 
   function payload() {
     return {
@@ -54,7 +54,7 @@ export function SkillsPanel() {
   });
 
   const remove = useMutation({
-    mutationFn: async (id: number) => api.delete(`/skills/${id}`),
+    mutationFn: async (id: string) => api.delete(`/skills/${id}`),
     onSuccess: async () => {
       setRemoveId(null);
       if (editing === removeId) {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Alert from '@mui/material/Alert';
+import Skeleton from '@mui/material/Skeleton';
 import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
@@ -8,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { Page, Post } from '../../api/types';
-import { Editor } from '../../components/Editor';
+import { RichTextEditor } from '../../components/RichTextEditor';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
@@ -40,8 +41,8 @@ export function PostsPanel() {
     queryKey: ['posts', 'manage'],
     queryFn: () => getJson<Page<Post>>('/posts?all=1&pageSize=50'),
   });
-  const [editing, setEditing] = useState<number | null>(null);
-  const [draftKey, setDraftKey] = useState<number | 'new' | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draftKey, setDraftKey] = useState<string | 'new' | null>(null);
   const [draft, setDraft] = useState<typeof empty | null>(null);
   const detail = useQuery({
     queryKey: ['post-edit', editing],
@@ -125,7 +126,7 @@ export function PostsPanel() {
         }}
       />
       <form
-        className="grid max-w-3xl gap-4"
+        className="grid max-w-5xl gap-4"
         onSubmit={(event) => {
           event.preventDefault();
           save.mutate();
@@ -144,7 +145,11 @@ export function PostsPanel() {
           minRows={2}
           onChange={(event) => patch({ ...form, summary: event.target.value })}
         />
-        <Editor label="正文" value={form.content} onChange={(content) => patch({ ...form, content })} />
+        {editing !== null && detail.data?.id !== editing ? (
+          <Skeleton variant="rounded" height={320} />
+        ) : (
+          <RichTextEditor key={key} label="正文" value={form.content} onChange={(content) => patch({ ...form, content })} />
+        )}
         <ImageField url={form.coverUrl} onChange={(coverUrl) => patch({ ...form, coverUrl })} />
         <FormControlLabel
           control={

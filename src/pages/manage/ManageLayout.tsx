@@ -18,7 +18,7 @@ import { MenuGlyph } from '../../components/MenuGlyph';
 import { setToken, useAdminToken } from '../../store/auth';
 import { useTitle } from '../../utils/format';
 
-function tabOf(pathname: string, items: MenuItem[], directoryId: number) {
+function tabOf(pathname: string, items: MenuItem[], directoryId: string) {
   const matched = items
     .filter(
       (item) =>
@@ -29,7 +29,7 @@ function tabOf(pathname: string, items: MenuItem[], directoryId: number) {
     .sort((left, right) => right.path.length - left.path.length)[0];
   if (!matched) return undefined;
   let current = matched;
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   while (current.parentId != null && current.parentId !== directoryId && !seen.has(current.id)) {
     seen.add(current.id);
     const parent = items.find((entry) => entry.id === current.parentId);
@@ -100,7 +100,7 @@ export function ManageLayout() {
   const tabs = manageDir
     ? items
         .filter((item) => item.parentId === manageDir.id)
-        .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id))
     : [];
   const current = manageDir ? tabOf(location.pathname, items, manageDir.id) : undefined;
 

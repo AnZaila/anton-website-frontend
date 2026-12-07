@@ -1,5 +1,5 @@
 export type Role = {
-  id: number;
+  id: string;
   code: string;
   name: string;
 };
@@ -7,19 +7,19 @@ export type Role = {
 export type MenuKind = 'directory' | 'menu';
 
 export type MenuItem = {
-  id: number;
+  id: string;
   label: string;
   path: string;
   icon: string;
   kind: MenuKind;
-  parentId: number | null;
+  parentId: string | null;
   sortOrder: number;
   visible: boolean;
   roles: Role[];
 };
 
 export type Profile = {
-  id: number;
+  id: string;
   name: string;
   title: string;
   bio: string;
@@ -31,7 +31,7 @@ export type Profile = {
 };
 
 export type Skill = {
-  id: number;
+  id: string;
   name: string;
   category: string;
   level: number;
@@ -40,7 +40,7 @@ export type Skill = {
 };
 
 export type Post = {
-  id: number;
+  id: string;
   title: string;
   slug: string;
   summary: string;
@@ -53,7 +53,7 @@ export type Post = {
 };
 
 export type Project = {
-  id: number;
+  id: string;
   name: string;
   summary: string;
   description: string;
@@ -68,7 +68,7 @@ export type Project = {
 };
 
 export type Game = {
-  id: number;
+  id: string;
   title: string;
   coverUrl: string;
   description: string;
@@ -81,7 +81,7 @@ export type Game = {
 };
 
 export type Anime = {
-  id: number;
+  id: string;
   title: string;
   coverUrl: string;
   description: string;
@@ -94,7 +94,7 @@ export type Anime = {
 };
 
 export type Resume = {
-  id: number;
+  id: string;
   content: string;
   pdfUrl: string;
   pdfName: string;

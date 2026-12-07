@@ -8,7 +8,7 @@ import { Link, useParams } from 'react-router';
 import { getJson } from '../api/client';
 import type { Post } from '../api/types';
 import { Cover } from '../components/Cover';
-import { Markdown } from '../components/Markdown';
+import { RichText } from '../components/RichTextEditor';
 import { ArticleSkeleton } from '../components/Skeletons';
 import { ErrorBlock } from '../components/StateView';
 import { formatDate, useTitle } from '../utils/format';
@@ -37,7 +37,7 @@ export function PostPage() {
             {formatDate(query.data.publishedAt)}
           </Typography>
           {query.data.coverUrl ? <Cover src={query.data.coverUrl} title={query.data.title} wide /> : null}
-          <Markdown text={query.data.content ?? ''} />
+          <RichText text={query.data.content ?? ''} />
         </article>
       ) : null}
     </Stack>

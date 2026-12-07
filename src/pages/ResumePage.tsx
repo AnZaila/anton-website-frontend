@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { getJson, mediaSrc } from '../api/client';
 import type { Resume } from '../api/types';
-import { Markdown } from '../components/Markdown';
+import { RichText } from '../components/RichTextEditor';
 import { PageHeader } from '../components/PageHeader';
 import { PdfPreview } from '../components/PdfPreview';
 import { ResumeSkeleton } from '../components/Skeletons';
@@ -37,7 +37,7 @@ export function ResumePage() {
               下载 PDF
             </Button>
           ) : null}
-          {query.data.content ? <Markdown text={query.data.content} /> : null}
+          {query.data.content ? <RichText text={query.data.content} /> : null}
           {query.data.pdfUrl ? (
             <PdfPreview url={mediaSrc(query.data.pdfUrl)} title={query.data.pdfName || '简历 PDF'} />
           ) : null}

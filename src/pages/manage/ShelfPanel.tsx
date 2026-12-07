@@ -35,7 +35,7 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
     queryKey: [kind],
     queryFn: () => getJson<{ items: Array<Game | Anime> }>(meta.path),
   });
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty, status: meta.initial });
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);

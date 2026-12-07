@@ -12,30 +12,32 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { MenuItem as SiteMenu, MenuKind, Role } from '../../api/types';
-import { menuIconOptions } from '../../utils/menuIcons';
 import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
+import { IconPicker } from '../../components/manage/IconPicker';
 import { MenuTree } from '../../components/manage/MenuTree';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
+
+const rootParent = 'root';
 
 const empty = {
   label: '',
   path: '/',
   icon: 'link',
   kind: 'menu' as MenuKind,
-  parentId: '',
+  parentId: rootParent,
   sortOrder: '0',
   visible: true,
-  roleIds: [] as number[],
+  roleIds: [] as string[],
 };
 
-function blank(roleIds: number[]) {
+function blank(roleIds: string[]) {
   return { ...empty, roleIds };
 }
 
-function descendantIds(items: SiteMenu[], id: number) {
-  const ids = new Set<number>();
-  const walk = (parentId: number) => {
+function descendantIds(items: SiteMenu[], id: string) {
+  const ids = new Set<string>();
+  const walk = (parentId: string) => {
     for (const item of items) {
       if (item.parentId === parentId && !ids.has(item.id)) {
         ids.add(item.id);
@@ -57,12 +59,12 @@ export function MenusPanel() {
     queryKey: ['roles'],
     queryFn: () => getJson<{ items: Role[] }>('/roles'),
   });
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [seeded, setSeeded] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [removeId, setRemoveId] = useState<number | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
   if (!seeded && roles.data && editing === null && form.roleIds.length === 0 && form.label === '') {
     setSeeded(true);
     setForm(blank(roles.data.items.map((role) => role.id)));
@@ -74,7 +76,7 @@ export function MenusPanel() {
       path: form.kind === 'directory' ? form.path.trim() : form.path.trim(),
       icon: form.icon,
       kind: form.kind,
-      parentId: form.parentId === '' ? null : Number(form.parentId),
+      parentId: form.parentId === rootParent ? null : form.parentId,
       sortOrder: Number(form.sortOrder) || 0,
       visible: form.visible,
       roleIds: form.roleIds,
@@ -101,7 +103,7 @@ export function MenusPanel() {
   });
 
   const remove = useMutation({
-    mutationFn: async (id: number) => api.delete(`/menus/${id}`),
+    mutationFn: async (id: string) => api.delete(`/menus/${id}`),
     onSuccess: async () => {
       setRemoveId(null);
       if (editing === removeId) {
@@ -119,7 +121,7 @@ export function MenusPanel() {
 
   const menuItems = query.data.items;
   const roleIds = roles.data.items.map((role) => role.id);
-  const blocked = new Set<number>();
+  const blocked = new Set<string>();
   if (editing) {
     blocked.add(editing);
     for (const id of descendantIds(menuItems, editing)) blocked.add(id);
@@ -128,7 +130,7 @@ export function MenusPanel() {
   const childCount = editing ? menuItems.filter((item) => item.parentId === editing).length : 0;
 
   function choose(id: string) {
-    const item = menuItems.find((entry) => entry.id === Number(id));
+    const item = menuItems.find((entry) => entry.id === id);
     if (!item) return;
     setEditing(item.id);
     setForm({
@@ -136,7 +138,7 @@ export function MenusPanel() {
       path: item.path,
       icon: item.icon,
       kind: item.kind,
-      parentId: item.parentId == null ? '' : String(item.parentId),
+      parentId: item.parentId == null ? rootParent : item.parentId,
       sortOrder: String(item.sortOrder),
       visible: item.visible,
       roleIds: item.roles.map((role) => role.id),
@@ -186,26 +188,23 @@ export function MenusPanel() {
           label="上级目录"
           value={form.parentId}
           onChange={(event) => setForm({ ...form, parentId: event.target.value })}
+          slotProps={{
+            select: {
+              renderValue: (selected) => {
+                if (selected === rootParent) return '最外层';
+                return parents.find((item) => item.id === selected)?.label ?? '';
+              },
+            },
+          }}
         >
-          <MenuItem value="">最外层</MenuItem>
+          <MenuItem value={rootParent}>最外层</MenuItem>
           {parents.map((item) => (
-            <MenuItem key={item.id} value={String(item.id)}>
+            <MenuItem key={item.id} value={item.id}>
               {item.label}
             </MenuItem>
           ))}
         </TextField>
-        <TextField
-          select
-          label="图标"
-          value={form.icon}
-          onChange={(event) => setForm({ ...form, icon: event.target.value })}
-        >
-          {menuIconOptions.map((option) => (
-            <MenuItem key={option.value} value={option.value}>
-              {option.label}
-            </MenuItem>
-          ))}
-        </TextField>
+        <IconPicker value={form.icon} onChange={(icon) => setForm({ ...form, icon })} />
         <TextField
           label="排序"
           type="number"
