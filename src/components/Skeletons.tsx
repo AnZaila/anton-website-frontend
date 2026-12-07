@@ -59,7 +59,14 @@ export function CardListSkeleton() {
     <Frame>
       <Stack spacing={2}>
         {Array.from({ length: 3 }, (_, index) => (
-          <Skeleton key={index} variant="rounded" height={128} />
+          <Stack key={index} direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
+            <Skeleton variant="rounded" sx={{ width: { xs: '100%', md: 240 }, height: 'auto', aspectRatio: '4 / 3' }} />
+            <Stack spacing={1} sx={{ flex: 1, width: '100%' }}>
+              <Skeleton width="46%" height={32} />
+              <Skeleton width={96} />
+              {lines(2)}
+            </Stack>
+          </Stack>
         ))}
       </Stack>
     </Frame>

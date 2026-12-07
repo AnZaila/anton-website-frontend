@@ -1,3 +1,4 @@
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
@@ -32,19 +33,31 @@ export function PostsPage() {
       {query.data?.items.map((post) => (
         <Card key={post.id} variant="outlined">
           <CardContent>
-            {post.coverUrl ? <Cover src={post.coverUrl} title={post.title} wide /> : null}
-            <Typography
-              variant="h5"
-              component={Link}
-              to={`/posts/${encodeURIComponent(post.slug)}`}
-              sx={{ color: 'inherit', textDecoration: 'none' }}
+            <Stack
+              direction={{ xs: 'column', md: 'row' }}
+              spacing={2}
+              sx={{ alignItems: { md: 'flex-start' } }}
             >
-              {post.title}
-            </Typography>
-            <Typography variant="body2" color="text.secondary" gutterBottom>
-              {formatDate(post.publishedAt)}
-            </Typography>
-            <Typography>{post.summary}</Typography>
+              {post.coverUrl ? (
+                <Box sx={{ width: { xs: '100%', md: 240 }, flexShrink: 0 }}>
+                  <Cover src={post.coverUrl} title={post.title} wide />
+                </Box>
+              ) : null}
+              <Stack spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
+                <Typography
+                  variant="h5"
+                  component={Link}
+                  to={`/posts/${encodeURIComponent(post.slug)}`}
+                  sx={{ color: 'inherit', textDecoration: 'none' }}
+                >
+                  {post.title}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {formatDate(post.publishedAt)}
+                </Typography>
+                <Typography>{post.summary}</Typography>
+              </Stack>
+            </Stack>
           </CardContent>
         </Card>
       ))}
