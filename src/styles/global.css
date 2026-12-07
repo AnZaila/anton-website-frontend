@@ -35,7 +35,7 @@ body {
 }
 
 .prose {
-  max-width: 68ch;
+  width: 100%;
   line-height: 1.75;
 }
 
@@ -147,6 +147,23 @@ body {
   max-width: 100%;
   height: auto;
   margin: 0 0 1rem;
+}
+
+.prose img[style*='text-align: center'],
+.rich-text img[style*='text-align: center'] {
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.prose img[style*='text-align: right'],
+.rich-text img[style*='text-align: right'] {
+  margin-right: 0;
+  margin-left: auto;
+}
+
+.tiptap img.ProseMirror-selectednode {
+  outline: 2px solid var(--mui-palette-primary-main);
+  outline-offset: 2px;
 }
 
 .prose blockquote,

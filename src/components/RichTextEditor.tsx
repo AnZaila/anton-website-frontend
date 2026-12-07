@@ -78,7 +78,7 @@ export function RichTextEditor({
       }),
       Underline,
       Highlight,
-      TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right'] }),
+      TextAlign.configure({ types: ['heading', 'paragraph', 'image'], alignments: ['left', 'center', 'right'] }),
       Image,
       Link.configure({ openOnClick: false, autolink: true }),
       Placeholder.configure({ placeholder: label }),
@@ -128,6 +128,10 @@ export function RichTextEditor({
     if (!editor) return;
     restoreSelection();
     editor.chain().focus().insertContent({ type: 'image', attrs: { src, alt } }).run();
+    const before = editor.state.selection.from - 1;
+    if (before >= 0 && editor.state.doc.nodeAt(before)?.type.name === 'image') {
+      editor.commands.setNodeSelection(before);
+    }
   }
 
   function applyImage() {
