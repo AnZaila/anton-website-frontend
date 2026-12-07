@@ -213,6 +213,15 @@ export function SiteShell() {
   const current = currentItem(bare, items);
   const dark = mode === 'dark';
   const mapFill = bare === '/places';
+  const [raised, setRaised] = useState(false);
+  const lifted = raised || mapFill;
+
+  useEffect(() => {
+    const update = () => setRaised(window.scrollY > 12);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, [location.pathname]);
 
   useEffect(() => {
     document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN';
@@ -236,17 +245,60 @@ export function SiteShell() {
   return (
     <Box
       sx={
-        mapFill
-          ? { height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }
-          : undefined
+        mapFill ? { height: '100vh', display: 'flex', flexDirection: 'column' } : undefined
       }
     >
       <a className="skip-link" href="#content">
         {t.skip}
       </a>
-      <AppBar position="sticky" color="default" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
-        <Container maxWidth="lg">
-          <Toolbar disableGutters sx={{ position: 'relative' }}>
+      <AppBar
+        position="sticky"
+        color="transparent"
+        elevation={0}
+        sx={{
+          height: 0,
+          display: 'flow-root',
+          overflow: 'visible',
+          bgcolor: 'transparent',
+          backgroundImage: 'none',
+          boxShadow: 'none',
+          border: 0,
+        }}
+      >
+        <Container
+          maxWidth={false}
+          disableGutters
+          sx={(theme) => ({
+            mx: 'auto',
+            mt: lifted ? 1.5 : { xs: 2, sm: 3 },
+            height: lifted ? 56 : { xs: 64, sm: 72 },
+            width: lifted
+              ? { xs: 'calc(100% - 16px)', sm: 'min(1120px, calc(100% - 24px))' }
+              : { xs: 'calc(100% - 16px)', md: 'min(1280px, calc(100% - 48px))' },
+            px: lifted ? { xs: 1, sm: 1.5 } : { xs: 2, md: 3 },
+            borderRadius: 999,
+            border: '1px solid',
+            borderColor: lifted ? 'divider' : 'transparent',
+            bgcolor: lifted ? 'rgba(var(--mui-palette-background-paperChannel) / 0.25)' : 'transparent',
+            backdropFilter: lifted ? 'blur(12px)' : 'blur(0px)',
+            WebkitBackdropFilter: lifted ? 'blur(12px)' : 'blur(0px)',
+            boxShadow: lifted
+              ? '0 1px 2px rgba(21, 21, 21, 0.04), 0 8px 24px -8px rgba(21, 21, 21, 0.16)'
+              : '0 1px 2px rgba(21, 21, 21, 0), 0 8px 24px -8px rgba(21, 21, 21, 0)',
+            transition:
+              'margin-top 500ms cubic-bezier(0.22, 1, 0.36, 1), height 500ms cubic-bezier(0.22, 1, 0.36, 1), width 500ms cubic-bezier(0.22, 1, 0.36, 1), padding 500ms cubic-bezier(0.22, 1, 0.36, 1), background-color 500ms cubic-bezier(0.22, 1, 0.36, 1), border-color 500ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 500ms cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 500ms cubic-bezier(0.22, 1, 0.36, 1)',
+            '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+            ...theme.applyStyles('dark', {
+              boxShadow: lifted
+                ? '0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -8px rgba(0, 0, 0, 0.55)'
+                : 'none',
+            }),
+          })}
+        >
+          <Toolbar
+            disableGutters
+            sx={{ position: 'relative', containerType: 'inline-size', height: '100%', minHeight: '0 !important' }}
+          >
             {profile.isPending ? (
               <Skeleton width={120} height={32} />
             ) : (
@@ -259,11 +311,14 @@ export function SiteShell() {
               direction="row"
               aria-label={t.nav}
               sx={{
-                display: { xs: 'none', md: 'flex' },
+                display: 'none',
+                '@container (min-width: 1080px)': { display: 'flex' },
                 position: 'absolute',
                 left: '50%',
+                width: 'max-content',
                 transform: 'translateX(-50%)',
                 alignItems: 'center',
+                '& .MuiButton-root': { whiteSpace: 'nowrap', flexShrink: 0 },
               }}
             >
               {menus.isPending ? <NavSkeleton /> : null}
@@ -307,7 +362,7 @@ export function SiteShell() {
               aria-label={t.openMenu}
               aria-expanded={menuOpen}
               aria-controls="site-nav"
-              sx={{ display: { md: 'none' } }}
+              sx={{ '@container (min-width: 1080px)': { display: 'none' } }}
               onClick={() => setMenuOpen(true)}
             >
               <MenuIcon />
@@ -356,7 +411,11 @@ export function SiteShell() {
         id="content"
         maxWidth={mapFill ? false : 'lg'}
         disableGutters={mapFill}
-        sx={mapFill ? { flex: 1, minHeight: 0, display: 'flex', p: 0 } : { py: 4 }}
+        sx={
+          mapFill
+            ? { flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', p: 0 }
+            : { pt: { xs: 13, sm: 15 }, pb: 4 }
+        }
       >
         <Outlet />
       </Container>
