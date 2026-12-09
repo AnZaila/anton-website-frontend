@@ -65,10 +65,16 @@ export function ShelfPage({ kind }: { kind: Kind }) {
       {query.data && items.length === 0 ? (
         <EmptyBlock>{selected ? t.emptyStatus : meta.empty}</EmptyBlock>
       ) : null}
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5 }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))',
+          gap: 2.5,
+        }}
+      >
         {items.map((item) => (
-          <Card key={item.id} elevation={0} sx={{ width: 180, bgcolor: 'transparent' }}>
-            <CardActionArea component={Link} to={path(`${meta.api}/${item.id}`)}>
+          <Card key={item.id} elevation={0} sx={{ height: '100%', bgcolor: 'transparent' }}>
+            <CardActionArea component={Link} to={path(`${meta.api}/${item.id}`)} sx={{ height: '100%' }}>
               <Box
                 sx={{
                   position: 'relative',

@@ -94,9 +94,15 @@ export function ProjectGridSkeleton() {
 export function PosterGridSkeleton() {
   return (
     <Frame>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5 }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))',
+          gap: 2.5,
+        }}
+      >
         {Array.from({ length: 6 }, (_, index) => (
-          <Stack key={index} spacing={1} sx={{ width: 180 }}>
+          <Stack key={index} spacing={1}>
             <Skeleton variant="rounded" sx={{ width: '100%', height: 'auto', aspectRatio: '3 / 4' }} />
             <Skeleton width="80%" />
             <Skeleton width="50%" />
