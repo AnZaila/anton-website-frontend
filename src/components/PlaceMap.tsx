@@ -366,7 +366,17 @@ export function PlaceMap({
           );
         })}
       </Box>
-      <Box sx={{ position: 'absolute', top: 12, right: 12, zIndex: 4, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+      <Box
+        sx={{
+          position: 'absolute',
+          top: 80,
+          right: 12,
+          zIndex: 4,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 0.5,
+        }}
+      >
         <IconButton aria-label={t.zoomIn} size="small" disabled={zoom >= 17} onClick={() => changeZoom(1)} sx={{ bgcolor: 'background.paper' }}>
           <AddIcon fontSize="small" />
         </IconButton>
