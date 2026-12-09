@@ -11,7 +11,7 @@ import { MenuGlyph } from '../MenuGlyph';
 function labelOf(item: MenuItem, hidden: (label: string) => string) {
   const name = item.visible ? item.label : hidden(item.label);
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, padding: 0.5 }}>
       {item.kind === 'directory' ? <FolderOutlinedIcon fontSize="small" /> : <MenuGlyph name={item.icon} />}
       {name}
     </Box>
