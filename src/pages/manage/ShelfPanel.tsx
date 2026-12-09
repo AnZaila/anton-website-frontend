@@ -72,11 +72,11 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
       rating: item.rating == null ? '' : formatScore(item.rating),
       sortOrder: String(item.sortOrder),
       price: game?.price ?? '',
-      releasedAt: game ? dayOf(game.releasedAt) : '',
+      releasedAt: dayOf(item.releasedAt),
       playedAt: game ? dayOf(game.playedAt) : '',
       developer: game?.developer ?? '',
       publisher: game?.publisher ?? '',
-      tags: game ? game.tags.join(', ') : '',
+      tags: item.tags.join(', '),
       images: game?.images ?? [],
     });
   }
@@ -107,6 +107,8 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
     return {
       ...shared,
       episodes: form.extra.trim() === '' ? null : Number(form.extra),
+      releasedAt: form.releasedAt || null,
+      tags: form.tags.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean),
     };
   }
 
@@ -200,16 +202,16 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
         />
+        <TextField
+          label={t.releaseDate}
+          type="date"
+          value={form.releasedAt}
+          slotProps={{ inputLabel: { shrink: true } }}
+          onChange={(event) => setForm({ ...form, releasedAt: event.target.value })}
+        />
         {kind === 'game' ? (
           <>
             <TextField label={t.price} value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} />
-            <TextField
-              label={t.releaseDate}
-              type="date"
-              value={form.releasedAt}
-              slotProps={{ inputLabel: { shrink: true } }}
-              onChange={(event) => setForm({ ...form, releasedAt: event.target.value })}
-            />
             <TextField
               label={t.playedOn}
               type="date"
@@ -219,13 +221,13 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
             />
             <TextField label={t.developer} value={form.developer} onChange={(event) => setForm({ ...form, developer: event.target.value })} />
             <TextField label={t.publisher} value={form.publisher} onChange={(event) => setForm({ ...form, publisher: event.target.value })} />
-            <TextField
-              label={t.tagsHint}
-              value={form.tags}
-              onChange={(event) => setForm({ ...form, tags: event.target.value })}
-            />
           </>
         ) : null}
+        <TextField
+          label={t.tagsHint}
+          value={form.tags}
+          onChange={(event) => setForm({ ...form, tags: event.target.value })}
+        />
         <TextField
           label={t.fieldDescription}
           value={form.description}

@@ -2,6 +2,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import OpenInNewOutlinedIcon from "@mui/icons-material/OpenInNewOutlined";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
@@ -14,11 +15,11 @@ import { GameDetail } from "../components/GameDetail";
 import { DetailSkeleton } from "../components/Skeletons";
 import { ErrorBlock } from "../components/StateView";
 import { statusText, useI18n } from "../i18n";
-import { formatScore, useTitle } from "../utils/format";
+import { formatDate, formatScore, useTitle } from "../utils/format";
 
 export function ShelfDetailPage({ kind }: { kind: "game" | "anime" }) {
   const { id = "" } = useParams();
-  const { t, path } = useI18n();
+  const { locale, t, path } = useI18n();
   const meta =
     kind === "game"
       ? { title: t.games, api: "/games", statuses: t.gameStatus }
@@ -66,6 +67,23 @@ export function ShelfDetailPage({ kind }: { kind: "game" | "anime" }) {
             ) : null}
             {"episodes" in item && item.episodes ? (
               <Typography>{t.episodes(item.episodes)}</Typography>
+            ) : null}
+            {"episodes" in item && item.releasedAt ? (
+              <Typography>
+                {t.releaseDate} {formatDate(item.releasedAt, locale)}
+              </Typography>
+            ) : null}
+            {"episodes" in item && item.tags.length > 0 ? (
+              <Stack spacing={1}>
+                <Typography variant="body2" color="text.secondary">
+                  {t.tags}
+                </Typography>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+                  {item.tags.map((tag) => (
+                    <Chip key={tag} label={tag} size="small" variant="outlined" />
+                  ))}
+                </Stack>
+              </Stack>
             ) : null}
             {item.rating ? (
               <Typography>{t.rating(formatScore(item.rating))}</Typography>

@@ -99,6 +99,8 @@ export type Anime = {
   status: string;
   episodes: number | null;
   rating: number | null;
+  releasedAt: string | null;
+  tags: string[];
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
