@@ -10,7 +10,7 @@ import Cropper, { type Area } from 'react-easy-crop';
 
 import { useI18n } from '../i18n';
 
-const aspects = { '1:1': 1, '4:3': 4 / 3, '3:4': 3 / 4 } as const;
+const aspects = { '1:1': 1, '4:3': 4 / 3, '3:4': 3 / 4, '16:9': 16 / 9 } as const;
 
 export type CropRatio = keyof typeof aspects;
 

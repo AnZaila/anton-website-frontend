@@ -54,6 +54,7 @@ export const zhManage = {
   visitedOn: '去过的日期',
   note: '备注',
   images: '图片',
+  screenshots: '截图',
   noImages: '还没有图片',
   removeImage: '移除图片',
   pickPlace: '在地图上点一个位置',

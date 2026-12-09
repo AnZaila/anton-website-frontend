@@ -10,6 +10,7 @@ import { Link, useParams } from "react-router";
 import { getJson } from "../api/client";
 import type { Anime, Game } from "../api/types";
 import { Cover } from "../components/Cover";
+import { GameDetail } from "../components/GameDetail";
 import { DetailSkeleton } from "../components/Skeletons";
 import { ErrorBlock } from "../components/StateView";
 import { statusText, useI18n } from "../i18n";
@@ -43,7 +44,8 @@ export function ShelfDetailPage({ kind }: { kind: "game" | "anime" }) {
       {query.isError ? (
         <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
-      {item ? (
+      {item && kind === "game" ? <GameDetail game={item as Game} /> : null}
+      {item && kind === "anime" ? (
         <Stack
           direction={{ xs: "column", sm: "row" }}
           spacing={3}

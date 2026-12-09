@@ -78,6 +78,13 @@ export type Game = {
   status: string;
   platform: string;
   rating: number | null;
+  price: string;
+  releasedAt: string | null;
+  playedAt: string | null;
+  developer: string;
+  publisher: string;
+  tags: string[];
+  images: string[];
   sortOrder: number;
   createdAt: string;
   updatedAt: string;

@@ -189,6 +189,67 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.game-gallery {
+  min-width: 0;
+  overflow: hidden;
+  --swiper-navigation-size: 36px;
+}
+
+.game-gallery .swiper-button-next,
+.game-gallery .swiper-button-prev {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.game-gallery .swiper-button-next svg,
+.game-gallery .swiper-button-prev svg {
+  width: 9px;
+  height: 16px;
+}
+
+.game-gallery > .swiper:hover .swiper-button-next,
+.game-gallery > .swiper:hover .swiper-button-prev,
+.game-gallery > .swiper:focus-within .swiper-button-next,
+.game-gallery > .swiper:focus-within .swiper-button-prev {
+  opacity: 1;
+}
+
+.game-gallery .swiper-button-prev {
+  left: 12px;
+}
+
+.game-gallery .swiper-button-next {
+  right: 12px;
+}
+
+.game-gallery .swiper-button-disabled {
+  opacity: 0;
+}
+
+.game-thumbs {
+  margin-top: 8px;
+}
+
+.game-thumbs .swiper-slide {
+  width: 116px;
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.game-thumbs .swiper-slide-thumb-active {
+  opacity: 1;
+}
+
+.game-thumbs .swiper-slide-thumb-active img {
+  outline: 2px solid var(--mui-palette-primary-main);
+  outline-offset: -2px;
+}
+
 .row-actions {
   display: flex;
   flex-wrap: wrap;

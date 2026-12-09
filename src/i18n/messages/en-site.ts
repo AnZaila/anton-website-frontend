@@ -50,6 +50,15 @@ export const enSite: SiteMessages = {
   episodes: (count: number) =>
     count === 1 ? "1 episode" : `${count} episodes`,
   rating: (score: string) => `Rating ${score} / 10`,
+  price: "Price",
+  releaseDate: "Release date",
+  playedOn: "Played on",
+  developer: "Developer",
+  publisher: "Publisher",
+  tags: "Tags",
+  score: "Rating",
+  previousImage: "Previous image",
+  nextImage: "Next image",
   gameStatus: {
     playing: "Playing",
     finished: "Finished",

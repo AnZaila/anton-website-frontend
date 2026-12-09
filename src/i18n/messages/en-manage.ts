@@ -56,6 +56,7 @@ export const enManage: ManageMessages = {
   visitedOn: 'Date visited',
   note: 'Note',
   images: 'Images',
+  screenshots: 'Screenshots',
   noImages: 'No images yet.',
   removeImage: 'Remove image',
   pickPlace: 'Click the map to choose a place',
