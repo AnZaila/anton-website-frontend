@@ -35,9 +35,15 @@ export function HomeSkeleton() {
             <Skeleton variant="rounded" width={64} height={32} />
             <Skeleton variant="rounded" width={64} height={32} />
           </Stack>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))',
+              gap: 2,
+            }}
+          >
             {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} variant="rounded" width={148} height={180} />
+              <Skeleton key={index} variant="rounded" sx={{ width: '100%', height: 'auto', aspectRatio: '1 / 1.2' }} />
             ))}
           </Box>
         </Box>

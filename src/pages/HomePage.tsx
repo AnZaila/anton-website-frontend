@@ -95,7 +95,13 @@ export function HomePage() {
         {visibleSkills.length === 0 ? (
           <Typography color="text.secondary">{t.noSkills}</Typography>
         ) : (
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))',
+              gap: 2,
+            }}
+          >
             {visibleSkills.map((skill) => (
               <SkillTile key={skill.id} skill={skill} />
             ))}

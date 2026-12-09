@@ -49,9 +49,9 @@ export function SkillTile({ skill }: { skill: Skill }) {
     </>
   );
   return (
-    <Card variant="outlined" sx={{ width: 148, bgcolor: skill.iconUrl ? 'transparent' : 'background.paper' }}>
+    <Card variant="outlined" sx={{ height: '100%', bgcolor: skill.iconUrl ? 'transparent' : 'background.paper' }}>
       {skill.url ? (
-        <CardActionArea component="a" href={skill.url} target="_blank" rel="noreferrer">
+        <CardActionArea component="a" href={skill.url} target="_blank" rel="noreferrer" sx={{ height: '100%' }}>
           {body}
         </CardActionArea>
       ) : (
