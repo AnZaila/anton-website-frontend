@@ -70,7 +70,7 @@ export function HomeAside({
   const recent = posts.slice(0, 4);
 
   return (
-    <Stack spacing={2} sx={{ order: { xs: -1, md: 0 } }}>
+    <Stack spacing={2}>
       <WeatherNow />
       <NowCards />
       {playing ? (
