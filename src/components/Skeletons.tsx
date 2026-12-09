@@ -58,6 +58,10 @@ export function HomeSkeleton() {
         </Stack>
         <Stack spacing={2} sx={{ order: { xs: -1, md: 0 } }}>
           <Skeleton variant="rounded" height={180} />
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+            <Skeleton variant="rounded" height={88} />
+            <Skeleton variant="rounded" height={88} />
+          </Box>
           <Skeleton variant="rounded" height={88} />
           <Skeleton variant="rounded" height={88} />
           <Skeleton variant="rounded" height={88} />

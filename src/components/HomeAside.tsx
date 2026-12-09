@@ -8,6 +8,7 @@ import { Link } from 'react-router';
 
 import type { Anime, Game, Place, Post } from '../api/types';
 import { Cover } from './Cover';
+import { NowCards } from './NowCards';
 import { WeatherNow } from './WeatherNow';
 import { useI18n } from '../i18n';
 import { formatDate } from '../utils/format';
@@ -71,6 +72,7 @@ export function HomeAside({
   return (
     <Stack spacing={2} sx={{ order: { xs: -1, md: 0 } }}>
       <WeatherNow />
+      <NowCards />
       {playing ? (
         <ShelfPeek
           label={t.gameStatus.playing}
