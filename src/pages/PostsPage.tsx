@@ -12,32 +12,39 @@ import type { Page, Post } from "../api/types";
 import { Cover } from "../components/Cover";
 import { PageHeader } from "../components/PageHeader";
 import { Pager } from "../components/Pager";
+import { SearchField } from "../components/SearchField";
 import { CardListSkeleton } from "../components/Skeletons";
 import { EmptyBlock, ErrorBlock } from "../components/StateView";
 import { useI18n } from "../i18n";
 import { formatDate, useTitle } from "../utils/format";
 import { lineClamp } from "../utils/lineClamp";
-import { pageOf, withPage } from "../utils/paging";
+import { pageOf, withFilters, withPage } from "../utils/paging";
 
 export function PostsPage() {
   const [params, setParams] = useSearchParams();
   const page = pageOf(params);
+  const q = params.get("q") ?? "";
   const { locale, t, path } = useI18n();
   useTitle(t.posts);
   const query = useQuery({
-    queryKey: ["posts", page],
-    queryFn: () => getJson<Page<Post>>(`/posts?page=${page}&pageSize=10`),
+    queryKey: ["posts", "public", q, page],
+    queryFn: () => {
+      const search = new URLSearchParams({ page: String(page), pageSize: "10" });
+      if (q) search.set("q", q);
+      return getJson<Page<Post>>(`/posts?${search}`);
+    },
   });
 
   return (
     <Stack spacing={2}>
       <PageHeader title={t.posts} />
+      <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
       {query.isPending ? <CardListSkeleton /> : null}
       {query.isError ? (
         <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
       {query.data && query.data.items.length === 0 ? (
-        <EmptyBlock>{t.noPosts}</EmptyBlock>
+        <EmptyBlock>{q ? t.noMatches : t.noPosts}</EmptyBlock>
       ) : null}
       <Box
         sx={{

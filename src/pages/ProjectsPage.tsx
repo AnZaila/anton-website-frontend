@@ -13,12 +13,13 @@ import type { Page, Project } from '../api/types';
 import { Cover } from '../components/Cover';
 import { PageHeader } from '../components/PageHeader';
 import { Pager } from '../components/Pager';
+import { SearchField } from '../components/SearchField';
 import { ProjectGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { useI18n } from '../i18n';
 import { useTitle } from '../utils/format';
 import { lineClamp } from '../utils/lineClamp';
-import { pageOf, withPage } from '../utils/paging';
+import { pageOf, withFilters, withPage } from '../utils/paging';
 
 const pageSize = 12;
 
@@ -27,12 +28,14 @@ export function ProjectsPage() {
   useTitle(t.projects);
   const [params, setParams] = useSearchParams();
   const tag = params.get('tag') ?? '';
+  const q = params.get('q') ?? '';
   const page = pageOf(params);
   const query = useQuery({
-    queryKey: ['projects', 'public', tag, page],
+    queryKey: ['projects', 'public', tag, q, page],
     queryFn: () => {
       const search = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (tag) search.set('tag', tag);
+      if (q) search.set('q', q);
       return getJson<Page<Project> & { tags: string[] }>(`/projects?${search}`);
     },
   });
@@ -48,7 +51,7 @@ export function ProjectsPage() {
             label={t.all}
             color={tag === '' ? 'primary' : 'default'}
             variant={tag === '' ? 'filled' : 'outlined'}
-            onClick={() => setParams({})}
+            onClick={() => setParams(withFilters(params, { tag: '' }))}
           />
           {tags.map((item) => (
             <Chip
@@ -56,14 +59,15 @@ export function ProjectsPage() {
               label={item}
               color={tag === item ? 'primary' : 'default'}
               variant={tag === item ? 'filled' : 'outlined'}
-              onClick={() => setParams({ tag: item })}
+              onClick={() => setParams(withFilters(params, { tag: item }))}
             />
           ))}
         </Stack>
       ) : null}
+      <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
       {query.isPending ? <ProjectGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
-      {query.data && items.length === 0 ? <EmptyBlock>{t.noProjects}</EmptyBlock> : null}
+      {query.data && items.length === 0 ? <EmptyBlock>{q || tag ? t.noMatches : t.noProjects}</EmptyBlock> : null}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
         {items.map((project) => {
           const body = (

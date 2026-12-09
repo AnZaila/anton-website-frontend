@@ -2,6 +2,7 @@ import { useState } from 'react';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
@@ -10,6 +11,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { api, errorText, getJson } from '../../api/client';
 import type { Page, Project } from '../../api/types';
+import { SearchField } from '../../components/SearchField';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
 import { RecordList } from '../../components/manage/RecordList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
@@ -46,10 +48,17 @@ export function ProjectsPanel() {
   const { t } = useI18n();
   const client = useQueryClient();
   const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const [tag, setTag] = useState('');
   const [open, setOpen] = useState(false);
   const query = useQuery({
-    queryKey: ['projects', 'manage', page],
-    queryFn: () => getJson<Page<Project>>(`/projects?page=${page}&pageSize=10`),
+    queryKey: ['projects', 'manage', tag, q, page],
+    queryFn: () => {
+      const search = new URLSearchParams({ page: String(page), pageSize: '10' });
+      if (tag) search.set('tag', tag);
+      if (q) search.set('q', q);
+      return getJson<Page<Project> & { tags: string[] }>(`/projects?${search}`);
+    },
     placeholderData: keepPreviousData,
   });
   const [editing, setEditing] = useState<string | null>(null);
@@ -111,12 +120,35 @@ export function ProjectsPanel() {
     return (
       <RecordList
         createLabel={t.newProject}
-        empty={t.emptyList}
+        empty={q || tag ? t.noMatches : t.emptyList}
+        search={<SearchField label={t.search} value={q} onChange={(value) => { setQ(value); setPage(1); }} />}
+        filters={
+          query.data.tags.length > 0 ? (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <Chip label={t.all} color={tag === '' ? 'primary' : 'default'} variant={tag === '' ? 'filled' : 'outlined'} onClick={() => { setTag(''); setPage(1); }} />
+              {query.data.tags.map((item) => (
+                <Chip
+                  key={item}
+                  label={item}
+                  color={tag === item ? 'primary' : 'default'}
+                  variant={tag === item ? 'filled' : 'outlined'}
+                  onClick={() => { setTag(item); setPage(1); }}
+                />
+              ))}
+            </Stack>
+          ) : null
+        }
         page={query.data.page}
         pageSize={query.data.pageSize}
         total={query.data.total}
         onPage={setPage}
-        items={query.data.items.map((project) => ({ id: project.id, label: project.name }))}
+        items={query.data.items.map((project) => ({
+          id: project.id,
+          label: project.name,
+          hint: project.summary,
+          image: project.coverUrl,
+          ratio: '4 / 3',
+        }))}
         onCreate={() => {
           setEditing(null);
           setForm(empty);

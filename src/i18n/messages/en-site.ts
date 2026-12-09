@@ -20,6 +20,8 @@ export const enSite: SiteMessages = {
   repoLink: "Repository",
   posts: "Posts",
   noPosts: "No posts yet.",
+  search: "Search",
+  noMatches: "Nothing matches.",
   prev: "Previous",
   next: "Next",
   pageN: (page: number) => `Page ${page}`,

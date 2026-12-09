@@ -18,6 +18,8 @@ export const zhSite = {
   repoLink: '仓库地址',
   posts: '帖子',
   noPosts: '还没有公开的帖子。',
+  search: '搜索',
+  noMatches: '没有符合的内容。',
   prev: '上一页',
   next: '下一页',
   pageN: (page: number) => `第 ${page} 页`,

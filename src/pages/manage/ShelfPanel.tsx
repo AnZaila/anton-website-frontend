@@ -1,14 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { Anime, Game, Page } from '../../api/types';
+import { SearchField } from '../../components/SearchField';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
 import { RecordList } from '../../components/manage/RecordList';
 import { ImageQueue } from '../../components/manage/ImageQueue';
@@ -45,10 +48,23 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
       : { path: '/anime', create: t.newAnime, extra: t.episodesField, statuses: t.animeStatus, initial: 'watching' };
   const client = useQueryClient();
   const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState('');
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    setPage(1);
+    setQ('');
+    setStatus('');
+    setOpen(false);
+  }, [kind]);
   const query = useQuery({
-    queryKey: [kind, 'manage', page],
-    queryFn: () => getJson<Page<Game | Anime>>(`${meta.path}?page=${page}&pageSize=10`),
+    queryKey: [kind, 'manage', status, q, page],
+    queryFn: () => {
+      const search = new URLSearchParams({ page: String(page), pageSize: '10' });
+      if (status) search.set('status', status);
+      if (q) search.set('q', q);
+      return getJson<Page<Game | Anime>>(`${meta.path}?${search}`);
+    },
     placeholderData: keepPreviousData,
   });
   const [editing, setEditing] = useState<string | null>(null);
@@ -149,7 +165,25 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
     return (
       <RecordList
         createLabel={meta.create}
-        empty={t.emptyList}
+        empty={q || status ? t.noMatches : t.emptyList}
+        search={<SearchField label={t.search} value={q} onChange={(value) => { setQ(value); setPage(1); }} />}
+        filters={
+          <Tabs
+            value={status}
+            aria-label={t.filterStatus}
+            variant="scrollable"
+            scrollButtons="auto"
+            onChange={(_event, value: string) => {
+              setStatus(value);
+              setPage(1);
+            }}
+          >
+            <Tab value="" label={t.all} />
+            {Object.entries(meta.statuses).map(([value, label]) => (
+              <Tab key={value} value={value} label={label} />
+            ))}
+          </Tabs>
+        }
         page={query.data.page}
         pageSize={query.data.pageSize}
         total={query.data.total}
@@ -158,6 +192,8 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
           id: item.id,
           label: item.title,
           hint: statusText(meta.statuses, item.status),
+          image: item.coverUrl,
+          ratio: '3 / 4',
         }))}
         onCreate={() => {
           setEditing(null);

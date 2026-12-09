@@ -8,3 +8,13 @@ export function withPage(params: URLSearchParams, page: number) {
   else next.set('page', String(page));
   return next;
 }
+
+export function withFilters(params: URLSearchParams, patch: Record<string, string>) {
+  const next = new URLSearchParams(params);
+  next.delete('page');
+  for (const [key, value] of Object.entries(patch)) {
+    if (value) next.set(key, value);
+    else next.delete(key);
+  }
+  return next;
+}

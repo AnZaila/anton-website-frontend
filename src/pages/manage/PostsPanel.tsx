@@ -12,6 +12,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, errorText, getJson } from '../../api/client';
 import type { Page, Post } from '../../api/types';
 import { RichTextEditor } from '../../components/RichTextEditor';
+import { SearchField } from '../../components/SearchField';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
 import { RecordList } from '../../components/manage/RecordList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
@@ -42,10 +43,15 @@ export function PostsPanel() {
   const { t } = useI18n();
   const client = useQueryClient();
   const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const list = useQuery({
-    queryKey: ['posts', 'manage', page],
-    queryFn: () => getJson<Page<Post>>(`/posts?all=1&page=${page}&pageSize=10`),
+    queryKey: ['posts', 'manage', q, page],
+    queryFn: () => {
+      const search = new URLSearchParams({ all: '1', page: String(page), pageSize: '10' });
+      if (q) search.set('q', q);
+      return getJson<Page<Post>>(`/posts?${search}`);
+    },
     placeholderData: keepPreviousData,
   });
   const [editing, setEditing] = useState<string | null>(null);
@@ -119,7 +125,8 @@ export function PostsPanel() {
     return (
       <RecordList
         createLabel={t.newPost}
-        empty={t.emptyList}
+        empty={q ? t.noMatches : t.emptyList}
+        search={<SearchField label={t.search} value={q} onChange={(value) => { setQ(value); setPage(1); }} />}
         page={list.data.page}
         pageSize={list.data.pageSize}
         total={list.data.total}
@@ -127,6 +134,9 @@ export function PostsPanel() {
         items={list.data.items.map((post) => ({
           id: post.id,
           label: post.published ? post.title : t.draftMark(post.title),
+          hint: post.summary,
+          image: post.coverUrl,
+          ratio: '4 / 3',
         }))}
         onCreate={() => {
           setEditing(null);

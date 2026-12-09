@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
@@ -5,11 +7,15 @@ import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
+import { mediaSrc } from '../../api/client';
+import { lineClamp } from '../../utils/lineClamp';
 import { Pager } from '../Pager';
 
 export function RecordList({
   createLabel,
   empty,
+  search,
+  filters,
   items,
   page,
   pageSize,
@@ -20,7 +26,9 @@ export function RecordList({
 }: {
   createLabel: string;
   empty: string;
-  items: { id: string; label: string; hint?: string }[];
+  search?: ReactNode;
+  filters?: ReactNode;
+  items: { id: string; label: string; hint?: string; image?: string; ratio?: string }[];
   page: number;
   pageSize: number;
   total: number;
@@ -30,16 +38,50 @@ export function RecordList({
 }) {
   return (
     <Stack spacing={2}>
-      <Button variant="contained" onClick={onCreate} sx={{ alignSelf: 'flex-start' }}>
-        {createLabel}
-      </Button>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={1.5}
+        sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+      >
+        <Button variant="contained" onClick={onCreate} sx={{ alignSelf: 'flex-start', flexShrink: 0 }}>
+          {createLabel}
+        </Button>
+        {search}
+      </Stack>
+      {filters}
       {items.length === 0 ? (
         <Typography color="text.secondary">{empty}</Typography>
       ) : (
         <List sx={{ border: 1, borderColor: 'divider', borderRadius: 1, py: 0 }}>
           {items.map((item, index) => (
-            <ListItemButton key={item.id} divider={index < items.length - 1} onClick={() => onOpen(item.id)}>
-              <ListItemText primary={item.label} secondary={item.hint} />
+            <ListItemButton
+              key={item.id}
+              divider={index < items.length - 1}
+              onClick={() => onOpen(item.id)}
+              sx={{ gap: 1.5, alignItems: 'center' }}
+            >
+              {item.image ? (
+                <Box
+                  component="img"
+                  src={mediaSrc(item.image)}
+                  alt=""
+                  sx={{
+                    width: item.ratio === '3 / 4' ? 48 : 84,
+                    aspectRatio: item.ratio ?? '4 / 3',
+                    objectFit: 'cover',
+                    borderRadius: 1,
+                    flexShrink: 0,
+                  }}
+                />
+              ) : null}
+              <ListItemText
+                primary={item.label}
+                secondary={item.hint}
+                slotProps={{
+                  primary: { sx: lineClamp(1) },
+                  secondary: { sx: lineClamp(2) },
+                }}
+              />
             </ListItemButton>
           ))}
         </List>

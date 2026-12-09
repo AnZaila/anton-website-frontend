@@ -12,11 +12,12 @@ import { getJson, mediaSrc } from '../api/client';
 import type { Anime, Game, Page } from '../api/types';
 import { PageHeader } from '../components/PageHeader';
 import { Pager } from '../components/Pager';
+import { SearchField } from '../components/SearchField';
 import { PosterGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { statusText, useI18n } from '../i18n';
 import { formatScore, useTitle } from '../utils/format';
-import { pageOf, withPage } from '../utils/paging';
+import { pageOf, withFilters, withPage } from '../utils/paging';
 
 const pageSize = 12;
 
@@ -30,14 +31,16 @@ export function ShelfPage({ kind }: { kind: Kind }) {
       : { title: t.anime, api: '/anime', empty: t.noAnime, statuses: t.animeStatus };
   const [params, setParams] = useSearchParams();
   const status = params.get('status') ?? '';
+  const q = params.get('q') ?? '';
   const page = pageOf(params);
   useTitle(meta.title);
   const selected = status in meta.statuses ? status : '';
   const query = useQuery({
-    queryKey: [kind, 'public', selected, page],
+    queryKey: [kind, 'public', selected, q, page],
     queryFn: () => {
       const search = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (selected) search.set('status', selected);
+      if (q) search.set('q', q);
       return getJson<Page<Game | Anime>>(`${meta.api}?${search}`);
     },
   });
@@ -52,7 +55,7 @@ export function ShelfPage({ kind }: { kind: Kind }) {
         variant="scrollable"
         scrollButtons="auto"
         onChange={(_event, value: string) => {
-          setParams(value ? { status: value } : {});
+          setParams(withFilters(params, { status: value }));
         }}
       >
         <Tab value="" label={t.all} />
@@ -60,10 +63,11 @@ export function ShelfPage({ kind }: { kind: Kind }) {
           <Tab key={value} value={value} label={label} />
         ))}
       </Tabs>
+      <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
       {query.isPending ? <PosterGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && items.length === 0 ? (
-        <EmptyBlock>{selected ? t.emptyStatus : meta.empty}</EmptyBlock>
+        <EmptyBlock>{q ? t.noMatches : selected ? t.emptyStatus : meta.empty}</EmptyBlock>
       ) : null}
       <Box
         sx={{
