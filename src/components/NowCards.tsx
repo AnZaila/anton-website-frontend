@@ -1,27 +1,14 @@
-import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
 
 import { useI18n } from '../i18n';
-
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  return now;
-}
-
-function tag(locale: 'zh' | 'en') {
-  return locale === 'en' ? 'en-US' : 'zh-CN';
-}
+import { intlLocale, pad2, useNow } from '../utils/format';
 
 export function DateNow({ now }: { now: Date }) {
   const { locale, t } = useI18n();
-  const code = tag(locale);
+  const code = intlLocale(locale);
   const month =
     locale === 'zh'
       ? `${now.getMonth() + 1}月`
@@ -45,10 +32,6 @@ export function DateNow({ now }: { now: Date }) {
   );
 }
 
-function pad(value: number) {
-  return String(value).padStart(2, '0');
-}
-
 export function TimeNow({ now }: { now: Date }) {
   const { t } = useI18n();
   return (
@@ -58,10 +41,10 @@ export function TimeNow({ now }: { now: Date }) {
           {t.timeLabel}
         </Typography>
         <Typography variant="h4" component="p" sx={{ fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.04em' }}>
-          {pad(now.getHours())}:{pad(now.getMinutes())}
+          {pad2(now.getHours())}:{pad2(now.getMinutes())}
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-          {pad(now.getSeconds())} {t.seconds}
+          {pad2(now.getSeconds())} {t.seconds}
         </Typography>
       </CardContent>
     </Card>

@@ -18,7 +18,7 @@ import { alpha } from '@mui/material/styles';
 import { useQuery } from '@tanstack/react-query';
 
 import { useI18n } from '../i18n';
-import { loadWeather, weatherKind, weatherLabel, type WeatherKind } from '../utils/weather';
+import { loadWeather, weatherKind, weatherLabel, weatherTint, type WeatherKind } from '../utils/weather';
 
 const weatherIcon: Record<WeatherKind, ElementType> = {
   clear: WbSunnyOutlinedIcon,
@@ -32,13 +32,6 @@ const weatherIcon: Record<WeatherKind, ElementType> = {
   storm: ThunderstormOutlinedIcon,
   unknown: CloudOutlinedIcon,
 };
-
-function weatherTint(kind: WeatherKind) {
-  if (kind === 'clear' || kind === 'partly') return 'warning';
-  if (kind === 'rain' || kind === 'drizzle' || kind === 'storm') return 'info';
-  if (kind === 'snow') return 'info';
-  return 'primary';
-}
 
 export function WeatherNow() {
   const { locale, t } = useI18n();

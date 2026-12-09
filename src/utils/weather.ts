@@ -112,6 +112,12 @@ export async function loadWeather(locale: Locale, fallbackCity: string): Promise
 
 export type WeatherKind = 'clear' | 'partly' | 'cloudy' | 'overcast' | 'fog' | 'drizzle' | 'rain' | 'snow' | 'storm' | 'unknown';
 
+export function weatherTint(kind: WeatherKind) {
+  if (kind === 'clear' || kind === 'partly') return 'warning';
+  if (kind === 'rain' || kind === 'drizzle' || kind === 'storm' || kind === 'snow') return 'info';
+  return 'primary';
+}
+
 export function weatherKind(code: number): WeatherKind {
   if (code === 0) return 'clear';
   if (code === 1) return 'partly';
