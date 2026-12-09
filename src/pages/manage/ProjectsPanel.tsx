@@ -1,15 +1,17 @@
 import { useState } from 'react';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { Project } from '../../api/types';
+import type { Page, Project } from '../../api/types';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
-import { EntryList } from '../../components/manage/EntryList';
+import { RecordList } from '../../components/manage/RecordList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
@@ -43,9 +45,12 @@ function toForm(project: Project) {
 export function ProjectsPanel() {
   const { t } = useI18n();
   const client = useQueryClient();
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState(false);
   const query = useQuery({
-    queryKey: ['projects'],
-    queryFn: () => getJson<{ items: Project[] }>('/projects'),
+    queryKey: ['projects', 'manage', page],
+    queryFn: () => getJson<Page<Project>>(`/projects?page=${page}&pageSize=10`),
+    placeholderData: keepPreviousData,
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
@@ -87,9 +92,12 @@ export function ProjectsPanel() {
       if (editing) await api.delete(`/projects/${editing}`);
     },
     onSuccess: async () => {
+      const lastOnPage = (query.data?.items.length ?? 0) <= 1;
       setConfirming(false);
+      setOpen(false);
       setEditing(null);
       setForm(empty);
+      if (lastOnPage && page > 1) setPage(page - 1);
       await client.invalidateQueries({ queryKey: ['projects'] });
       await client.invalidateQueries({ queryKey: ['home'] });
     },
@@ -99,23 +107,37 @@ export function ProjectsPanel() {
   if (query.isPending) return <ManageEditorSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
-  return (
-    <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <EntryList
+  if (!open) {
+    return (
+      <RecordList
         createLabel={t.newProject}
-        activeId={editing}
+        empty={t.emptyList}
+        page={query.data.page}
+        pageSize={query.data.pageSize}
+        total={query.data.total}
+        onPage={setPage}
         items={query.data.items.map((project) => ({ id: project.id, label: project.name }))}
         onCreate={() => {
           setEditing(null);
           setForm(empty);
+          setOpen(true);
         }}
-        onSelect={(id) => {
+        onOpen={(id) => {
           const project = query.data.items.find((item) => item.id === id);
           if (!project) return;
           setEditing(project.id);
           setForm(toForm(project));
+          setOpen(true);
         }}
       />
+    );
+  }
+
+  return (
+    <Stack spacing={2}>
+      <Button startIcon={<ArrowBackIcon />} onClick={() => setOpen(false)} sx={{ alignSelf: 'flex-start' }}>
+        {t.backToList}
+      </Button>
       <form
         className="grid max-w-2xl gap-4"
         onSubmit={(event) => {
@@ -174,6 +196,6 @@ export function ProjectsPanel() {
         onClose={() => setConfirming(false)}
         onConfirm={() => remove.mutate()}
       />
-    </div>
+    </Stack>
   );
 }

@@ -114,4 +114,6 @@ export const enManage: ManageMessages = {
   markedAt: (lat: string, lng: string) => `Marked ${lat}, ${lng}`,
   cropsLeft: (count: number) => (count === 1 ? '1 image left to crop' : `${count} images left to crop`),
   cropTitle: (ratio: string) => `Crop to ${ratio}`,
+  backToList: 'Back to the list',
+  emptyList: 'Nothing here yet.',
 };

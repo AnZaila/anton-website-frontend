@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
@@ -7,52 +6,66 @@ import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { getJson } from '../api/client';
-import type { Project } from '../api/types';
+import type { Page, Project } from '../api/types';
 import { Cover } from '../components/Cover';
 import { PageHeader } from '../components/PageHeader';
+import { Pager } from '../components/Pager';
 import { ProjectGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { useI18n } from '../i18n';
 import { useTitle } from '../utils/format';
 import { lineClamp } from '../utils/lineClamp';
+import { pageOf, withPage } from '../utils/paging';
+
+const pageSize = 12;
 
 export function ProjectsPage() {
   const { t, path } = useI18n();
   useTitle(t.projects);
-  const [tag, setTag] = useState('');
+  const [params, setParams] = useSearchParams();
+  const tag = params.get('tag') ?? '';
+  const page = pageOf(params);
   const query = useQuery({
-    queryKey: ['projects'],
-    queryFn: () => getJson<{ items: Project[] }>('/projects'),
+    queryKey: ['projects', 'public', tag, page],
+    queryFn: () => {
+      const search = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      if (tag) search.set('tag', tag);
+      return getJson<Page<Project> & { tags: string[] }>(`/projects?${search}`);
+    },
   });
   const items = query.data?.items ?? [];
-  const tags = [...new Set(items.flatMap((project) => project.tags))];
-  const shown = items.filter((project) => !tag || project.tags.includes(tag));
+  const tags = query.data?.tags ?? [];
 
   return (
     <Stack spacing={2}>
       <PageHeader title={t.projects} />
       {tags.length > 0 ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          <Chip label={t.all} color={tag === '' ? 'primary' : 'default'} variant={tag === '' ? 'filled' : 'outlined'} onClick={() => setTag('')} />
+          <Chip
+            label={t.all}
+            color={tag === '' ? 'primary' : 'default'}
+            variant={tag === '' ? 'filled' : 'outlined'}
+            onClick={() => setParams({})}
+          />
           {tags.map((item) => (
             <Chip
               key={item}
               label={item}
               color={tag === item ? 'primary' : 'default'}
               variant={tag === item ? 'filled' : 'outlined'}
-              onClick={() => setTag(item)}
+              onClick={() => setParams({ tag: item })}
             />
           ))}
         </Stack>
       ) : null}
       {query.isPending ? <ProjectGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
-      {query.data && shown.length === 0 ? <EmptyBlock>{t.noProjects}</EmptyBlock> : null}
+      {query.data && items.length === 0 ? <EmptyBlock>{t.noProjects}</EmptyBlock> : null}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
-        {shown.map((project) => {
+        {items.map((project) => {
           const body = (
             <CardContent>
               <Stack
@@ -87,6 +100,14 @@ export function ProjectsPage() {
           );
         })}
       </Box>
+      {query.data ? (
+        <Pager
+          page={query.data.page}
+          pageSize={query.data.pageSize}
+          total={query.data.total}
+          onChange={(next) => setParams(withPage(params, next))}
+        />
+      ) : null}
     </Stack>
   );
 }

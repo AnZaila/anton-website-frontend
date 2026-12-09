@@ -22,6 +22,7 @@ export const enSite: SiteMessages = {
   noPosts: "No posts yet.",
   prev: "Previous",
   next: "Next",
+  pageN: (page: number) => `Page ${page}`,
   games: "Games",
   anime: "Anime",
   filterStatus: "Filter by status",

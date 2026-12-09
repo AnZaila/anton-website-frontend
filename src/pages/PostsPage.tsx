@@ -1,5 +1,4 @@
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
 import CardContent from "@mui/material/CardContent";
@@ -12,15 +11,17 @@ import { getJson } from "../api/client";
 import type { Page, Post } from "../api/types";
 import { Cover } from "../components/Cover";
 import { PageHeader } from "../components/PageHeader";
+import { Pager } from "../components/Pager";
 import { CardListSkeleton } from "../components/Skeletons";
 import { EmptyBlock, ErrorBlock } from "../components/StateView";
 import { useI18n } from "../i18n";
 import { formatDate, useTitle } from "../utils/format";
 import { lineClamp } from "../utils/lineClamp";
+import { pageOf, withPage } from "../utils/paging";
 
 export function PostsPage() {
   const [params, setParams] = useSearchParams();
-  const page = Math.max(1, Number(params.get("page")) || 1);
+  const page = pageOf(params);
   const { locale, t, path } = useI18n();
   useTitle(t.posts);
   const query = useQuery({
@@ -78,23 +79,13 @@ export function PostsPage() {
           </Card>
         ))}
       </Box>
-      {query.data && query.data.total > query.data.pageSize ? (
-        <Stack direction="row" spacing={1}>
-          <Button
-            variant="outlined"
-            disabled={page <= 1}
-            onClick={() => setParams({ page: String(page - 1) })}
-          >
-            {t.prev}
-          </Button>
-          <Button
-            variant="outlined"
-            disabled={page * query.data.pageSize >= query.data.total}
-            onClick={() => setParams({ page: String(page + 1) })}
-          >
-            {t.next}
-          </Button>
-        </Stack>
+      {query.data ? (
+        <Pager
+          page={query.data.page}
+          pageSize={query.data.pageSize}
+          total={query.data.total}
+          onChange={(next) => setParams(withPage(params, next))}
+        />
       ) : null}
     </Stack>
   );

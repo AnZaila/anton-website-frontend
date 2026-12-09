@@ -112,6 +112,8 @@ export const zhManage = {
   markedAt: (lat: string, lng: string) => `已标记 ${lat}, ${lng}`,
   cropsLeft: (count: number) => `还要裁剪 ${count} 张`,
   cropTitle: (ratio: string) => `按 ${ratio} 裁剪`,
+  backToList: '返回列表',
+  emptyList: '还没有内容。',
 };
 
 export type ManageMessages = typeof zhManage;

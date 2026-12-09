@@ -1,18 +1,20 @@
 import { useState } from 'react';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import MenuItem from '@mui/material/MenuItem';
+import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { Anime, Game } from '../../api/types';
+import type { Anime, Game, Page } from '../../api/types';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
-import { EntryList } from '../../components/manage/EntryList';
+import { RecordList } from '../../components/manage/RecordList';
 import { ImageQueue } from '../../components/manage/ImageQueue';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
-import { useI18n } from '../../i18n';
+import { statusText, useI18n } from '../../i18n';
 import { dayOf, formatScore } from '../../utils/format';
 
 type Kind = 'game' | 'anime';
@@ -42,9 +44,12 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
       ? { path: '/games', create: t.newGame, extra: t.platformField, statuses: t.gameStatus, initial: 'playing' }
       : { path: '/anime', create: t.newAnime, extra: t.episodesField, statuses: t.animeStatus, initial: 'watching' };
   const client = useQueryClient();
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState(false);
   const query = useQuery({
-    queryKey: [kind],
-    queryFn: () => getJson<{ items: Array<Game | Anime> }>(meta.path),
+    queryKey: [kind, 'manage', page],
+    queryFn: () => getJson<Page<Game | Anime>>(`${meta.path}?page=${page}&pageSize=10`),
+    placeholderData: keepPreviousData,
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty, status: meta.initial });
@@ -125,9 +130,12 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
       if (editing) await api.delete(`${meta.path}/${editing}`);
     },
     onSuccess: async () => {
+      const lastOnPage = (query.data?.items.length ?? 0) <= 1;
       setConfirming(false);
+      setOpen(false);
       setEditing(null);
       setForm({ ...empty, status: meta.initial });
+      if (lastOnPage && page > 1) setPage(page - 1);
       await client.invalidateQueries({ queryKey: [kind] });
       await client.invalidateQueries({ queryKey: ['home'] });
     },
@@ -137,21 +145,40 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
   if (query.isPending) return <ManageEditorSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
-  return (
-    <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <EntryList
+  if (!open) {
+    return (
+      <RecordList
         createLabel={meta.create}
-        activeId={editing}
-        items={query.data.items.map((item) => ({ id: item.id, label: item.title }))}
+        empty={t.emptyList}
+        page={query.data.page}
+        pageSize={query.data.pageSize}
+        total={query.data.total}
+        onPage={setPage}
+        items={query.data.items.map((item) => ({
+          id: item.id,
+          label: item.title,
+          hint: statusText(meta.statuses, item.status),
+        }))}
         onCreate={() => {
           setEditing(null);
           setForm({ ...empty, status: meta.initial });
+          setOpen(true);
         }}
-        onSelect={(id) => {
+        onOpen={(id) => {
           const item = query.data.items.find((entry) => entry.id === id);
-          if (item) fill(item);
+          if (!item) return;
+          fill(item);
+          setOpen(true);
         }}
       />
+    );
+  }
+
+  return (
+    <Stack spacing={2}>
+      <Button startIcon={<ArrowBackIcon />} onClick={() => setOpen(false)} sx={{ alignSelf: 'flex-start' }}>
+        {t.backToList}
+      </Button>
       <form
         className="grid max-w-2xl gap-4"
         onSubmit={(event) => {
@@ -256,6 +283,6 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
         onClose={() => setConfirming(false)}
         onConfirm={() => remove.mutate()}
       />
-    </div>
+    </Stack>
   );
 }

@@ -1,17 +1,19 @@
 import { useState } from 'react';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import Alert from '@mui/material/Alert';
 import Skeleton from '@mui/material/Skeleton';
 import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
+import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { Page, Post } from '../../api/types';
 import { RichTextEditor } from '../../components/RichTextEditor';
 import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
-import { EntryList } from '../../components/manage/EntryList';
+import { RecordList } from '../../components/manage/RecordList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
@@ -39,9 +41,12 @@ function fromPost(post: Post) {
 export function PostsPanel() {
   const { t } = useI18n();
   const client = useQueryClient();
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState(false);
   const list = useQuery({
-    queryKey: ['posts', 'manage'],
-    queryFn: () => getJson<Page<Post>>('/posts?all=1&pageSize=50'),
+    queryKey: ['posts', 'manage', page],
+    queryFn: () => getJson<Page<Post>>(`/posts?all=1&page=${page}&pageSize=10`),
+    placeholderData: keepPreviousData,
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [draftKey, setDraftKey] = useState<string | 'new' | null>(null);
@@ -95,10 +100,13 @@ export function PostsPanel() {
       await api.delete(`/posts/${editing}`);
     },
     onSuccess: async () => {
+      const lastOnPage = (list.data?.items.length ?? 0) <= 1;
       setConfirming(false);
+      setOpen(false);
       setEditing(null);
       setDraftKey('new');
       setDraft(empty);
+      if (lastOnPage && page > 1) setPage(page - 1);
       await refresh();
     },
     onError: (err) => setError(errorText(err)),
@@ -107,11 +115,15 @@ export function PostsPanel() {
   if (list.isPending) return <ManageEditorSkeleton />;
   if (list.isError) return <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />;
 
-  return (
-    <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <EntryList
+  if (!open) {
+    return (
+      <RecordList
         createLabel={t.newPost}
-        activeId={editing}
+        empty={t.emptyList}
+        page={list.data.page}
+        pageSize={list.data.pageSize}
+        total={list.data.total}
+        onPage={setPage}
         items={list.data.items.map((post) => ({
           id: post.id,
           label: post.published ? post.title : t.draftMark(post.title),
@@ -120,13 +132,23 @@ export function PostsPanel() {
           setEditing(null);
           setDraftKey('new');
           setDraft(empty);
+          setOpen(true);
         }}
-        onSelect={(id) => {
+        onOpen={(id) => {
           setEditing(id);
           setDraft(null);
           setDraftKey(null);
+          setOpen(true);
         }}
       />
+    );
+  }
+
+  return (
+    <Stack spacing={2}>
+      <Button startIcon={<ArrowBackIcon />} onClick={() => setOpen(false)} sx={{ alignSelf: 'flex-start' }}>
+        {t.backToList}
+      </Button>
       <form
         className="grid max-w-5xl gap-4"
         onSubmit={(event) => {
@@ -176,6 +198,6 @@ export function PostsPanel() {
         onClose={() => setConfirming(false)}
         onConfirm={() => remove.mutate()}
       />
-    </div>
+    </Stack>
   );
 }

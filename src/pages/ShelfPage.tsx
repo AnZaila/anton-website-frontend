@@ -9,12 +9,16 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 
 import { getJson, mediaSrc } from '../api/client';
-import type { Anime, Game } from '../api/types';
+import type { Anime, Game, Page } from '../api/types';
 import { PageHeader } from '../components/PageHeader';
+import { Pager } from '../components/Pager';
 import { PosterGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { statusText, useI18n } from '../i18n';
 import { formatScore, useTitle } from '../utils/format';
+import { pageOf, withPage } from '../utils/paging';
+
+const pageSize = 12;
 
 type Kind = 'game' | 'anime';
 
@@ -26,13 +30,18 @@ export function ShelfPage({ kind }: { kind: Kind }) {
       : { title: t.anime, api: '/anime', empty: t.noAnime, statuses: t.animeStatus };
   const [params, setParams] = useSearchParams();
   const status = params.get('status') ?? '';
+  const page = pageOf(params);
   useTitle(meta.title);
-  const query = useQuery({
-    queryKey: [kind],
-    queryFn: () => getJson<{ items: Array<Game | Anime> }>(meta.api),
-  });
   const selected = status in meta.statuses ? status : '';
-  const items = (query.data?.items ?? []).filter((item) => !selected || item.status === selected);
+  const query = useQuery({
+    queryKey: [kind, 'public', selected, page],
+    queryFn: () => {
+      const search = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      if (selected) search.set('status', selected);
+      return getJson<Page<Game | Anime>>(`${meta.api}?${search}`);
+    },
+  });
+  const items = query.data?.items ?? [];
 
   return (
     <Stack spacing={2}>
@@ -43,8 +52,7 @@ export function ShelfPage({ kind }: { kind: Kind }) {
         variant="scrollable"
         scrollButtons="auto"
         onChange={(_event, value: string) => {
-          if (value) setParams({ status: value });
-          else setParams({});
+          setParams(value ? { status: value } : {});
         }}
       >
         <Tab value="" label={t.all} />
@@ -110,6 +118,14 @@ export function ShelfPage({ kind }: { kind: Kind }) {
           </Card>
         ))}
       </Box>
+      {query.data ? (
+        <Pager
+          page={query.data.page}
+          pageSize={query.data.pageSize}
+          total={query.data.total}
+          onChange={(next) => setParams(withPage(params, next))}
+        />
+      ) : null}
     </Stack>
   );
 }
