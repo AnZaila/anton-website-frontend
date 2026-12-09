@@ -20,42 +20,49 @@ function lines(count: number) {
 export function HomeSkeleton() {
   return (
     <Frame>
-      <Stack spacing={6}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={4} sx={{ alignItems: { sm: 'center' } }}>
-          <Skeleton variant="rounded" sx={{ width: { xs: 180, sm: 200 }, height: 'auto', aspectRatio: '3 / 4' }} />
-          <Stack spacing={1} sx={{ flex: 1, width: '100%' }}>
-            <Skeleton width={96} height={40} />
-            {lines(3)}
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 260px' },
+          gap: { xs: 3, md: 4 },
+          alignItems: 'start',
+        }}
+      >
+        <Stack spacing={6} sx={{ minWidth: 0 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={4} sx={{ alignItems: { sm: 'center' } }}>
+            <Skeleton variant="rounded" sx={{ width: { xs: 180, sm: 200 }, height: 'auto', aspectRatio: '3 / 4' }} />
+            <Stack spacing={1} sx={{ flex: 1, width: '100%' }}>
+              <Skeleton width={96} height={40} />
+              {lines(3)}
+            </Stack>
           </Stack>
+          <Box>
+            <Skeleton width={88} height={40} />
+            <Stack direction="row" spacing={1} sx={{ my: 2 }}>
+              <Skeleton variant="rounded" width={64} height={32} />
+              <Skeleton variant="rounded" width={64} height={32} />
+              <Skeleton variant="rounded" width={64} height={32} />
+            </Stack>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))',
+                gap: 2,
+              }}
+            >
+              {Array.from({ length: 6 }, (_, index) => (
+                <Skeleton key={index} variant="rounded" sx={{ width: '100%', height: 'auto', aspectRatio: '1 / 1.2' }} />
+              ))}
+            </Box>
+          </Box>
         </Stack>
-        <Box>
-          <Skeleton width={88} height={40} />
-          <Stack direction="row" spacing={1} sx={{ my: 2 }}>
-            <Skeleton variant="rounded" width={64} height={32} />
-            <Skeleton variant="rounded" width={64} height={32} />
-            <Skeleton variant="rounded" width={64} height={32} />
-          </Stack>
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))',
-              gap: 2,
-            }}
-          >
-            {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton key={index} variant="rounded" sx={{ width: '100%', height: 'auto', aspectRatio: '1 / 1.2' }} />
-            ))}
-          </Box>
-        </Box>
-        <Box>
-          <Skeleton width={72} height={40} />
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2, mt: 2 }}>
-            {Array.from({ length: 2 }, (_, index) => (
-              <Skeleton key={index} variant="rounded" height={88} />
-            ))}
-          </Box>
-        </Box>
-      </Stack>
+        <Stack spacing={2} sx={{ order: { xs: -1, md: 0 } }}>
+          <Skeleton variant="rounded" height={180} />
+          <Skeleton variant="rounded" height={88} />
+          <Skeleton variant="rounded" height={88} />
+          <Skeleton variant="rounded" height={140} />
+        </Stack>
+      </Box>
     </Frame>
   );
 }
