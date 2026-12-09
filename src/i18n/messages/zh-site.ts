@@ -55,7 +55,7 @@ export const zhSite = {
   score: '评分',
   previousImage: '上一张',
   nextImage: '下一张',
-  marquee: '跑马灯',
+  siteSupport: '本站技术支持',
   gameStatus: {
     playing: '在玩',
     finished: '通关',

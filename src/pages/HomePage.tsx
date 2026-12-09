@@ -1,23 +1,19 @@
 import { useState } from 'react';
-import OpenInNewOutlinedIcon from '@mui/icons-material/OpenInNewOutlined';
 import Box from '@mui/material/Box';
-import Card from '@mui/material/Card';
-import CardActionArea from '@mui/material/CardActionArea';
-import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
 
 import { getJson, mediaSrc } from '../api/client';
-import type { HomePayload, Project, Skill } from '../api/types';
+import type { HomePayload } from '../api/types';
 import { LogoMarquee } from '../components/LogoMarquee';
+import { ProjectCard } from '../components/ProjectCard';
+import { SkillTile } from '../components/SkillTile';
 import { HomeSkeleton } from '../components/Skeletons';
 import { ErrorBlock } from '../components/StateView';
 import { useI18n } from '../i18n';
 import { useTitle } from '../utils/format';
-import { lineClamp } from '../utils/lineClamp';
 
 export function HomePage() {
   const query = useQuery({
@@ -127,83 +123,7 @@ export function HomePage() {
           </Box>
         )}
       </section>
-      {marquees.length > 0 ? <LogoMarquee items={marquees} /> : null}
+      <LogoMarquee items={marquees} />
     </Stack>
-  );
-}
-
-function SkillTile({ skill }: { skill: Skill }) {
-  const body = (
-    <>
-      <Box
-        sx={{
-          aspectRatio: '1 / 1',
-          display: 'grid',
-          placeItems: 'center',
-        }}
-      >
-        {skill.iconUrl ? (
-          <Box
-            component="img"
-            src={mediaSrc(skill.iconUrl)}
-            alt=""
-            sx={{ width: '72%', height: '72%', objectFit: 'contain' }}
-          />
-        ) : (
-          <Typography variant="h5" color="text.secondary">
-            {skill.name.slice(0, 1)}
-          </Typography>
-        )}
-      </Box>
-      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', justifyContent: 'center', px: 1, pb: 1.5 }}>
-        <Typography variant="body2">{skill.name}</Typography>
-        {skill.url ? (
-          <OpenInNewOutlinedIcon
-            sx={{
-              fontSize: 14,
-              color: 'text.secondary',
-              opacity: 0,
-              transition: 'opacity 150ms ease',
-              '.MuiCard-root:hover &, .MuiCard-root:focus-within &': { opacity: 1 },
-              '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
-            }}
-          />
-        ) : null}
-      </Stack>
-    </>
-  );
-  return (
-    <Card variant="outlined" sx={{ width: 148, bgcolor: skill.iconUrl ? 'transparent' : 'background.paper' }}>
-      {skill.url ? (
-        <CardActionArea component="a" href={skill.url} target="_blank" rel="noreferrer">
-          {body}
-        </CardActionArea>
-      ) : (
-        body
-      )}
-    </Card>
-  );
-}
-
-function ProjectCard({ project }: { project: Project }) {
-  const { path } = useI18n();
-  const content = (
-    <CardContent>
-      <Typography variant="subtitle1" sx={lineClamp(2)}>
-        {project.name}
-      </Typography>
-      {project.summary ? (
-        <Typography variant="body2" color="text.secondary" sx={lineClamp(3)}>
-          {project.summary}
-        </Typography>
-      ) : null}
-    </CardContent>
-  );
-  return (
-    <Card variant="outlined" sx={{ height: '100%', minWidth: 0 }}>
-      <CardActionArea component={Link} to={path(`/projects/${project.id}`)}>
-        {content}
-      </CardActionArea>
-    </Card>
   );
 }

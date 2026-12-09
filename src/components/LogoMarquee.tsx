@@ -66,12 +66,17 @@ export function LogoMarquee({ items }: { items: MarqueeItem[] }) {
     ? [items.filter((_, index) => index % 2 === 0), items.filter((_, index) => index % 2 === 1)]
     : [items];
   return (
-    <Box component="section" className="logo-marquee" aria-label={t.marquee}>
-      <Stack spacing={0}>
-        {rows.map((row, index) => (
-          <MarqueeRow key={index} items={row} reverse={index === 1} reduce={reduce} />
-        ))}
-      </Stack>
+    <Box component="section">
+      <Typography variant="h5" component="h2" gutterBottom>
+        {t.siteSupport}
+      </Typography>
+      <Box className="logo-marquee">
+        <Stack spacing={0}>
+          {rows.map((row, index) => (
+            <MarqueeRow key={index} items={row} reverse={index === 1} reduce={reduce} />
+          ))}
+        </Stack>
+      </Box>
     </Box>
   );
 }
