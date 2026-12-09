@@ -73,7 +73,7 @@ export function ResumePanel() {
 
   return (
     <form
-      className="grid max-w-5xl gap-4"
+      className="grid w-full min-w-0 gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         save.mutate();

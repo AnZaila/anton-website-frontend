@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
@@ -16,35 +16,51 @@ import { ErrorBlock } from './StateView';
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export function PdfPreview({ url, title }: { url: string; title: string }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
   const [pages, setPages] = useState(0);
   const [page, setPage] = useState(1);
   const [failed, setFailed] = useState(false);
   const { t } = useI18n();
 
+  useEffect(() => {
+    const node = frame.current;
+    if (!node) return;
+    const observer = new ResizeObserver((entries) => {
+      setWidth(Math.floor(entries[0]?.contentRect.width ?? 0));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <Stack spacing={1.5} sx={{ alignItems: 'center', width: '100%' }} aria-label={title}>
+    <Stack spacing={1.5} sx={{ width: '100%', minWidth: 0 }} aria-label={title}>
       {failed ? (
         <Box sx={{ width: '100%' }}>
           <ErrorBlock error={new Error(t.pdfFail)} />
         </Box>
       ) : (
-        <Box sx={{ width: '100%', '& .react-pdf__Page': { width: 'fit-content', marginInline: 'auto' } }}>
-          <Document
-            file={url}
-            loading={<PdfSkeleton />}
-            onLoadSuccess={({ numPages }) => {
-              setPages(numPages);
-              setPage(1);
-              setFailed(false);
-            }}
-            onLoadError={() => setFailed(true)}
-          >
-            <Page pageNumber={page} width={760} loading={<PdfSkeleton />} />
-          </Document>
+        <Box ref={frame} sx={{ width: '100%', minWidth: 0 }}>
+          {width > 0 ? (
+            <Document
+              file={url}
+              loading={<PdfSkeleton />}
+              onLoadSuccess={({ numPages }) => {
+                setPages(numPages);
+                setPage(1);
+                setFailed(false);
+              }}
+              onLoadError={() => setFailed(true)}
+            >
+              <Page pageNumber={page} width={width} loading={<PdfSkeleton />} />
+            </Document>
+          ) : (
+            <PdfSkeleton />
+          )}
         </Box>
       )}
       {pages > 1 ? (
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', alignSelf: 'center' }}>
           <Button variant="outlined" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>
             {t.prev}
           </Button>
