@@ -18,6 +18,7 @@ export const zhSite = {
   repoLink: '仓库地址',
   posts: '帖子',
   latestPosts: '最近帖子',
+  latestPlace: '最近去过',
   noPosts: '还没有公开的帖子。',
   search: '搜索',
   noMatches: '没有符合的内容。',

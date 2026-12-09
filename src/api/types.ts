@@ -151,5 +151,6 @@ export type HomePayload = {
   posts: Post[];
   playing: Game | null;
   watching: Anime | null;
+  place: Place | null;
   marquees: MarqueeItem[];
 };

@@ -60,6 +60,7 @@ export function HomeSkeleton() {
           <Skeleton variant="rounded" height={180} />
           <Skeleton variant="rounded" height={88} />
           <Skeleton variant="rounded" height={88} />
+          <Skeleton variant="rounded" height={88} />
           <Skeleton variant="rounded" height={140} />
         </Stack>
       </Box>

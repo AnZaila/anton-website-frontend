@@ -24,6 +24,7 @@ export function PlaceMap({
   latitude = null,
   longitude = null,
   activeId = null,
+  focusId = null,
   height = 'min(70vh, 640px)',
   fill = false,
   onPick,
@@ -34,6 +35,7 @@ export function PlaceMap({
   latitude?: number | null;
   longitude?: number | null;
   activeId?: string | null;
+  focusId?: string | null;
   height?: string;
   fill?: boolean;
   onPick?: (latitude: number, longitude: number) => void;
@@ -53,6 +55,7 @@ export function PlaceMap({
   const viewRef = useRef(view);
   const centerRef = useRef(center);
   const zoomRef = useRef(zoom);
+  const flyToken = useRef(0);
   viewRef.current = view;
   centerRef.current = center;
   zoomRef.current = zoom;
@@ -75,6 +78,7 @@ export function PlaceMap({
   useEffect(() => {
     const list = markerList.current;
     if (moved.current || list.length === 0 || size.w < 1) return;
+    if (focusId && list.some((item) => item.id === focusId)) return;
     let minLat = 90;
     let maxLat = -90;
     let minLng = 180;
@@ -96,7 +100,136 @@ export function PlaceMap({
       }
     }
     setZoom(3);
-  }, [markerKey, size.w, size.h]);
+  }, [markerKey, size.w, size.h, focusId]);
+
+  useEffect(() => {
+    if (!focusId) return;
+    const marker = markerList.current.find((item) => item.id === focusId);
+    if (!marker) return;
+    const toLng = marker.longitude;
+    const toLat = marker.latitude;
+
+    let raf = 0;
+    let cancelled = false;
+    const token = flyToken.current + 1;
+    flyToken.current = token;
+
+    function markerOffset(
+      level: number,
+      point: { lng: number; lat: number },
+      pan: { x: number; y: number; scale: number },
+    ) {
+      const [mx, my] = project(toLng, toLat, level);
+      const [cx, cy] = project(point.lng, point.lat, level);
+      return {
+        x: (mx - cx) * pan.scale + pan.x,
+        y: (my - cy) * pan.scale + pan.y,
+      };
+    }
+
+    function cameraAt(level: number, point: { lng: number; lat: number }, screenX: number, screenY: number, z: number) {
+      const scale = 2 ** (z - level);
+      const [mx, my] = project(toLng, toLat, level);
+      const [cx, cy] = project(point.lng, point.lat, level);
+      let next = {
+        x: screenX - (mx - cx) * scale,
+        y: screenY - (my - cy) * scale,
+        scale,
+      };
+      let nextZoom = level;
+      let nextCenter = point;
+      while (next.scale >= 2 && nextZoom < 17) {
+        const shifted = rebase(nextCenter, nextZoom, next);
+        nextZoom += 1;
+        nextCenter = shifted.center;
+        const nextScale = next.scale / 2;
+        const [nx, ny] = project(toLng, toLat, nextZoom);
+        const [ox, oy] = project(nextCenter.lng, nextCenter.lat, nextZoom);
+        next = {
+          x: screenX - (nx - ox) * nextScale,
+          y: screenY - (ny - oy) * nextScale,
+          scale: nextScale,
+        };
+      }
+      while (next.scale <= 0.5 && nextZoom > 3) {
+        const shifted = rebase(nextCenter, nextZoom, next);
+        nextZoom -= 1;
+        nextCenter = shifted.center;
+        const nextScale = next.scale * 2;
+        const [nx, ny] = project(toLng, toLat, nextZoom);
+        const [ox, oy] = project(nextCenter.lng, nextCenter.lat, nextZoom);
+        next = {
+          x: screenX - (nx - ox) * nextScale,
+          y: screenY - (ny - oy) * nextScale,
+          scale: nextScale,
+        };
+      }
+      return { center: nextCenter, zoom: nextZoom, view: next };
+    }
+
+    function applyCamera(next: { center: { lng: number; lat: number }; zoom: number; view: { x: number; y: number; scale: number } }) {
+      centerRef.current = next.center;
+      zoomRef.current = next.zoom;
+      viewRef.current = next.view;
+      setCenter(next.center);
+      setZoom(next.zoom);
+      setView(next.view);
+    }
+
+    function begin() {
+      if (cancelled || flyToken.current !== token) return;
+      const host = frame.current;
+      if (!host || host.clientWidth < 1) {
+        raf = requestAnimationFrame(begin);
+        return;
+      }
+
+      moved.current = true;
+      const fromZ = zoomRef.current + Math.log2(Math.max(viewRef.current.scale, 0.2));
+      const toZ = 14;
+      const start = markerOffset(zoomRef.current, centerRef.current, viewRef.current);
+      const zoomDelta = Math.abs(toZ - fromZ);
+      const dist = Math.hypot(start.x, start.y);
+      if (zoomDelta < 0.05 && dist < 8) {
+        applyCamera({
+          center: { lng: round6(toLng), lat: round6(toLat) },
+          zoom: toZ,
+          view: { x: 0, y: 0, scale: 1 },
+        });
+        return;
+      }
+
+      const duration = Math.min(1800, 550 + zoomDelta * 90 + dist * 0.2);
+      const origin = performance.now();
+
+      function tick(now: number) {
+        if (cancelled || flyToken.current !== token) return;
+        const t = Math.min(1, (now - origin) / duration);
+        const ease = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+        const z = fromZ + (toZ - fromZ) * ease;
+        const screenX = start.x * (1 - ease);
+        const screenY = start.y * (1 - ease);
+        applyCamera(cameraAt(zoomRef.current, centerRef.current, screenX, screenY, z));
+        if (t < 1) {
+          raf = requestAnimationFrame(tick);
+          return;
+        }
+        applyCamera({
+          center: { lng: round6(toLng), lat: round6(toLat) },
+          zoom: toZ,
+          view: { x: 0, y: 0, scale: 1 },
+        });
+      }
+
+      raf = requestAnimationFrame(tick);
+    }
+
+    raf = requestAnimationFrame(begin);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [focusId, markerKey]);
 
   useEffect(() => {
     const host = frame.current;
@@ -105,6 +238,7 @@ export function PlaceMap({
     function onWheel(event: WheelEvent) {
       if (event.ctrlKey || event.metaKey) return;
       event.preventDefault();
+      flyToken.current += 1;
       const rect = element.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) return;
       let delta = event.deltaY;
@@ -197,6 +331,7 @@ export function PlaceMap({
   }
 
   function changeZoom(delta: number) {
+    flyToken.current += 1;
     const next = Math.min(17, Math.max(3, zoom + delta));
     if (next === zoom) return;
     moved.current = true;
@@ -207,6 +342,7 @@ export function PlaceMap({
   }
 
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    flyToken.current += 1;
     if (event.button !== 0) return;
     const target = event.target;
     if (target instanceof Element && target.closest('button, a')) return;

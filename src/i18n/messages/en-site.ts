@@ -20,6 +20,7 @@ export const enSite: SiteMessages = {
   repoLink: "Repository",
   posts: "Posts",
   latestPosts: "Latest posts",
+  latestPlace: "Last place",
   noPosts: "No posts yet.",
   search: "Search",
   noMatches: "Nothing matches.",

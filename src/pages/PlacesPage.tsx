@@ -7,6 +7,7 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
 
 import { getJson, mediaSrc } from '../api/client';
 import type { Place } from '../api/types';
@@ -22,6 +23,8 @@ export function PlacesPage() {
     queryKey: ['places'],
     queryFn: () => getJson<{ items: Place[] }>('/places'),
   });
+  const [params] = useSearchParams();
+  const focusId = params.get('id');
   const items = query.data?.items ?? [];
   const [activeId, setActiveId] = useState<string | null>(null);
   const active = items.find((item) => item.id === activeId) ?? null;
@@ -42,7 +45,8 @@ export function PlacesPage() {
           label: item.name,
           image: item.images[0],
         }))}
-        activeId={activeId}
+        activeId={activeId ?? focusId}
+        focusId={focusId}
         onOpen={setActiveId}
       />
       {query.data && items.length === 0 ? (

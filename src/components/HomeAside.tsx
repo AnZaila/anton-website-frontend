@@ -6,7 +6,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { Link } from 'react-router';
 
-import type { Anime, Game, Post } from '../api/types';
+import type { Anime, Game, Place, Post } from '../api/types';
 import { Cover } from './Cover';
 import { WeatherNow } from './WeatherNow';
 import { useI18n } from '../i18n';
@@ -18,18 +18,22 @@ function ShelfPeek({
   title,
   coverUrl,
   to,
+  hint,
+  ratio = '3 / 4',
 }: {
   label: string;
   title: string;
   coverUrl: string;
   to: string;
+  hint?: string;
+  ratio?: '4 / 3' | '3 / 4';
 }) {
   return (
     <Card variant="outlined">
       <CardActionArea component={Link} to={to} sx={{ display: 'block' }}>
         <Stack direction="row" spacing={1.5} sx={{ p: 1.5, alignItems: 'center' }}>
           <Box sx={{ width: 56, flexShrink: 0 }}>
-            <Cover src={coverUrl} title={title} ratio="3 / 4" wide />
+            <Cover src={coverUrl} title={title} ratio={ratio} wide />
           </Box>
           <Stack spacing={0.25} sx={{ minWidth: 0 }}>
             <Typography variant="caption" color="text.secondary">
@@ -38,6 +42,11 @@ function ShelfPeek({
             <Typography variant="body2" sx={{ ...lineClamp(2), fontWeight: 600 }}>
               {title}
             </Typography>
+            {hint ? (
+              <Typography variant="caption" color="text.secondary" sx={lineClamp(1)}>
+                {hint}
+              </Typography>
+            ) : null}
           </Stack>
         </Stack>
       </CardActionArea>
@@ -48,10 +57,12 @@ function ShelfPeek({
 export function HomeAside({
   playing,
   watching,
+  place,
   posts,
 }: {
   playing: Game | null;
   watching: Anime | null;
+  place: Place | null;
   posts: Post[];
 }) {
   const { locale, t, path } = useI18n();
@@ -74,6 +85,16 @@ export function HomeAside({
           title={watching.title}
           coverUrl={watching.coverUrl}
           to={path(`/anime/${watching.id}`)}
+        />
+      ) : null}
+      {place ? (
+        <ShelfPeek
+          label={t.latestPlace}
+          title={place.name}
+          coverUrl={place.images[0] ?? ''}
+          to={`${path('/places')}?id=${encodeURIComponent(place.id)}`}
+          hint={place.note}
+          ratio="4 / 3"
         />
       ) : null}
       {recent.length > 0 ? (

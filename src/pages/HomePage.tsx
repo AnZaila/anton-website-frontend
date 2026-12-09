@@ -28,7 +28,7 @@ export function HomePage() {
   if (query.isPending) return <HomeSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
-  const { profile, skills, projects, posts, playing, watching, marquees } = query.data;
+  const { profile, skills, projects, posts, playing, watching, place, marquees } = query.data;
   const categories = [...new Set(skills.map((skill) => skill.category))];
   const visibleSkills = skills.filter((skill) => !category || skill.category === category);
 
@@ -140,7 +140,7 @@ export function HomePage() {
             )}
           </section>
         </Stack>
-        <HomeAside playing={playing} watching={watching} posts={posts} />
+        <HomeAside playing={playing} watching={watching} place={place} posts={posts} />
       </Box>
       <LogoMarquee items={marquees} />
     </Stack>
