@@ -15,8 +15,10 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { api, errorText, getJson } from '../../api/client';
 import type { MenuItem } from '../../api/types';
 import { MenuGlyph } from '../../components/MenuGlyph';
+import { ConfirmAction, NoticeBar } from '../../components/manage/Bits';
 import { barePath, menuLabel, useI18n } from '../../i18n';
 import { setToken, useAdminToken } from '../../store/auth';
+import { showNotice } from '../../store/notice';
 import { useTitle } from '../../utils/format';
 import { tabOf } from '../../utils/menus';
 
@@ -72,6 +74,7 @@ export function ManageLayout() {
   const token = useAdminToken();
   const location = useLocation();
   const { locale, t, path } = useI18n();
+  const [confirmLogout, setConfirmLogout] = useState(false);
   useTitle(t.admin);
   const menus = useQuery({
     queryKey: ['menus', 'desk'],
@@ -87,9 +90,9 @@ export function ManageLayout() {
     : [];
   const current = manageDir ? tabOf(barePath(location.pathname), items, manageDir.id) : undefined;
 
-  if (!token) return <LoginGate />;
-
   return (
+    <>
+    {token ? (
     <Stack spacing={2}>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
         <Typography variant="h4" component="h1">
@@ -98,10 +101,7 @@ export function ManageLayout() {
         <Button
           variant="outlined"
           startIcon={<LogoutOutlinedIcon />}
-          onClick={() => {
-            setToken(null);
-            void client.invalidateQueries({ queryKey: ['menus'] });
-          }}
+          onClick={() => setConfirmLogout(true)}
         >
           {t.logout}
         </Button>
@@ -130,6 +130,24 @@ export function ManageLayout() {
         </Tabs>
       ) : null}
       <Outlet />
+      <ConfirmAction
+        open={confirmLogout}
+        title={t.logoutTitle}
+        body={t.logoutBody}
+        confirmLabel={t.logout}
+        onClose={() => setConfirmLogout(false)}
+        onConfirm={() => {
+          setConfirmLogout(false);
+          setToken(null);
+          void client.invalidateQueries({ queryKey: ['menus'] });
+          showNotice(t.loggedOut);
+        }}
+      />
     </Stack>
+    ) : (
+      <LoginGate />
+    )}
+    <NoticeBar />
+    </>
   );
 }

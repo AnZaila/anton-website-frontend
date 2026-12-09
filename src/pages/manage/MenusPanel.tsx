@@ -12,12 +12,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { MenuItem as SiteMenu, MenuKind, Role } from '../../api/types';
-import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
+import { ConfirmDelete } from '../../components/manage/Bits';
 import { IconPicker } from '../../components/manage/IconPicker';
 import { MenuTree } from '../../components/manage/MenuTree';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { roleLabel, useI18n } from '../../i18n';
+import { showNotice } from '../../store/notice';
 import { descendantIds } from '../../utils/menus';
 
 const rootParent = 'root';
@@ -51,7 +52,6 @@ export function MenusPanel() {
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
   const [seeded, setSeeded] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   if (!seeded && roles.data && editing === null && form.roleIds.length === 0 && form.label === '') {
@@ -83,7 +83,7 @@ export function MenusPanel() {
     },
     onSuccess: async () => {
       setError(null);
-      setSaved(true);
+      showNotice(editing ? t.saved : t.created);
       setEditing(null);
       setForm(blank(roles.data?.items.map((role) => role.id) ?? []));
       await refresh();
@@ -94,6 +94,7 @@ export function MenusPanel() {
   const remove = useMutation({
     mutationFn: async (id: string) => api.delete(`/menus/${id}`),
     onSuccess: async () => {
+      showNotice(t.deleted);
       setRemoveId(null);
       if (editing === removeId) {
         setEditing(null);
@@ -244,7 +245,6 @@ export function MenusPanel() {
           ) : null}
         </div>
       </form>
-      <SavedNote open={saved} onClose={() => setSaved(false)} />
       <ConfirmDelete
         open={removeId !== null}
         pending={remove.isPending}

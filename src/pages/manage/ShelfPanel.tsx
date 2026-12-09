@@ -12,12 +12,13 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, errorText, getJson } from '../../api/client';
 import type { Anime, Game, Page } from '../../api/types';
 import { SearchField } from '../../components/SearchField';
-import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
+import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
 import { RecordList } from '../../components/manage/RecordList';
 import { ImageQueue } from '../../components/manage/ImageQueue';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { statusText, useI18n } from '../../i18n';
+import { showNotice } from '../../store/notice';
 import { dayOf, formatScore } from '../../utils/format';
 
 type Kind = 'game' | 'anime';
@@ -69,7 +70,6 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState({ ...empty, status: meta.initial });
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -133,7 +133,7 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
     },
     onSuccess: async (item) => {
       setError(null);
-      setSaved(true);
+      showNotice(editing ? t.saved : t.created);
       setEditing(item.id);
       await client.invalidateQueries({ queryKey: [kind] });
       await client.invalidateQueries({ queryKey: ['home'] });
@@ -146,6 +146,7 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
       if (editing) await api.delete(`${meta.path}/${editing}`);
     },
     onSuccess: async () => {
+      showNotice(t.deleted);
       const lastOnPage = (query.data?.items.length ?? 0) <= 1;
       setConfirming(false);
       setOpen(false);
@@ -312,7 +313,6 @@ export function ShelfPanel({ kind }: { kind: Kind }) {
           ) : null}
         </div>
       </form>
-      <SavedNote open={saved} onClose={() => setSaved(false)} />
       <ConfirmDelete
         open={confirming}
         pending={remove.isPending}

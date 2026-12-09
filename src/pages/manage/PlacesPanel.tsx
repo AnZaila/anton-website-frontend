@@ -8,12 +8,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorText, getJson } from '../../api/client';
 import type { Place } from '../../api/types';
 import { PlaceMap } from '../../components/PlaceMap';
-import { ConfirmDelete, SavedNote } from '../../components/manage/Bits';
+import { ConfirmDelete } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ImageQueue } from '../../components/manage/ImageQueue';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
+import { showNotice } from '../../store/notice';
 import { dayOf } from '../../utils/format';
 
 const empty = {
@@ -47,7 +48,6 @@ export function PlacesPanel() {
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -70,7 +70,7 @@ export function PlacesPanel() {
     },
     onSuccess: async (place) => {
       setError(null);
-      setSaved(true);
+      showNotice(editing ? t.saved : t.created);
       setEditing(place.id);
       setForm(fromPlace(place));
       await client.invalidateQueries({ queryKey: ['places'] });
@@ -83,6 +83,7 @@ export function PlacesPanel() {
       if (editing) await api.delete(`/places/${editing}`);
     },
     onSuccess: async () => {
+      showNotice(t.deleted);
       setConfirming(false);
       setEditing(null);
       setForm(empty);
@@ -184,7 +185,6 @@ export function PlacesPanel() {
           ) : null}
         </div>
       </form>
-      <SavedNote open={saved} onClose={() => setSaved(false)} />
       <ConfirmDelete
         open={confirming}
         pending={remove.isPending}

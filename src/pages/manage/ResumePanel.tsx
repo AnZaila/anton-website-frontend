@@ -9,10 +9,11 @@ import { api, errorText, getJson, mediaSrc } from "../../api/client";
 import type { Resume } from "../../api/types";
 import { RichTextEditor } from "../../components/RichTextEditor";
 import { PdfPreview } from "../../components/PdfPreview";
-import { SavedNote } from "../../components/manage/Bits";
+import { ConfirmAction } from "../../components/manage/Bits";
 import { EditorSkeleton } from "../../components/Skeletons";
 import { ErrorBlock } from "../../components/StateView";
 import { useI18n } from "../../i18n";
+import { showNotice } from "../../store/notice";
 
 export function ResumePanel() {
   const { t } = useI18n();
@@ -23,7 +24,7 @@ export function ResumePanel() {
   });
   const [draft, setDraft] = useState<string | null>(null);
   const content = draft ?? query.data?.content ?? "";
-  const [saved, setSaved] = useState(false);
+  const [confirmPdf, setConfirmPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -32,7 +33,7 @@ export function ResumePanel() {
       (await api.put<Resume>("/resume", { content })).data,
     onSuccess: async (resume) => {
       setError(null);
-      setSaved(true);
+      showNotice(t.saved);
       setDraft(null);
       client.setQueryData(["resume"], resume);
     },
@@ -48,7 +49,7 @@ export function ResumePanel() {
       body.append("file", file);
       const { data } = await api.post<Resume>("/resume/pdf", body);
       client.setQueryData(["resume"], data);
-      setSaved(true);
+      showNotice(t.uploaded);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -60,7 +61,7 @@ export function ResumePanel() {
     mutationFn: async () => (await api.delete<Resume>("/resume/pdf")).data,
     onSuccess: (resume) => {
       client.setQueryData(["resume"], resume);
-      setSaved(true);
+      showNotice(t.removed);
     },
     onError: (err) => setError(errorText(err)),
   });
@@ -101,7 +102,7 @@ export function ResumePanel() {
         {query.data.pdfUrl ? (
           <Button
             color="error"
-            onClick={() => removePdf.mutate()}
+            onClick={() => setConfirmPdf(true)}
             disabled={removePdf.isPending}
           >
             {t.removePdf}
@@ -129,7 +130,18 @@ export function ResumePanel() {
         />
       ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
-      <SavedNote open={saved} onClose={() => setSaved(false)} />
+      <ConfirmAction
+        open={confirmPdf}
+        pending={removePdf.isPending}
+        title={t.removeTitle}
+        body={t.removeBody}
+        confirmLabel={t.removePdf}
+        onClose={() => setConfirmPdf(false)}
+        onConfirm={() => {
+          setConfirmPdf(false);
+          removePdf.mutate();
+        }}
+      />
     </form>
   );
 }

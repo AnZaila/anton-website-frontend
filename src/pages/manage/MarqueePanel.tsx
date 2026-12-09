@@ -6,11 +6,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { MarqueeItem } from '../../api/types';
-import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
+import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
+import { showNotice } from '../../store/notice';
 
 const empty = { name: '', imageUrl: '', url: '', sortOrder: '0' };
 
@@ -23,7 +24,6 @@ export function MarqueePanel() {
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -43,7 +43,7 @@ export function MarqueePanel() {
     },
     onSuccess: async (item) => {
       setError(null);
-      setSaved(true);
+      showNotice(editing ? t.saved : t.created);
       setEditing(item.id);
       await client.invalidateQueries({ queryKey: ['marquee'] });
       await client.invalidateQueries({ queryKey: ['home'] });
@@ -56,6 +56,7 @@ export function MarqueePanel() {
       if (editing) await api.delete(`/marquee/${editing}`);
     },
     onSuccess: async () => {
+      showNotice(t.deleted);
       setConfirming(false);
       setEditing(null);
       setForm(empty);
@@ -118,7 +119,6 @@ export function MarqueePanel() {
           ) : null}
         </div>
       </form>
-      <SavedNote open={saved} onClose={() => setSaved(false)} />
       <ConfirmDelete
         open={confirming}
         pending={remove.isPending}

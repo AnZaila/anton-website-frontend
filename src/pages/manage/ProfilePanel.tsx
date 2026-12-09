@@ -6,9 +6,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { Profile } from '../../api/types';
-import { ImageField, SavedNote } from '../../components/manage/Bits';
+import { ImageField } from '../../components/manage/Bits';
 import { FormSkeleton } from '../../components/Skeletons';
 import { useI18n } from '../../i18n';
+import { showNotice } from '../../store/notice';
 import { ErrorBlock } from '../../components/StateView';
 
 const empty: Omit<Profile, 'id' | 'updatedAt'> = {
@@ -30,7 +31,6 @@ export function ProfilePanel() {
     queryFn: () => getJson<Profile>('/profile'),
   });
   const [draft, setDraft] = useState<typeof empty | null>(null);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const form = draft ?? (query.data
     ? {
@@ -52,7 +52,7 @@ export function ProfilePanel() {
     },
     onSuccess: async (profile) => {
       setError(null);
-      setSaved(true);
+      showNotice(t.saved);
       setDraft(null);
       await client.setQueryData(['profile'], profile);
       await client.invalidateQueries({ queryKey: ['home'] });
@@ -107,7 +107,6 @@ export function ProfilePanel() {
           {t.saveProfile}
         </Button>
       </div>
-      <SavedNote open={saved} onClose={() => setSaved(false)} />
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -10,13 +10,58 @@ import Typography from '@mui/material/Typography';
 
 import { mediaSrc, errorText, uploadImage } from '../../api/client';
 import { useI18n } from '../../i18n';
+import { showNotice, useNoticeStore } from '../../store/notice';
 import { ImageCropDialog, type CropRatio } from '../ImageCropDialog';
 import { cropImage } from '../../utils/cropImage';
 
-export function SavedNote({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NoticeBar() {
+  const message = useNoticeStore((state) => state.message);
+  const tick = useNoticeStore((state) => state.tick);
+  const open = useNoticeStore((state) => state.open);
+  const close = useNoticeStore((state) => state.close);
+  useEffect(() => () => close(), [close]);
+  return (
+    <Snackbar
+      key={tick}
+      open={open}
+      autoHideDuration={2200}
+      onClose={close}
+      message={message}
+    />
+  );
+}
+
+export function ConfirmAction({
+  open,
+  pending = false,
+  title,
+  body,
+  confirmLabel,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  pending?: boolean;
+  title: string;
+  body: string;
+  confirmLabel: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
   const { t } = useI18n();
   return (
-    <Snackbar open={open} autoHideDuration={2200} onClose={onClose} message={t.saved} />
+    <Dialog open={open} onClose={pending ? undefined : onClose}>
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent>{body}</DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={pending}>
+          {t.cancel}
+        </Button>
+        <Button color="error" disabled={pending} onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -33,16 +78,15 @@ export function ConfirmDelete({
 }) {
   const { t } = useI18n();
   return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogTitle>{t.deleteTitle}</DialogTitle>
-      <DialogContent>{t.deleteBody}</DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t.cancel}</Button>
-        <Button color="error" disabled={pending} onClick={onConfirm}>
-          {t.delete}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <ConfirmAction
+      open={open}
+      pending={pending}
+      title={t.deleteTitle}
+      body={t.deleteBody}
+      confirmLabel={t.delete}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    />
   );
 }
 
@@ -62,6 +106,7 @@ export function ImageField({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   function closeCrop() {
     if (source) URL.revokeObjectURL(source);
@@ -83,6 +128,7 @@ export function ImageField({
     try {
       const blob = await cropImage(current, area);
       onChange(await uploadImage(new File([blob], 'image.png', { type: 'image/png' })));
+      showNotice(t.uploaded);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -130,7 +176,7 @@ export function ImageField({
           />
         </Button>
         {url ? (
-          <Button variant="text" onClick={() => onChange('')}>
+          <Button variant="text" onClick={() => setConfirmRemove(true)}>
             {t.remove}
           </Button>
         ) : null}
@@ -141,6 +187,18 @@ export function ImageField({
         </Typography>
       ) : null}
       <ImageCropDialog src={source} ratio={ratio} onClose={closeCrop} onConfirm={(area) => void confirmCrop(area)} />
+      <ConfirmAction
+        open={confirmRemove}
+        title={t.removeTitle}
+        body={t.removeBody}
+        confirmLabel={t.remove}
+        onClose={() => setConfirmRemove(false)}
+        onConfirm={() => {
+          setConfirmRemove(false);
+          onChange('');
+          showNotice(t.removed);
+        }}
+      />
     </Stack>
   );
 }

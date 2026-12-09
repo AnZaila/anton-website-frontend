@@ -7,11 +7,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { Skill } from '../../api/types';
-import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
+import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
+import { showNotice } from '../../store/notice';
 
 const empty = { name: '', category: '', level: '3', sortOrder: '0', iconUrl: '', url: '' };
 
@@ -24,7 +25,6 @@ export function SkillsPanel() {
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
 
@@ -46,7 +46,7 @@ export function SkillsPanel() {
     },
     onSuccess: async () => {
       setError(null);
-      setSaved(true);
+      showNotice(editing ? t.saved : t.created);
       setEditing(null);
       setForm(empty);
       await client.invalidateQueries({ queryKey: ['skills'] });
@@ -58,6 +58,7 @@ export function SkillsPanel() {
   const remove = useMutation({
     mutationFn: async (id: string) => api.delete(`/skills/${id}`),
     onSuccess: async () => {
+      showNotice(t.deleted);
       setRemoveId(null);
       if (editing === removeId) {
         setEditing(null);
@@ -145,7 +146,6 @@ export function SkillsPanel() {
           ) : null}
         </div>
       </form>
-      <SavedNote open={saved} onClose={() => setSaved(false)} />
       <ConfirmDelete
         open={removeId !== null}
         pending={remove.isPending}

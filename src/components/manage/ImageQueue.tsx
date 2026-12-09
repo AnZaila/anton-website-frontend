@@ -8,7 +8,9 @@ import Typography from '@mui/material/Typography';
 import type { Area } from 'react-easy-crop';
 
 import { errorText, mediaSrc, uploadImage } from '../../api/client';
+import { ConfirmAction } from './Bits';
 import { useI18n } from '../../i18n';
+import { showNotice } from '../../store/notice';
 import { cropImage } from '../../utils/cropImage';
 import { ImageCropDialog, type CropRatio } from '../ImageCropDialog';
 
@@ -29,6 +31,7 @@ export function ImageQueue({
   const [queue, setQueue] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingUrl, setPendingUrl] = useState<string | null>(null);
   const current = queue[0] ?? null;
 
   function addFiles(files: FileList | null) {
@@ -62,6 +65,7 @@ export function ImageQueue({
       const blob = await cropImage(src, area);
       const url = await uploadImage(new File([blob], 'image.png', { type: 'image/png' }));
       onChange([...urls, url]);
+      showNotice(t.uploaded);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -88,7 +92,7 @@ export function ImageQueue({
               <IconButton
                 aria-label={t.removeImage}
                 size="small"
-                onClick={() => onChange(urls.filter((item) => item !== url))}
+                onClick={() => setPendingUrl(url)}
                 sx={{ position: 'absolute', top: 4, right: 4, bgcolor: 'background.paper' }}
               >
                 <CloseIcon fontSize="small" />
@@ -118,6 +122,18 @@ export function ImageQueue({
         </Typography>
       ) : null}
       <ImageCropDialog src={current} ratio={ratio} onClose={dropCurrent} onConfirm={(area) => void confirmCrop(area)} />
+      <ConfirmAction
+        open={pendingUrl !== null}
+        title={t.removeTitle}
+        body={t.removeBody}
+        confirmLabel={t.remove}
+        onClose={() => setPendingUrl(null)}
+        onConfirm={() => {
+          onChange(urls.filter((item) => item !== pendingUrl));
+          setPendingUrl(null);
+          showNotice(t.removed);
+        }}
+      />
     </Stack>
   );
 }

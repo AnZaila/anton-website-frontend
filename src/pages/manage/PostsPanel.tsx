@@ -13,11 +13,12 @@ import { api, errorText, getJson } from '../../api/client';
 import type { Page, Post } from '../../api/types';
 import { RichTextEditor } from '../../components/RichTextEditor';
 import { SearchField } from '../../components/SearchField';
-import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
+import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
 import { RecordList } from '../../components/manage/RecordList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
+import { showNotice } from '../../store/notice';
 
 const empty = {
   title: '',
@@ -65,7 +66,6 @@ export function PostsPanel() {
   const key = editing ?? 'new';
   const loaded = detail.data && detail.data.id === editing ? fromPost(detail.data) : empty;
   const form = draftKey === key && draft ? draft : loaded;
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -91,7 +91,7 @@ export function PostsPanel() {
     },
     onSuccess: async (post) => {
       setError(null);
-      setSaved(true);
+      showNotice(editing ? t.saved : t.created);
       setEditing(post.id);
       setDraftKey(post.id);
       setDraft(fromPost(post));
@@ -106,6 +106,7 @@ export function PostsPanel() {
       await api.delete(`/posts/${editing}`);
     },
     onSuccess: async () => {
+      showNotice(t.deleted);
       const lastOnPage = (list.data?.items.length ?? 0) <= 1;
       setConfirming(false);
       setOpen(false);
@@ -201,7 +202,6 @@ export function PostsPanel() {
           ) : null}
         </div>
       </form>
-      <SavedNote open={saved} onClose={() => setSaved(false)} />
       <ConfirmDelete
         open={confirming}
         pending={remove.isPending}

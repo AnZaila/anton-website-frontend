@@ -12,11 +12,12 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, errorText, getJson } from '../../api/client';
 import type { Page, Project } from '../../api/types';
 import { SearchField } from '../../components/SearchField';
-import { ConfirmDelete, ImageField, SavedNote } from '../../components/manage/Bits';
+import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
 import { RecordList } from '../../components/manage/RecordList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
+import { showNotice } from '../../store/notice';
 
 const empty = {
   name: '',
@@ -63,7 +64,6 @@ export function ProjectsPanel() {
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -88,7 +88,7 @@ export function ProjectsPanel() {
     },
     onSuccess: async (project) => {
       setError(null);
-      setSaved(true);
+      showNotice(editing ? t.saved : t.created);
       setEditing(project.id);
       await client.invalidateQueries({ queryKey: ['projects'] });
       await client.invalidateQueries({ queryKey: ['home'] });
@@ -101,6 +101,7 @@ export function ProjectsPanel() {
       if (editing) await api.delete(`/projects/${editing}`);
     },
     onSuccess: async () => {
+      showNotice(t.deleted);
       const lastOnPage = (query.data?.items.length ?? 0) <= 1;
       setConfirming(false);
       setOpen(false);
@@ -221,7 +222,6 @@ export function ProjectsPanel() {
           ) : null}
         </div>
       </form>
-      <SavedNote open={saved} onClose={() => setSaved(false)} />
       <ConfirmDelete
         open={confirming}
         pending={remove.isPending}
