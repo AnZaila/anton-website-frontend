@@ -59,6 +59,7 @@ export const enSite: SiteMessages = {
   score: "Rating",
   previousImage: "Previous image",
   nextImage: "Next image",
+  marquee: "Marquee",
   gameStatus: {
     playing: "Playing",
     finished: "Finished",

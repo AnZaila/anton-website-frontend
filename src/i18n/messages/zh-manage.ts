@@ -37,6 +37,7 @@ export const zhManage = {
   newPlace: '新地方',
   newGame: '新游戏',
   newAnime: '新番剧',
+  newMarquee: '新条目',
   title: '标题',
   summary: '摘要',
   body: '正文',

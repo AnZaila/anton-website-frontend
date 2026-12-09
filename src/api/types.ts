@@ -134,6 +134,16 @@ export type Page<T> = {
   pageSize: number;
 };
 
+export type MarqueeItem = {
+  id: string;
+  name: string;
+  imageUrl: string;
+  url: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type HomePayload = {
   profile: Profile;
   skills: Skill[];
@@ -141,4 +151,5 @@ export type HomePayload = {
   posts: Post[];
   playing: Game | null;
   watching: Anime | null;
+  marquees: MarqueeItem[];
 };

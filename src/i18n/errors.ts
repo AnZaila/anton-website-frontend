@@ -61,6 +61,7 @@ export const apiErrorEn: Record<string, string> = {
   '只接收 PDF': 'Only PDF is accepted',
   没有这个地方: 'That place was not found',
   没有这项技能: 'That skill was not found',
+  没有这条跑马灯: 'That marquee item was not found',
   没有这篇帖子: 'That post was not found',
   没有这部番剧: 'That anime was not found',
   没有这个游戏: 'That game was not found',

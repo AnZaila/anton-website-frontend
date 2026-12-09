@@ -16,6 +16,7 @@ export const menuEn: Record<string, string> = {
   '/manage/anime': 'Anime',
   '/manage/resume': 'Resume',
   '/manage/places': 'Places',
+  '/manage/marquee': 'Marquee',
 };
 
 export const roleEn: Record<string, string> = {

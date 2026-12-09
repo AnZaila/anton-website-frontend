@@ -12,6 +12,7 @@ import { ResumePage } from '../pages/ResumePage';
 import { ShelfDetailPage } from '../pages/ShelfDetailPage';
 import { ShelfPage } from '../pages/ShelfPage';
 import { ManageLayout } from '../pages/manage/ManageLayout';
+import { MarqueePanel } from '../pages/manage/MarqueePanel';
 import { MenusPanel } from '../pages/manage/MenusPanel';
 import { PlacesPanel } from '../pages/manage/PlacesPanel';
 import { PostsPanel } from '../pages/manage/PostsPanel';
@@ -35,6 +36,7 @@ function manageRoute() {
       { path: 'games', element: <ShelfPanel kind="game" /> },
       { path: 'anime', element: <ShelfPanel kind="anime" /> },
       { path: 'places', element: <PlacesPanel /> },
+      { path: 'marquee', element: <MarqueePanel /> },
       { path: 'resume', element: <ResumePanel /> },
     ],
   };

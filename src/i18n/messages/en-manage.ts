@@ -39,6 +39,7 @@ export const enManage: ManageMessages = {
   newPlace: 'New place',
   newGame: 'New game',
   newAnime: 'New anime',
+  newMarquee: 'New item',
   title: 'Title',
   summary: 'Summary',
   body: 'Body',

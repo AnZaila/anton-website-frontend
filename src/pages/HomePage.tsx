@@ -12,6 +12,7 @@ import { Link } from 'react-router';
 
 import { getJson, mediaSrc } from '../api/client';
 import type { HomePayload, Project, Skill } from '../api/types';
+import { LogoMarquee } from '../components/LogoMarquee';
 import { HomeSkeleton } from '../components/Skeletons';
 import { ErrorBlock } from '../components/StateView';
 import { useI18n } from '../i18n';
@@ -30,7 +31,7 @@ export function HomePage() {
   if (query.isPending) return <HomeSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
 
-  const { profile, skills, projects } = query.data;
+  const { profile, skills, projects, marquees } = query.data;
   const categories = [...new Set(skills.map((skill) => skill.category))];
   const visibleSkills = skills.filter((skill) => !category || skill.category === category);
 
@@ -126,6 +127,7 @@ export function HomePage() {
           </Box>
         )}
       </section>
+      {marquees.length > 0 ? <LogoMarquee items={marquees} /> : null}
     </Stack>
   );
 }
