@@ -20,7 +20,7 @@ import { barePath, menuLabel, useI18n } from '../../i18n';
 import { setToken, useAdminToken } from '../../store/auth';
 import { showNotice } from '../../store/notice';
 import { useTitle } from '../../utils/format';
-import { tabOf } from '../../utils/menus';
+import { navMenus, tabOf } from '../../utils/menus';
 
 function LoginGate() {
   const { t } = useI18n();
@@ -36,6 +36,7 @@ function LoginGate() {
       setError(null);
       setToken(token);
       void client.invalidateQueries({ queryKey: ['menus'] });
+      void client.invalidateQueries({ queryKey: ['session'] });
     },
     onError: (err) => setError(errorText(err)),
   });
@@ -81,7 +82,7 @@ export function ManageLayout() {
     queryFn: () => getJson<{ items: MenuItem[] }>('/menus'),
     enabled: Boolean(token),
   });
-  const items = menus.data?.items ?? [];
+  const items = navMenus(menus.data?.items ?? []);
   const manageDir = items.find((item) => item.kind === 'directory' && item.path === '/manage');
   const tabs = manageDir
     ? items
@@ -140,6 +141,7 @@ export function ManageLayout() {
           setConfirmLogout(false);
           setToken(null);
           void client.invalidateQueries({ queryKey: ['menus'] });
+          void client.invalidateQueries({ queryKey: ['session'] });
           showNotice(t.loggedOut);
         }}
       />

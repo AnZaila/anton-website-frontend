@@ -7,6 +7,7 @@ export const menuEn: Record<string, string> = {
   '/resume': 'Resume',
   '/places': 'Places',
   '/manage': 'Admin',
+  '/manage/roles': 'Roles',
   '/manage/menus': 'Menus',
   '/manage/profile': 'Profile',
   '/manage/skills': 'Skills',

@@ -42,6 +42,8 @@ export const zhSite = {
   downloadPdf: '下载 PDF',
   resumePdf: '简历 PDF',
   notFound: '没有这一页',
+  forbidden: '没有权限',
+  forbiddenHint: '这个页面没有对当前身份开放。',
   backHome: '回主页',
   retry: '再试一次',
   pdfFail: '这份 PDF 打不开。',

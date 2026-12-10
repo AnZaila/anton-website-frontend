@@ -2,9 +2,17 @@ export type Role = {
   id: string;
   code: string;
   name: string;
+  builtin: boolean;
+  menuIds: string[];
+  permissions: string[];
 };
 
-export type MenuKind = 'directory' | 'menu';
+export type MenuKind = 'directory' | 'menu' | 'button';
+
+export type Session = {
+  roles: string[];
+  permissions: string[];
+};
 
 export type MenuItem = {
   id: string;
@@ -12,10 +20,10 @@ export type MenuItem = {
   path: string;
   icon: string;
   kind: MenuKind;
+  permissionCode: string;
   parentId: string | null;
   sortOrder: number;
   visible: boolean;
-  roles: Role[];
 };
 
 export type Profile = {

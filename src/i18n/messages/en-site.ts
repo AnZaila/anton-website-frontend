@@ -44,6 +44,8 @@ export const enSite: SiteMessages = {
   downloadPdf: "Download PDF",
   resumePdf: "Resume PDF",
   notFound: "Page not found",
+  forbidden: "Forbidden",
+  forbiddenHint: "This page is not open to the current role.",
   backHome: "Back home",
   retry: "Try again",
   pdfFail: "This PDF could not be opened.",

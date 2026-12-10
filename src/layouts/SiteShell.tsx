@@ -23,13 +23,14 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import { useColorScheme } from '@mui/material/styles';
 import { useQuery } from '@tanstack/react-query';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { getJson, mediaSrc } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
 import { MenuGlyph } from '../components/MenuGlyph';
+import { PageAccess } from '../components/PageAccess';
 import { NavSkeleton } from '../components/Skeletons';
 import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
-import { childMenus, currentItem, sameBranch } from '../utils/menus';
+import { childMenus, currentItem, navMenus, sameBranch } from '../utils/menus';
 
 function siteLogo(profile: Profile | undefined) {
   return profile?.logoUrl || '/logo.png';
@@ -180,7 +181,7 @@ export function SiteShell() {
   });
   const name = profile.data?.name || t.siteName;
   const logo = siteLogo(profile.data);
-  const items = menus.data?.items ?? [];
+  const items = navMenus(menus.data?.items ?? []);
   const bare = barePath(location.pathname);
   const current = currentItem(bare, items);
   const dark = mode === 'dark';
@@ -389,7 +390,7 @@ export function SiteShell() {
             : { pt: { xs: 13, sm: 15 }, pb: 4 }
         }
       >
-        <Outlet />
+        <PageAccess />
       </Container>
       {mapFill ? null : (
         <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', py: 3 }}>

@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import FormGroup from '@mui/material/FormGroup';
 import MenuItem from '@mui/material/MenuItem';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
@@ -11,13 +9,14 @@ import Typography from '@mui/material/Typography';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { MenuItem as SiteMenu, MenuKind, Role } from '../../api/types';
+import type { MenuItem as SiteMenu, MenuKind } from '../../api/types';
 import { ConfirmDelete } from '../../components/manage/Bits';
 import { IconPicker } from '../../components/manage/IconPicker';
 import { MenuTree } from '../../components/manage/MenuTree';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { Can } from '../../components/Can';
 import { ErrorBlock } from '../../components/StateView';
-import { roleLabel, useI18n } from '../../i18n';
+import { useI18n } from '../../i18n';
 import { showNotice } from '../../store/notice';
 import { descendantIds } from '../../utils/menus';
 
@@ -28,52 +27,40 @@ const empty = {
   path: '/',
   icon: 'link',
   kind: 'menu' as MenuKind,
+  permissionCode: '',
   parentId: rootParent,
   sortOrder: '0',
   visible: true,
-  roleIds: [] as string[],
 };
 
-function blank(roleIds: string[]) {
-  return { ...empty, roleIds };
-}
-
 export function MenusPanel() {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['menus', 'all'],
     queryFn: () => getJson<{ items: SiteMenu[] }>('/menus?all=1'),
   });
-  const roles = useQuery({
-    queryKey: ['roles'],
-    queryFn: () => getJson<{ items: Role[] }>('/roles'),
-  });
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(empty);
-  const [seeded, setSeeded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
-  if (!seeded && roles.data && editing === null && form.roleIds.length === 0 && form.label === '') {
-    setSeeded(true);
-    setForm(blank(roles.data.items.map((role) => role.id)));
-  }
 
   function payload() {
     return {
       label: form.label,
-      path: form.kind === 'directory' ? form.path.trim() : form.path.trim(),
+      path: form.kind === 'button' ? '' : form.path.trim(),
       icon: form.icon,
       kind: form.kind,
+      permissionCode: form.permissionCode.trim(),
       parentId: form.parentId === rootParent ? null : form.parentId,
       sortOrder: Number(form.sortOrder) || 0,
       visible: form.visible,
-      roleIds: form.roleIds,
     };
   }
 
   async function refresh() {
     await client.invalidateQueries({ queryKey: ['menus'] });
+    await client.invalidateQueries({ queryKey: ['session'] });
   }
 
   const save = useMutation({
@@ -85,7 +72,7 @@ export function MenusPanel() {
       setError(null);
       showNotice(editing ? t.saved : t.created);
       setEditing(null);
-      setForm(blank(roles.data?.items.map((role) => role.id) ?? []));
+      setForm(empty);
       await refresh();
     },
     onError: (err) => setError(errorText(err)),
@@ -98,25 +85,27 @@ export function MenusPanel() {
       setRemoveId(null);
       if (editing === removeId) {
         setEditing(null);
-        setForm(blank(roles.data?.items.map((role) => role.id) ?? []));
+        setForm(empty);
       }
       await refresh();
     },
     onError: (err) => setError(errorText(err)),
   });
 
-  if (query.isPending || roles.isPending) return <ManageEditorSkeleton />;
+  if (query.isPending) return <ManageEditorSkeleton />;
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
-  if (roles.isError) return <ErrorBlock error={roles.error} onRetry={() => void roles.refetch()} />;
 
   const menuItems = query.data.items;
-  const roleIds = roles.data.items.map((role) => role.id);
   const blocked = new Set<string>();
   if (editing) {
     blocked.add(editing);
     for (const id of descendantIds(menuItems, editing)) blocked.add(id);
   }
-  const parents = menuItems.filter((item) => item.kind === 'directory' && !blocked.has(item.id));
+  const parents = menuItems.filter((item) => {
+    if (blocked.has(item.id)) return false;
+    if (form.kind === 'button') return item.kind === 'directory' || item.kind === 'menu';
+    return item.kind === 'directory';
+  });
   const childCount = editing ? menuItems.filter((item) => item.parentId === editing).length : 0;
 
   function choose(id: string) {
@@ -128,24 +117,21 @@ export function MenusPanel() {
       path: item.path,
       icon: item.icon,
       kind: item.kind,
+      permissionCode: item.permissionCode,
       parentId: item.parentId == null ? rootParent : item.parentId,
       sortOrder: String(item.sortOrder),
       visible: item.visible,
-      roleIds: item.roles.map((role) => role.id),
     });
-  }
-
-  function startNew() {
-    setEditing(null);
-    setForm(blank(roleIds));
   }
 
   return (
     <div className="grid items-start gap-8 md:grid-cols-[18rem_minmax(0,1fr)]">
       <div>
-        <Button variant="outlined" onClick={startNew} sx={{ mb: 1 }}>
-          {t.newMenu}
-        </Button>
+        <Can permission="menus:write">
+          <Button variant="outlined" onClick={() => { setEditing(null); setForm(empty); }} sx={{ mb: 1 }}>
+            {t.newMenu}
+          </Button>
+        </Can>
         <MenuTree items={menuItems} selectedId={editing ? String(editing) : null} onSelect={choose} />
       </div>
       <form
@@ -155,6 +141,9 @@ export function MenusPanel() {
           save.mutate();
         }}
       >
+        <Typography variant="body2" color="text.secondary">
+          {t.menuHelp}
+        </Typography>
         <TextField
           select
           label={t.kind}
@@ -165,13 +154,25 @@ export function MenusPanel() {
           <MenuItem value="menu" disabled={childCount > 0}>
             {t.menu}
           </MenuItem>
+          <MenuItem value="button" disabled={childCount > 0}>
+            {t.button}
+          </MenuItem>
         </TextField>
         <TextField label={t.name} value={form.label} onChange={(event) => setForm({ ...form, label: event.target.value })} />
+        {form.kind === 'button' ? null : (
+          <TextField
+            label={form.kind === 'directory' ? t.pathOptional : t.pathRequired}
+            value={form.path}
+            onChange={(event) => setForm({ ...form, path: event.target.value })}
+            required={form.kind === 'menu'}
+          />
+        )}
         <TextField
-          label={form.kind === 'directory' ? t.pathOptional : t.pathRequired}
-          value={form.path}
-          onChange={(event) => setForm({ ...form, path: event.target.value })}
-          required={form.kind === 'menu'}
+          label={t.permissionCode}
+          value={form.permissionCode}
+          onChange={(event) => setForm({ ...form, permissionCode: event.target.value })}
+          helperText={t.permissionHelp}
+          required={form.kind === 'button'}
         />
         <TextField
           select
@@ -187,7 +188,9 @@ export function MenusPanel() {
             },
           }}
         >
-          <MenuItem value={rootParent}>{t.topLevel}</MenuItem>
+          <MenuItem value={rootParent} disabled={form.kind === 'button'}>
+            {t.topLevel}
+          </MenuItem>
           {parents.map((item) => (
             <MenuItem key={item.id} value={item.id}>
               {item.label}
@@ -201,32 +204,6 @@ export function MenusPanel() {
           value={form.sortOrder}
           onChange={(event) => setForm({ ...form, sortOrder: event.target.value })}
         />
-        <div>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-            {t.menuHelp}
-          </Typography>
-          <FormGroup row>
-            {roles.data.items.map((role) => (
-              <FormControlLabel
-                key={role.id}
-                control={
-                  <Checkbox
-                    checked={form.roleIds.includes(role.id)}
-                    onChange={(_event, checked) =>
-                      setForm({
-                        ...form,
-                        roleIds: checked
-                          ? [...form.roleIds, role.id]
-                          : form.roleIds.filter((id) => id !== role.id),
-                      })
-                    }
-                  />
-                }
-                label={roleLabel(locale, role)}
-              />
-            ))}
-          </FormGroup>
-        </div>
         <FormControlLabel
           control={
             <Switch checked={form.visible} onChange={(_event, visible) => setForm({ ...form, visible })} />
@@ -234,16 +211,18 @@ export function MenusPanel() {
           label={t.visible}
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <div className="row-actions">
-          <Button type="submit" variant="contained" disabled={save.isPending}>
-            {t.save}
-          </Button>
-          {editing ? (
-            <Button color="error" onClick={() => setRemoveId(editing)}>
-              {t.delete}
+        <Can permission="menus:write">
+          <div className="row-actions">
+            <Button type="submit" variant="contained" disabled={save.isPending}>
+              {t.save}
             </Button>
-          ) : null}
-        </div>
+            {editing ? (
+              <Button color="error" onClick={() => setRemoveId(editing)}>
+                {t.delete}
+              </Button>
+            ) : null}
+          </div>
+        </Can>
       </form>
       <ConfirmDelete
         open={removeId !== null}

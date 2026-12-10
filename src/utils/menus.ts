@@ -6,9 +6,13 @@ export function matches(pathname: string, path: string) {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
+export function navMenus(items: MenuItem[]) {
+  return items.filter((item) => item.kind !== 'button');
+}
+
 export function childMenus(items: MenuItem[], parent: MenuItem) {
   if (parent.path === '/manage') return [];
-  return items.filter((item) => item.parentId === parent.id);
+  return items.filter((item) => item.parentId === parent.id && item.kind !== 'button');
 }
 
 export function sameBranch(item: MenuItem, current: MenuItem | undefined, items: MenuItem[]) {
@@ -25,8 +29,20 @@ export function sameBranch(item: MenuItem, current: MenuItem | undefined, items:
 
 export function currentItem(pathname: string, items: MenuItem[]) {
   return items
-    .filter((item) => matches(pathname, item.path))
+    .filter((item) => item.kind !== 'button' && matches(pathname, item.path))
     .sort((left, right) => right.path.length - left.path.length)[0];
+}
+
+export function ancestorIds(items: MenuItem[], id: string) {
+  const ids: string[] = [];
+  let cursor = items.find((item) => item.id === id);
+  const seen = new Set<string>();
+  while (cursor?.parentId && !seen.has(cursor.parentId)) {
+    seen.add(cursor.parentId);
+    ids.push(cursor.parentId);
+    cursor = items.find((item) => item.id === cursor?.parentId);
+  }
+  return ids;
 }
 
 export function descendantIds(items: MenuItem[], id: string) {
@@ -53,6 +69,7 @@ export function tabOf(pathname: string, items: MenuItem[], directoryId: string) 
   const matched = items
     .filter(
       (item) =>
+        item.kind !== 'button' &&
         item.path.startsWith('/') &&
         item.path !== '/manage' &&
         (pathname === item.path || pathname.startsWith(`${item.path}/`)),
