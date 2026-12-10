@@ -11,6 +11,7 @@ import { RichTextEditor } from "../../components/RichTextEditor";
 import { PdfPreview } from "../../components/PdfPreview";
 import { ConfirmAction } from "../../components/manage/Bits";
 import { EditorSkeleton } from "../../components/Skeletons";
+import { Can } from "../../components/Can";
 import { ErrorBlock } from "../../components/StateView";
 import { useI18n } from "../../i18n";
 import { showNotice } from "../../store/notice";
@@ -81,6 +82,7 @@ export function ResumePanel() {
       }}
     >
       <RichTextEditor label={t.resumeBody} value={content} onChange={setDraft} />
+      <Can permission="resume:write">
       <div className="row-actions">
         <Button type="submit" variant="contained" disabled={save.isPending}>
           {t.saveBody}
@@ -109,6 +111,7 @@ export function ResumePanel() {
           </Button>
         ) : null}
       </div>
+      </Can>
       {query.data.pdfUrl ? (
         <Typography>
           {t.currentFile}{" "}

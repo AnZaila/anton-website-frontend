@@ -15,6 +15,7 @@ import { SearchField } from '../../components/SearchField';
 import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
 import { RecordList } from '../../components/manage/RecordList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { Can } from '../../components/Can';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
 import { showNotice } from '../../store/notice';
@@ -121,6 +122,7 @@ export function ProjectsPanel() {
     return (
       <RecordList
         createLabel={t.newProject}
+        permission="projects:write"
         empty={q || tag ? t.noMatches : t.emptyList}
         search={<SearchField label={t.search} value={q} onChange={(value) => { setQ(value); setPage(1); }} />}
         filters={
@@ -211,16 +213,18 @@ export function ProjectsPanel() {
           label={t.featured}
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <div className="row-actions">
-          <Button type="submit" variant="contained" disabled={save.isPending}>
-            {t.save}
-          </Button>
-          {editing ? (
-            <Button color="error" onClick={() => setConfirming(true)}>
-              {t.delete}
+        <Can permission="projects:write">
+          <div className="row-actions">
+            <Button type="submit" variant="contained" disabled={save.isPending}>
+              {t.save}
             </Button>
-          ) : null}
-        </div>
+            {editing ? (
+              <Button color="error" onClick={() => setConfirming(true)}>
+                {t.delete}
+              </Button>
+            ) : null}
+          </div>
+        </Can>
       </form>
       <ConfirmDelete
         open={confirming}

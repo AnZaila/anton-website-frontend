@@ -9,6 +9,7 @@ import type { MarqueeItem } from '../../api/types';
 import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { Can } from '../../components/Can';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
 import { showNotice } from '../../store/notice';
@@ -73,6 +74,7 @@ export function MarqueePanel() {
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
       <EntryList
         createLabel={t.newMarquee}
+        permission="marquee:write"
         activeId={editing}
         items={query.data.items.map((item) => ({ id: item.id, label: item.name }))}
         onCreate={() => {
@@ -108,16 +110,18 @@ export function MarqueePanel() {
         />
         <ImageField ratio="16:9" label={t.image} url={form.imageUrl} onChange={(imageUrl) => setForm({ ...form, imageUrl })} />
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <div className="row-actions">
-          <Button type="submit" variant="contained" disabled={save.isPending}>
-            {t.save}
-          </Button>
-          {editing ? (
-            <Button color="error" onClick={() => setConfirming(true)}>
-              {t.delete}
+        <Can permission="marquee:write">
+          <div className="row-actions">
+            <Button type="submit" variant="contained" disabled={save.isPending}>
+              {t.save}
             </Button>
-          ) : null}
-        </div>
+            {editing ? (
+              <Button color="error" onClick={() => setConfirming(true)}>
+                {t.delete}
+              </Button>
+            ) : null}
+          </div>
+        </Can>
       </form>
       <ConfirmDelete
         open={confirming}

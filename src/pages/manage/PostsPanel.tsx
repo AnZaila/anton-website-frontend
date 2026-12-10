@@ -16,6 +16,7 @@ import { SearchField } from '../../components/SearchField';
 import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
 import { RecordList } from '../../components/manage/RecordList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { Can } from '../../components/Can';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
 import { showNotice } from '../../store/notice';
@@ -126,6 +127,7 @@ export function PostsPanel() {
     return (
       <RecordList
         createLabel={t.newPost}
+        permission="posts:write"
         empty={q ? t.noMatches : t.emptyList}
         search={<SearchField label={t.search} value={q} onChange={(value) => { setQ(value); setPage(1); }} />}
         page={list.data.page}
@@ -191,16 +193,18 @@ export function PostsPanel() {
           label={t.published}
         />
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <div className="row-actions">
-          <Button type="submit" variant="contained" disabled={save.isPending}>
-            {t.save}
-          </Button>
-          {editing ? (
-            <Button color="error" onClick={() => setConfirming(true)}>
-              {t.delete}
+        <Can permission="posts:write">
+          <div className="row-actions">
+            <Button type="submit" variant="contained" disabled={save.isPending}>
+              {t.save}
             </Button>
-          ) : null}
-        </div>
+            {editing ? (
+              <Button color="error" onClick={() => setConfirming(true)}>
+                {t.delete}
+              </Button>
+            ) : null}
+          </div>
+        </Can>
       </form>
       <ConfirmDelete
         open={confirming}

@@ -10,6 +10,7 @@ import type { Skill } from '../../api/types';
 import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { Can } from '../../components/Can';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
 import { showNotice } from '../../store/notice';
@@ -77,6 +78,7 @@ export function SkillsPanel() {
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
       <EntryList
         createLabel={t.newSkill}
+        permission="skills:write"
         activeId={editing}
         items={query.data.items.map((skill) => ({ id: skill.id, label: skill.name }))}
         onCreate={() => {
@@ -135,16 +137,18 @@ export function SkillsPanel() {
         />
         <ImageField label={t.icon} ratio="1:1" url={form.iconUrl} onChange={(iconUrl) => setForm({ ...form, iconUrl })} />
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <div className="row-actions">
-          <Button type="submit" variant="contained" disabled={save.isPending}>
-            {t.save}
-          </Button>
-          {editing ? (
-            <Button color="error" onClick={() => setRemoveId(editing)}>
-              {t.delete}
+        <Can permission="skills:write">
+          <div className="row-actions">
+            <Button type="submit" variant="contained" disabled={save.isPending}>
+              {t.save}
             </Button>
-          ) : null}
-        </div>
+            {editing ? (
+              <Button color="error" onClick={() => setRemoveId(editing)}>
+                {t.delete}
+              </Button>
+            ) : null}
+          </div>
+        </Can>
       </form>
       <ConfirmDelete
         open={removeId !== null}

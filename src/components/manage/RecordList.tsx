@@ -8,6 +8,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 import { mediaSrc } from '../../api/client';
+import { Can } from '../Can';
 import { lineClamp } from '../../utils/lineClamp';
 import { Pager } from '../Pager';
 
@@ -20,11 +21,13 @@ export function RecordList({
   page,
   pageSize,
   total,
+  permission,
   onPage,
   onCreate,
   onOpen,
 }: {
   createLabel: string;
+  permission: string;
   empty: string;
   search?: ReactNode;
   filters?: ReactNode;
@@ -43,9 +46,11 @@ export function RecordList({
         spacing={1.5}
         sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
       >
-        <Button variant="contained" onClick={onCreate} sx={{ alignSelf: 'flex-start', flexShrink: 0 }}>
-          {createLabel}
-        </Button>
+        <Can permission={permission}>
+          <Button variant="contained" onClick={onCreate} sx={{ alignSelf: 'flex-start', flexShrink: 0 }}>
+            {createLabel}
+          </Button>
+        </Can>
         {search}
       </Stack>
       {filters}

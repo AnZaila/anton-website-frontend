@@ -10,6 +10,7 @@ import { ImageField } from '../../components/manage/Bits';
 import { FormSkeleton } from '../../components/Skeletons';
 import { useI18n } from '../../i18n';
 import { showNotice } from '../../store/notice';
+import { Can } from '../../components/Can';
 import { ErrorBlock } from '../../components/StateView';
 
 const empty: Omit<Profile, 'id' | 'updatedAt'> = {
@@ -102,11 +103,13 @@ export function ProfilePanel() {
       <ImageField label={t.logo} ratio="1:1" url={form.logoUrl} onChange={(logoUrl) => set('logoUrl', logoUrl)} />
       <ImageField label={t.photo} ratio="3:4" url={form.avatarUrl} onChange={(avatarUrl) => set('avatarUrl', avatarUrl)} />
       {error ? <Alert severity="error">{error}</Alert> : null}
-      <div>
-        <Button type="submit" variant="contained" disabled={save.isPending}>
-          {t.saveProfile}
-        </Button>
-      </div>
+      <Can permission="profile:write">
+        <div>
+          <Button type="submit" variant="contained" disabled={save.isPending}>
+            {t.saveProfile}
+          </Button>
+        </div>
+      </Can>
     </form>
   );
 }

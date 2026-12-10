@@ -12,6 +12,7 @@ import { ConfirmDelete } from '../../components/manage/Bits';
 import { EntryList } from '../../components/manage/EntryList';
 import { ImageQueue } from '../../components/manage/ImageQueue';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
+import { Can } from '../../components/Can';
 import { ErrorBlock } from '../../components/StateView';
 import { useI18n } from '../../i18n';
 import { showNotice } from '../../store/notice';
@@ -99,6 +100,7 @@ export function PlacesPanel() {
     <div className="grid items-start gap-8 md:grid-cols-[16rem_minmax(0,1fr)]">
       <EntryList
         createLabel={t.newPlace}
+        permission="places:write"
         activeId={editing}
         items={query.data.items.map((place) => ({ id: place.id, label: place.name }))}
         onCreate={() => {
@@ -174,16 +176,18 @@ export function PlacesPanel() {
             : t.markedAt(form.latitude.toFixed(6), form.longitude.toFixed(6))}
         </Typography>
         {error ? <Alert severity="error">{error}</Alert> : null}
-        <div className="row-actions">
-          <Button type="submit" variant="contained" disabled={save.isPending}>
-            {t.save}
-          </Button>
-          {editing ? (
-            <Button color="error" onClick={() => setConfirming(true)}>
-              {t.delete}
+        <Can permission="places:write">
+          <div className="row-actions">
+            <Button type="submit" variant="contained" disabled={save.isPending}>
+              {t.save}
             </Button>
-          ) : null}
-        </div>
+            {editing ? (
+              <Button color="error" onClick={() => setConfirming(true)}>
+                {t.delete}
+              </Button>
+            ) : null}
+          </div>
+        </Can>
       </form>
       <ConfirmDelete
         open={confirming}
