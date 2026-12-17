@@ -38,7 +38,6 @@ export const zhManage = {
   email: '邮箱',
   saveProfile: '保存资料',
   category: '分类',
-  postKind: '生活或工作',
   level: '熟练程度',
   levels: ['', '了解', '接触', '熟悉', '熟练', '主力'],
   newSkill: '新技能',

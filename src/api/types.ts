@@ -49,8 +49,6 @@ export type Skill = {
   sortOrder: number;
 };
 
-export type PostKind = 'life' | 'work';
-
 export type Post = {
   id: string;
   title: string;
@@ -58,8 +56,7 @@ export type Post = {
   summary: string;
   content?: string;
   coverUrl: string;
-  category: string;
-  kind: PostKind | '';
+  tags: string[];
   published: boolean;
   publishedAt: string;
   createdAt: string;

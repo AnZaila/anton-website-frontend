@@ -6,15 +6,12 @@ import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { Page, Post, PostKind } from '../../api/types';
+import type { Page, Post } from '../../api/types';
 import { RichTextEditor } from '../../components/RichTextEditor';
 import { SearchField } from '../../components/SearchField';
 import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
@@ -31,8 +28,7 @@ const empty = {
   summary: '',
   content: '',
   coverUrl: '',
-  category: '',
-  kind: 'life' as PostKind | '',
+  tags: '',
   published: false,
 };
 
@@ -45,8 +41,7 @@ function fromPost(post: Post): Draft {
     summary: post.summary,
     content: post.content ?? '',
     coverUrl: post.coverUrl,
-    category: post.category ?? '',
-    kind: post.kind === 'work' ? 'work' : post.kind === 'life' ? 'life' : '',
+    tags: post.tags.join(', '),
     published: post.published,
   };
 }
@@ -56,13 +51,15 @@ export function PostsPanel() {
   const client = useQueryClient();
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
+  const [tag, setTag] = useState('');
   const [open, setOpen] = useState(false);
   const list = useQuery({
-    queryKey: ['posts', 'manage', q, page],
+    queryKey: ['posts', 'manage', tag, q, page],
     queryFn: () => {
       const search = new URLSearchParams({ all: '1', page: String(page), pageSize: '10' });
+      if (tag) search.set('tag', tag);
       if (q) search.set('q', q);
-      return getJson<Page<Post>>(`/posts?${search}`);
+      return getJson<Page<Post> & { tags: string[] }>(`/posts?${search}`);
     },
     placeholderData: keepPreviousData,
   });
@@ -79,10 +76,6 @@ export function PostsPanel() {
   const form = draftKey === key && draft ? draft : loaded;
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const categories = useQuery({
-    queryKey: ['post-categories', 'manage'],
-    queryFn: () => getJson<string[]>('/posts/categories?all=1'),
-  });
 
   function patch(next: Draft) {
     setDraftKey(key);
@@ -95,13 +88,25 @@ export function PostsPanel() {
     await client.invalidateQueries({ queryKey: ['post'] });
   }
 
+  function body() {
+    return {
+      title: form.title,
+      slug: form.slug,
+      summary: form.summary,
+      content: form.content,
+      coverUrl: form.coverUrl,
+      tags: form.tags.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
+      published: form.published,
+    };
+  }
+
   const save = useMutation({
     mutationFn: async () => {
       if (editing) {
-        const { data } = await api.put<Post>(`/posts/${editing}`, form);
+        const { data } = await api.put<Post>(`/posts/${editing}`, body());
         return data;
       }
-      const { data } = await api.post<Post>('/posts', form);
+      const { data } = await api.post<Post>('/posts', body());
       return data;
     },
     onSuccess: async (post) => {
@@ -142,8 +147,24 @@ export function PostsPanel() {
       <RecordList
         createLabel={t.newPost}
         permission="posts:write"
-        empty={q ? t.noMatches : t.emptyList}
+        empty={q || tag ? t.noMatches : t.emptyList}
         search={<SearchField label={t.search} value={q} onChange={(value) => { setQ(value); setPage(1); }} />}
+        filters={
+          list.data.tags.length > 0 ? (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <Chip label={t.all} color={tag === '' ? 'primary' : 'default'} variant={tag === '' ? 'filled' : 'outlined'} onClick={() => { setTag(''); setPage(1); }} />
+              {list.data.tags.map((item) => (
+                <Chip
+                  key={item}
+                  label={item}
+                  color={tag === item ? 'primary' : 'default'}
+                  variant={tag === item ? 'filled' : 'outlined'}
+                  onClick={() => { setTag(item); setPage(1); }}
+                />
+              ))}
+            </Stack>
+          ) : null
+        }
         page={list.data.page}
         pageSize={list.data.pageSize}
         total={list.data.total}
@@ -151,9 +172,7 @@ export function PostsPanel() {
         items={list.data.items.map((post) => ({
           id: post.id,
           label: post.published ? post.title : t.draftMark(post.title),
-          hint: [post.kind === 'life' ? t.lifePost : post.kind === 'work' ? t.workPost : '', post.category, post.summary]
-            .filter(Boolean)
-            .join(' · '),
+          hint: [post.tags.join(', '), post.summary].filter(Boolean).join(' · '),
           image: post.coverUrl,
           ratio: '4 / 3',
         }))}
@@ -189,41 +208,10 @@ export function PostsPanel() {
       >
         <TextField label={t.title} value={form.title} onChange={(event) => patch({ ...form, title: event.target.value })} />
         <TextField
-          label={t.category}
-          value={form.category}
-          onChange={(event) => patch({ ...form, category: event.target.value })}
+          label={t.tagsHint}
+          value={form.tags}
+          onChange={(event) => patch({ ...form, tags: event.target.value })}
         />
-        {(categories.data ?? []).length > 0 ? (
-          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-            {categories.data?.map((item) => (
-              <Chip
-                key={item}
-                label={item}
-                size="small"
-                color={form.category === item ? 'primary' : 'default'}
-                variant={form.category === item ? 'filled' : 'outlined'}
-                onClick={() => patch({ ...form, category: item })}
-              />
-            ))}
-          </Stack>
-        ) : null}
-        <Stack spacing={0.75} sx={{ alignItems: 'flex-start' }}>
-          <Typography variant="body2" color="text.secondary">
-            {t.postKind}
-          </Typography>
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={form.kind}
-            onChange={(_event, kind: PostKind | null) => {
-              if (kind) patch({ ...form, kind });
-            }}
-            aria-label={t.postKind}
-          >
-            <ToggleButton value="life">{t.lifePost}</ToggleButton>
-            <ToggleButton value="work">{t.workPost}</ToggleButton>
-          </ToggleButtonGroup>
-        </Stack>
         <TextField
           label={t.summary}
           value={form.summary}

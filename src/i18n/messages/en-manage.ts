@@ -40,7 +40,6 @@ export const enManage: ManageMessages = {
   email: 'Email',
   saveProfile: 'Save profile',
   category: 'Category',
-  postKind: 'Life or work',
   level: 'Level',
   levels: ['', 'Aware', 'Tried', 'Familiar', 'Proficient', 'Primary'],
   newSkill: 'New skill',
