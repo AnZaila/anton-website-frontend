@@ -76,6 +76,7 @@ export function RichTextEditor({
   const [imageValue, setImageValue] = useState('');
   const [imageError, setImageError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [codeAnchor, setCodeAnchor] = useState<HTMLElement | null>(null);
   const editor = useEditor({
     immediatelyRender: true,
@@ -165,19 +166,27 @@ export function RichTextEditor({
     setCodeAnchor(event.currentTarget);
   }
 
-  async function uploadPicked(file: File | undefined) {
-    if (!file || !editor) return;
+  async function uploadPicked(files: File[]) {
+    if (!files.length || !editor) return;
     setUploading(true);
     setImageError(null);
-    try {
-      const src = await uploadImage(file);
-      placeImage(src, file.name);
-      setImageOpen(false);
-    } catch (err) {
-      setImageError(errorText(err));
-    } finally {
-      setUploading(false);
+    restoreSelection();
+    const failed: string[] = [];
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+      setUploadProgress(t.uploadingProgress(index + 1, files.length));
+      try {
+        const src = await uploadImage(file);
+        editor.chain().focus().insertContent({ type: 'image', attrs: { src, alt: file.name } }).run();
+      } catch (err) {
+        failed.push(file.name);
+        if (files.length === 1) setImageError(errorText(err));
+      }
     }
+    setUploading(false);
+    setUploadProgress(null);
+    if (failed.length === 0) setImageOpen(false);
+    else if (files.length > 1) setImageError(t.uploadFailed(failed.join('、')));
   }
 
   const align = editor?.isActive({ textAlign: 'center' })
@@ -347,11 +356,12 @@ export function RichTextEditor({
             }}
             sx={{ mt: 1 }}
           />
+          <Box sx={{ mt: 1, color: 'text.secondary', fontSize: 13 }}>{t.uploadMany}</Box>
           {imageError ? <Alert severity="error" sx={{ mt: 2 }}>{imageError}</Alert> : null}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => fileRef.current?.click()} disabled={uploading}>
-            {uploading ? t.uploading : t.uploadImage}
+            {uploading ? uploadProgress ?? t.uploading : t.uploadImage}
           </Button>
           <Button onClick={() => setImageOpen(false)}>{t.cancel}</Button>
           <Button variant="contained" onClick={applyImage} disabled={!imageValue.trim() || uploading}>
@@ -389,11 +399,12 @@ export function RichTextEditor({
         ref={fileRef}
         type="file"
         accept="image/*"
+        multiple
         hidden
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const files = [...(event.target.files ?? [])];
           event.target.value = '';
-          void uploadPicked(file);
+          void uploadPicked(files);
         }}
       />
     </Box>
