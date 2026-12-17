@@ -394,38 +394,51 @@ export function SiteShell() {
       </Container>
       {mapFill ? null : (
         <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', py: 3 }}>
-        <Container maxWidth="lg">
-          <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-            {profile.isPending ? (
-              <Skeleton width={72} />
-            ) : (
-              <SiteMark name={profile.data?.name ?? ''} logo={logo} compact />
-            )}
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              {profile.data?.github ? (
-                <IconButton
-                  component="a"
-                  href={profile.data.github}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label="GitHub"
-                >
-                  <GitHubIcon />
-                </IconButton>
-              ) : null}
-              {profile.data?.email ? (
-                <Typography
-                  component="a"
-                  href={`mailto:${profile.data.email}`}
-                  color="text.secondary"
-                  sx={{ textDecoration: 'none' }}
-                >
-                  {profile.data.email}
-                </Typography>
-              ) : null}
+          <Container maxWidth="lg">
+            <Stack spacing={1.5}>
+              <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                {profile.isPending ? (
+                  <Skeleton width={72} />
+                ) : (
+                  <SiteMark name={profile.data?.name ?? ''} logo={logo} compact />
+                )}
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  {profile.data?.github ? (
+                    <IconButton
+                      component="a"
+                      href={profile.data.github}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="GitHub"
+                    >
+                      <GitHubIcon />
+                    </IconButton>
+                  ) : null}
+                  {profile.data?.email ? (
+                    <Typography
+                      component="a"
+                      href={`mailto:${profile.data.email}`}
+                      color="text.secondary"
+                      sx={{ textDecoration: 'none' }}
+                    >
+                      {profile.data.email}
+                    </Typography>
+                  ) : null}
+                </Stack>
+              </Stack>
+              <Typography
+                component="a"
+                href="https://beian.miit.gov.cn/"
+                target="_blank"
+                rel="noreferrer"
+                variant="body2"
+                color="text.secondary"
+                sx={{ alignSelf: 'center', textDecoration: 'none' }}
+              >
+                湘ICP备2026062852号-1
+              </Typography>
             </Stack>
-          </Stack>
-        </Container>
+          </Container>
         </Box>
       )}
     </Box>
