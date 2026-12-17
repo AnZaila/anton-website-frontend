@@ -1,4 +1,5 @@
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -42,9 +43,12 @@ export function PostPage() {
           <Typography variant="h4" component="h1" gutterBottom>
             {query.data.title}
           </Typography>
-          <Typography variant="body2" sx={{ color: "text.disabled", mb: 2 }}>
-            {formatDate(query.data.publishedAt, locale)}
-          </Typography>
+          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center", mb: 2 }}>
+            {query.data.category ? <Chip size="small" variant="outlined" label={query.data.category} /> : null}
+            <Typography variant="body2" sx={{ color: "text.disabled" }}>
+              {formatDate(query.data.publishedAt, locale)}
+            </Typography>
+          </Stack>
           {query.data.coverUrl ? (
             <Cover src={query.data.coverUrl} title={query.data.title} wide />
           ) : null}

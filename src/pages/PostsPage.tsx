@@ -2,6 +2,7 @@ import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
 import CardContent from "@mui/material/CardContent";
+import Chip from "@mui/material/Chip";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
@@ -24,13 +25,19 @@ export function PostsPage() {
   const [params, setParams] = useSearchParams();
   const page = pageOf(params);
   const q = params.get("q") ?? "";
+  const category = params.get("category") ?? "";
   const { locale, t, path } = useI18n();
   useTitle(t.posts);
+  const categories = useQuery({
+    queryKey: ["post-categories", "public"],
+    queryFn: () => getJson<string[]>("/posts/categories"),
+  });
   const query = useQuery({
-    queryKey: ["posts", "public", q, page],
+    queryKey: ["posts", "public", q, category, page],
     queryFn: () => {
       const search = new URLSearchParams({ page: String(page), pageSize: "10" });
       if (q) search.set("q", q);
+      if (category) search.set("category", category);
       return getJson<Page<Post>>(`/posts?${search}`);
     },
   });
@@ -39,12 +46,31 @@ export function PostsPage() {
     <Stack spacing={2}>
       <PageHeader title={t.posts} />
       <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
+      {(categories.data ?? []).length > 0 ? (
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+          <Chip
+            label={t.all}
+            color={category === "" ? "primary" : "default"}
+            variant={category === "" ? "filled" : "outlined"}
+            onClick={() => setParams(withFilters(params, { category: "" }))}
+          />
+          {categories.data?.map((item) => (
+            <Chip
+              key={item}
+              label={item}
+              color={category === item ? "primary" : "default"}
+              variant={category === item ? "filled" : "outlined"}
+              onClick={() => setParams(withFilters(params, { category: item }))}
+            />
+          ))}
+        </Stack>
+      ) : null}
       {query.isPending ? <CardListSkeleton /> : null}
       {query.isError ? (
         <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
       {query.data && query.data.items.length === 0 ? (
-        <EmptyBlock>{q ? t.noMatches : t.noPosts}</EmptyBlock>
+        <EmptyBlock>{q || category ? t.noMatches : t.noPosts}</EmptyBlock>
       ) : null}
       <Box
         sx={{
@@ -75,9 +101,12 @@ export function PostsPage() {
                     <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600 }}>
                       {post.title}
                     </Typography>
-                    <Typography variant="body2" sx={{ color: "text.disabled" }}>
-                      {formatDate(post.publishedAt, locale)}
-                    </Typography>
+                    <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+                      {post.category ? <Chip size="small" variant="outlined" label={post.category} /> : null}
+                      <Typography variant="body2" sx={{ color: "text.disabled" }}>
+                        {formatDate(post.publishedAt, locale)}
+                      </Typography>
+                    </Stack>
                     <Typography sx={lineClamp(3)}>{post.summary}</Typography>
                   </Stack>
                 </Stack>

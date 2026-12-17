@@ -56,6 +56,7 @@ export type Post = {
   summary: string;
   content?: string;
   coverUrl: string;
+  category: string;
   published: boolean;
   publishedAt: string;
   createdAt: string;

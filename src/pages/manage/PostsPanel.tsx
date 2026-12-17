@@ -3,6 +3,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import Alert from '@mui/material/Alert';
 import Skeleton from '@mui/material/Skeleton';
 import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
@@ -27,6 +28,7 @@ const empty = {
   summary: '',
   content: '',
   coverUrl: '',
+  category: '',
   published: false,
 };
 
@@ -37,6 +39,7 @@ function fromPost(post: Post) {
     summary: post.summary,
     content: post.content ?? '',
     coverUrl: post.coverUrl,
+    category: post.category ?? '',
     published: post.published,
   };
 }
@@ -69,6 +72,10 @@ export function PostsPanel() {
   const form = draftKey === key && draft ? draft : loaded;
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const categories = useQuery({
+    queryKey: ['post-categories', 'manage'],
+    queryFn: () => getJson<string[]>('/posts/categories?all=1'),
+  });
 
   function patch(next: typeof empty) {
     setDraftKey(key);
@@ -137,7 +144,7 @@ export function PostsPanel() {
         items={list.data.items.map((post) => ({
           id: post.id,
           label: post.published ? post.title : t.draftMark(post.title),
-          hint: post.summary,
+          hint: [post.category, post.summary].filter(Boolean).join(' · '),
           image: post.coverUrl,
           ratio: '4 / 3',
         }))}
@@ -170,6 +177,25 @@ export function PostsPanel() {
         }}
       >
         <TextField label={t.title} value={form.title} onChange={(event) => patch({ ...form, title: event.target.value })} />
+        <TextField
+          label={t.category}
+          value={form.category}
+          onChange={(event) => patch({ ...form, category: event.target.value })}
+        />
+        {(categories.data ?? []).length > 0 ? (
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+            {categories.data?.map((item) => (
+              <Chip
+                key={item}
+                label={item}
+                size="small"
+                color={form.category === item ? 'primary' : 'default'}
+                variant={form.category === item ? 'filled' : 'outlined'}
+                onClick={() => patch({ ...form, category: item })}
+              />
+            ))}
+          </Stack>
+        ) : null}
         <TextField
           label={t.summary}
           value={form.summary}
