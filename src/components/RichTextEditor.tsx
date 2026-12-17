@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import CodeOutlinedIcon from '@mui/icons-material/CodeOutlined';
 import DataObjectOutlinedIcon from '@mui/icons-material/DataObjectOutlined';
 import FormatAlignCenterOutlinedIcon from '@mui/icons-material/FormatAlignCenterOutlined';
@@ -26,6 +26,9 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
+import ListSubheader from '@mui/material/ListSubheader';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
@@ -40,13 +43,19 @@ import StarterKit from '@tiptap/starter-kit';
 
 import { errorText, uploadImage } from '../api/client';
 import { useI18n } from '../i18n';
+import { CodeBlock, codeLanguages, highlightCodeBlocks } from '../utils/codeHighlight';
 import { looksLikeHtml, normalizeHref, sanitizeRichHtml, toEditorHtml } from '../utils/richText';
 import { Markdown } from './Markdown';
 
 export function RichText({ text }: { text: string }) {
   if (!text.trim()) return null;
   if (!looksLikeHtml(text)) return <Markdown text={text} />;
-  return <Box className="prose rich-text" dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(text) }} />;
+  return (
+    <Box
+      className="prose rich-text"
+      dangerouslySetInnerHTML={{ __html: highlightCodeBlocks(sanitizeRichHtml(text)) }}
+    />
+  );
 }
 
 export function RichTextEditor({
@@ -67,6 +76,7 @@ export function RichTextEditor({
   const [imageValue, setImageValue] = useState('');
   const [imageError, setImageError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [codeAnchor, setCodeAnchor] = useState<HTMLElement | null>(null);
   const editor = useEditor({
     immediatelyRender: true,
     shouldRerenderOnTransaction: true,
@@ -75,7 +85,9 @@ export function RichTextEditor({
         heading: { levels: [2, 3] },
         link: false,
         underline: false,
+        codeBlock: false,
       }),
+      CodeBlock,
       Underline,
       Highlight,
       TextAlign.configure({ types: ['heading', 'paragraph', 'image'], alignments: ['left', 'center', 'right'] }),
@@ -139,6 +151,18 @@ export function RichTextEditor({
     if (!src) return;
     placeImage(src);
     setImageOpen(false);
+  }
+
+  function applyCodeLanguage(language: string) {
+    if (!editor) return;
+    const chain = editor.chain().focus();
+    if (editor.isActive('codeBlock')) chain.updateAttributes('codeBlock', { language }).run();
+    else chain.setCodeBlock({ language }).run();
+    setCodeAnchor(null);
+  }
+
+  function openCodeMenu(event: MouseEvent<HTMLElement>) {
+    setCodeAnchor(event.currentTarget);
   }
 
   async function uploadPicked(file: File | undefined) {
@@ -245,7 +269,7 @@ export function RichTextEditor({
           <ToggleButton value="quote" aria-label={t.quote} onClick={() => editor?.chain().focus().toggleBlockquote().run()}>
             <FormatQuoteOutlinedIcon fontSize="small" />
           </ToggleButton>
-          <ToggleButton value="codeBlock" aria-label={t.codeBlock} onClick={() => editor?.chain().focus().toggleCodeBlock().run()}>
+          <ToggleButton value="codeBlock" aria-label={t.codeBlock} onClick={openCodeMenu}>
             <DataObjectOutlinedIcon fontSize="small" />
           </ToggleButton>
           <ToggleButton value="rule" aria-label={t.horizontalRule} onClick={() => editor?.chain().focus().setHorizontalRule().run()}>
@@ -335,6 +359,32 @@ export function RichTextEditor({
           </Button>
         </DialogActions>
       </Dialog>
+      <Menu
+        anchorEl={codeAnchor}
+        open={Boolean(codeAnchor)}
+        onClose={() => setCodeAnchor(null)}
+      >
+        <ListSubheader>{t.codeLanguage}</ListSubheader>
+        {editor?.isActive('codeBlock') ? (
+          <MenuItem
+            onClick={() => {
+              editor.chain().focus().toggleCodeBlock().run();
+              setCodeAnchor(null);
+            }}
+          >
+            {t.exitCodeBlock}
+          </MenuItem>
+        ) : null}
+        {codeLanguages.map(([id, label]) => (
+          <MenuItem
+            key={id}
+            selected={editor?.isActive('codeBlock', { language: id })}
+            onClick={() => applyCodeLanguage(id)}
+          >
+            {label}
+          </MenuItem>
+        ))}
+      </Menu>
       <input
         ref={fileRef}
         type="file"

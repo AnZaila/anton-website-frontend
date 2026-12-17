@@ -129,16 +129,174 @@ body {
 
 .prose pre,
 .rich-text pre {
+  position: relative;
   overflow-x: auto;
   padding: 1rem;
   border: 1px solid var(--mui-palette-divider);
-  background: var(--mui-palette-background-paper);
+  border-radius: 10px;
+  background: #f6f8fa;
+}
+
+html.dark .prose pre,
+html.dark .rich-text pre {
+  background: #0d1117;
+  border-color: #30363d;
+}
+
+.prose pre:has(> code[data-language]),
+.rich-text pre:has(> code[data-language]) {
+  padding-top: 2.4rem;
+}
+
+.prose pre code[data-language]::before,
+.rich-text pre code[data-language]::before {
+  content: attr(data-language);
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding: 0.35rem 0.9rem;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: #57606a;
+  background: rgba(0, 0, 0, 0.04);
+  border-bottom: 1px solid var(--mui-palette-divider);
+}
+
+html.dark .prose pre code[data-language]::before,
+html.dark .rich-text pre code[data-language]::before {
+  color: #8b949e;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom-color: #30363d;
 }
 
 .prose pre code,
 .rich-text pre code {
   background: transparent;
   padding: 0;
+}
+
+html.light .prose .hljs-comment,
+html.light .rich-text .hljs-comment,
+html.light .prose .hljs-quote,
+html.light .rich-text .hljs-quote {
+  color: #6e7781;
+  font-style: italic;
+}
+
+html.light .prose .hljs-keyword,
+html.light .rich-text .hljs-keyword,
+html.light .prose .hljs-selector-tag,
+html.light .rich-text .hljs-selector-tag,
+html.light .prose .hljs-meta .hljs-keyword,
+html.light .rich-text .hljs-meta .hljs-keyword {
+  color: #cf222e;
+}
+
+html.light .prose .hljs-string,
+html.light .rich-text .hljs-string,
+html.light .prose .hljs-doctag,
+html.light .rich-text .hljs-doctag,
+html.light .prose .hljs-regexp,
+html.light .rich-text .hljs-regexp {
+  color: #0a3069;
+}
+
+html.light .prose .hljs-number,
+html.light .rich-text .hljs-number,
+html.light .prose .hljs-literal,
+html.light .rich-text .hljs-literal,
+html.light .prose .hljs-variable,
+html.light .rich-text .hljs-variable,
+html.light .prose .hljs-template-variable,
+html.light .rich-text .hljs-template-variable,
+html.light .prose .hljs-attr,
+html.light .rich-text .hljs-attr,
+html.light .prose .hljs-attribute,
+html.light .rich-text .hljs-attribute {
+  color: #0550ae;
+}
+
+html.light .prose .hljs-title,
+html.light .rich-text .hljs-title,
+html.light .prose .hljs-title.function_,
+html.light .rich-text .hljs-title.function_,
+html.light .prose .hljs-section,
+html.light .rich-text .hljs-section,
+html.light .prose .hljs-name,
+html.light .rich-text .hljs-name {
+  color: #8250df;
+}
+
+html.light .prose .hljs-built_in,
+html.light .rich-text .hljs-built_in,
+html.light .prose .hljs-type,
+html.light .rich-text .hljs-type,
+html.light .prose .hljs-class .hljs-title,
+html.light .rich-text .hljs-class .hljs-title {
+  color: #953800;
+}
+
+html.dark .prose .hljs-comment,
+html.dark .rich-text .hljs-comment,
+html.dark .prose .hljs-quote,
+html.dark .rich-text .hljs-quote {
+  color: #8b949e;
+  font-style: italic;
+}
+
+html.dark .prose .hljs-keyword,
+html.dark .rich-text .hljs-keyword,
+html.dark .prose .hljs-selector-tag,
+html.dark .rich-text .hljs-selector-tag,
+html.dark .prose .hljs-meta .hljs-keyword,
+html.dark .rich-text .hljs-meta .hljs-keyword {
+  color: #ff7b72;
+}
+
+html.dark .prose .hljs-string,
+html.dark .rich-text .hljs-string,
+html.dark .prose .hljs-doctag,
+html.dark .rich-text .hljs-doctag,
+html.dark .prose .hljs-regexp,
+html.dark .rich-text .hljs-regexp {
+  color: #a5d6ff;
+}
+
+html.dark .prose .hljs-number,
+html.dark .rich-text .hljs-number,
+html.dark .prose .hljs-literal,
+html.dark .rich-text .hljs-literal,
+html.dark .prose .hljs-variable,
+html.dark .rich-text .hljs-variable,
+html.dark .prose .hljs-template-variable,
+html.dark .rich-text .hljs-template-variable,
+html.dark .prose .hljs-attr,
+html.dark .rich-text .hljs-attr,
+html.dark .prose .hljs-attribute,
+html.dark .rich-text .hljs-attribute {
+  color: #79c0ff;
+}
+
+html.dark .prose .hljs-title,
+html.dark .rich-text .hljs-title,
+html.dark .prose .hljs-title.function_,
+html.dark .rich-text .hljs-title.function_,
+html.dark .prose .hljs-section,
+html.dark .rich-text .hljs-section,
+html.dark .prose .hljs-name,
+html.dark .rich-text .hljs-name {
+  color: #d2a8ff;
+}
+
+html.dark .prose .hljs-built_in,
+html.dark .rich-text .hljs-built_in,
+html.dark .prose .hljs-type,
+html.dark .rich-text .hljs-type,
+html.dark .prose .hljs-class .hljs-title,
+html.dark .rich-text .hljs-class .hljs-title {
+  color: #ffa657;
 }
 
 .prose img,

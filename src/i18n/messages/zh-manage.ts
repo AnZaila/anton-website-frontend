@@ -106,6 +106,8 @@ export const zhManage = {
   heading2: '二级标题',
   heading3: '三级标题',
   codeBlock: '代码块',
+  codeLanguage: '代码类型',
+  exitCodeBlock: '退出代码块',
   highlight: '高亮',
   horizontalRule: '分割线',
   alignLeft: '靠左',

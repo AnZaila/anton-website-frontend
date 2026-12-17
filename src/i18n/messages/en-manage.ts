@@ -108,6 +108,8 @@ export const enManage: ManageMessages = {
   heading2: 'Heading 2',
   heading3: 'Heading 3',
   codeBlock: 'Code block',
+  codeLanguage: 'Code language',
+  exitCodeBlock: 'Leave code block',
   highlight: 'Highlight',
   horizontalRule: 'Divider',
   alignLeft: 'Align left',
