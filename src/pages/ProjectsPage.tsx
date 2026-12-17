@@ -82,10 +82,17 @@ export function ProjectsPage() {
                     <Cover src={project.coverUrl} title={project.name} wide />
                   </Box>
                 ) : null}
-                <Stack spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography variant="h5" sx={lineClamp(2)}>
+                <Stack spacing={0.75} sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600 }}>
                     {project.name}
                   </Typography>
+                  {project.tags.length > 0 ? (
+                    <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                      {project.tags.map((item) => (
+                        <Chip key={item} size="small" variant="outlined" label={item} />
+                      ))}
+                    </Stack>
+                  ) : null}
                   <Typography sx={lineClamp(3)}>{project.summary}</Typography>
                 </Stack>
               </Stack>

@@ -14,7 +14,7 @@ export function ProjectCard({ project }: { project: Project }) {
     <Card variant="outlined" sx={{ height: '100%', minWidth: 0 }}>
       <CardActionArea component={Link} to={path(`/projects/${project.id}`)}>
         <CardContent>
-          <Typography variant="subtitle1" sx={lineClamp(2)}>
+          <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600 }}>
             {project.name}
           </Typography>
           {project.summary ? (
