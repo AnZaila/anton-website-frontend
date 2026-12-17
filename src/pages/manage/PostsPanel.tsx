@@ -6,6 +6,7 @@ import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
@@ -177,8 +178,10 @@ export function PostsPanel() {
       <Button startIcon={<ArrowBackIcon />} onClick={() => setOpen(false)} sx={{ alignSelf: 'flex-start' }}>
         {t.backToList}
       </Button>
-      <form
-        className="grid max-w-5xl gap-4"
+      <Stack
+        component="form"
+        spacing={2}
+        sx={{ maxWidth: 1024 }}
         onSubmit={(event) => {
           event.preventDefault();
           save.mutate();
@@ -204,18 +207,23 @@ export function PostsPanel() {
             ))}
           </Stack>
         ) : null}
-        <ToggleButtonGroup
-          exclusive
-          size="small"
-          value={form.kind}
-          onChange={(_event, kind: PostKind | null) => {
-            if (kind) patch({ ...form, kind });
-          }}
-          aria-label={t.kind}
-        >
-          <ToggleButton value="life">{t.lifePost}</ToggleButton>
-          <ToggleButton value="work">{t.workPost}</ToggleButton>
-        </ToggleButtonGroup>
+        <Stack spacing={0.75} sx={{ alignItems: 'flex-start' }}>
+          <Typography variant="body2" color="text.secondary">
+            {t.postKind}
+          </Typography>
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={form.kind}
+            onChange={(_event, kind: PostKind | null) => {
+              if (kind) patch({ ...form, kind });
+            }}
+            aria-label={t.postKind}
+          >
+            <ToggleButton value="life">{t.lifePost}</ToggleButton>
+            <ToggleButton value="work">{t.workPost}</ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
         <TextField
           label={t.summary}
           value={form.summary}
@@ -251,7 +259,7 @@ export function PostsPanel() {
             ) : null}
           </div>
         </Can>
-      </form>
+      </Stack>
       <ConfirmDelete
         open={confirming}
         pending={remove.isPending}
