@@ -42,7 +42,7 @@ export function PostPage() {
           <Typography variant="h4" component="h1" gutterBottom>
             {query.data.title}
           </Typography>
-          <Typography color="text.secondary" sx={{ mb: 2 }}>
+          <Typography variant="body2" sx={{ color: "text.disabled", mb: 2 }}>
             {formatDate(query.data.publishedAt, locale)}
           </Typography>
           {query.data.coverUrl ? (

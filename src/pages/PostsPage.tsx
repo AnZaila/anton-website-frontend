@@ -71,11 +71,11 @@ export function PostsPage() {
                       <Cover src={post.coverUrl} title={post.title} wide />
                     </Box>
                   ) : null}
-                  <Stack spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="h5" sx={lineClamp(2)}>
+                  <Stack spacing={0.75} sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600 }}>
                       {post.title}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{ color: "text.disabled" }}>
                       {formatDate(post.publishedAt, locale)}
                     </Typography>
                     <Typography sx={lineClamp(3)}>{post.summary}</Typography>
