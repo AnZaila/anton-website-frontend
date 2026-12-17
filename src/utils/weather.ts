@@ -49,20 +49,35 @@ function placeName(payload: GeoPayload, locale: Locale) {
   return districtName || cityZh;
 }
 
-function readPosition(): Promise<{ latitude: number; longitude: number } | null> {
+async function locationGranted() {
+  if (!navigator.geolocation || !navigator.permissions?.query) return false;
+  try {
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    return status.state === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+function readGrantedPosition(fresh: boolean): Promise<{ latitude: number; longitude: number } | null> {
+  const limit = fresh ? 8000 : 4000;
   return new Promise((resolve) => {
-    if (!navigator.geolocation) {
-      resolve(null);
-      return;
-    }
+    let settled = false;
+    const finish = (value: { latitude: number; longitude: number } | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = window.setTimeout(() => finish(null), limit);
     navigator.geolocation.getCurrentPosition(
       (position) =>
-        resolve({
+        finish({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
         }),
-      () => resolve(null),
-      { timeout: 4000, maximumAge: 30 * 60 * 1000 },
+      () => finish(null),
+      { timeout: limit, maximumAge: fresh ? 0 : 30 * 60 * 1000 },
     );
   });
 }
@@ -76,8 +91,14 @@ async function readCity(latitude: number, longitude: number, locale: Locale) {
   return placeName((await response.json()) as GeoPayload, locale);
 }
 
-export async function loadWeather(locale: Locale, fallbackCity: string): Promise<WeatherNow> {
-  const located = await readPosition();
+export async function loadWeather(
+  locale: Locale,
+  fallbackCity: string,
+  fresh = false,
+): Promise<WeatherNow> {
+  const granted = await locationGranted();
+  const located = granted ? await readGrantedPosition(fresh) : null;
+  if (granted && !located) throw new Error('weather');
   const { latitude, longitude } = located ?? chaoyang;
   const search = new URLSearchParams({
     latitude: String(latitude),

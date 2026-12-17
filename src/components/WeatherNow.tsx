@@ -1,16 +1,18 @@
-import type { ElementType } from 'react';
+import { useRef, type ElementType } from 'react';
 import AcUnitOutlinedIcon from '@mui/icons-material/AcUnitOutlined';
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined';
 import CloudQueueOutlinedIcon from '@mui/icons-material/CloudQueueOutlined';
 import FilterDramaOutlinedIcon from '@mui/icons-material/FilterDramaOutlined';
 import GrainOutlinedIcon from '@mui/icons-material/GrainOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
+import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
 import ThunderstormOutlinedIcon from '@mui/icons-material/ThunderstormOutlined';
 import WaterDropOutlinedIcon from '@mui/icons-material/WaterDropOutlined';
 import WbSunnyOutlinedIcon from '@mui/icons-material/WbSunnyOutlined';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
+import IconButton from '@mui/material/IconButton';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -35,12 +37,22 @@ const weatherIcon: Record<WeatherKind, ElementType> = {
 
 export function WeatherNow() {
   const { locale, t } = useI18n();
+  const fresh = useRef(false);
   const query = useQuery({
     queryKey: ['weather', locale],
-    queryFn: () => loadWeather(locale, t.cityChaoyang),
+    queryFn: () => {
+      const force = fresh.current;
+      fresh.current = false;
+      return loadWeather(locale, t.cityChaoyang, force);
+    },
     staleTime: 30 * 60 * 1000,
     retry: 1,
   });
+
+  function refreshWeather() {
+    fresh.current = true;
+    void query.refetch();
+  }
 
   if (query.isError && !query.data) return null;
 
@@ -59,7 +71,22 @@ export function WeatherNow() {
         borderColor: alpha(theme.palette[tint].main, theme.palette.mode === 'dark' ? 0.32 : 0.18),
       })}
     >
-      <CardContent sx={{ p: 2.25, '&:last-child': { pb: 2.25 } }}>
+      <CardContent sx={{ position: 'relative', p: 2.25, '&:last-child': { pb: 2.25 } }}>
+        <IconButton
+          aria-label={t.refreshWeather}
+          size="small"
+          disabled={query.isFetching}
+          onClick={refreshWeather}
+          sx={{ position: 'absolute', top: 8, right: 8 }}
+        >
+          <RefreshOutlinedIcon
+            fontSize="small"
+            sx={{
+              '@keyframes weather-spin': { to: { transform: 'rotate(360deg)' } },
+              animation: query.isFetching ? 'weather-spin 0.8s linear infinite' : 'none',
+            }}
+          />
+        </IconButton>
         {query.isPending ? (
           <Stack spacing={1.5}>
             <Skeleton width="70%" />
@@ -69,7 +96,7 @@ export function WeatherNow() {
         ) : null}
         {query.data ? (
           <Stack spacing={2}>
-            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, pr: 4 }}>
               <PlaceOutlinedIcon sx={{ fontSize: 18, color: 'text.secondary', flexShrink: 0 }} />
               <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'break-word' }}>
                 {query.data.city}

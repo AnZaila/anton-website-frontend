@@ -53,6 +53,7 @@ export const zhSite = {
   zoomOut: '缩小',
   amap: '高德地图',
   weatherLabel: '天气',
+  refreshWeather: '刷新天气',
   cityChaoyang: '北京朝阳区',
   weatherSource: '数据来自 Open-Meteo',
   weatherClear: '晴',
