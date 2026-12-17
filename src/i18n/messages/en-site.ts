@@ -25,6 +25,8 @@ export const enSite: SiteMessages = {
   timeLabel: "Time",
   seconds: "sec",
   noPosts: "No posts yet.",
+  lifePost: "Life",
+  workPost: "Work",
   search: "Search",
   noMatches: "Nothing matches.",
   prev: "Previous",

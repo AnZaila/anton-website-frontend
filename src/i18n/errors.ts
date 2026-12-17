@@ -19,6 +19,7 @@ export const apiErrorEn: Record<string, string> = {
   写一句摘要: 'Enter a summary',
   写正文: 'Enter the body',
   需要说明是否公开: 'Choose whether it is published',
+  选生活或工作: 'Choose life or work',
   状态不正确: 'That status is not valid',
   集数需要是数字: 'Episodes must be a number',
   '集数至少为 1': 'Episodes must be at least 1',

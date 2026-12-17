@@ -23,6 +23,8 @@ export const zhSite = {
   timeLabel: '时间',
   seconds: '秒',
   noPosts: '还没有公开的帖子。',
+  lifePost: '生活',
+  workPost: '工作',
   search: '搜索',
   noMatches: '没有符合的内容。',
   prev: '上一页',

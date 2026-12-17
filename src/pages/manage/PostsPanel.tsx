@@ -8,10 +8,12 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { Page, Post } from '../../api/types';
+import type { Page, Post, PostKind } from '../../api/types';
 import { RichTextEditor } from '../../components/RichTextEditor';
 import { SearchField } from '../../components/SearchField';
 import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
@@ -29,10 +31,13 @@ const empty = {
   content: '',
   coverUrl: '',
   category: '',
+  kind: 'life' as PostKind | '',
   published: false,
 };
 
-function fromPost(post: Post) {
+type Draft = typeof empty;
+
+function fromPost(post: Post): Draft {
   return {
     title: post.title,
     slug: post.slug,
@@ -40,6 +45,7 @@ function fromPost(post: Post) {
     content: post.content ?? '',
     coverUrl: post.coverUrl,
     category: post.category ?? '',
+    kind: post.kind === 'work' ? 'work' : post.kind === 'life' ? 'life' : '',
     published: post.published,
   };
 }
@@ -61,7 +67,7 @@ export function PostsPanel() {
   });
   const [editing, setEditing] = useState<string | null>(null);
   const [draftKey, setDraftKey] = useState<string | 'new' | null>(null);
-  const [draft, setDraft] = useState<typeof empty | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const detail = useQuery({
     queryKey: ['post-edit', editing],
     enabled: editing !== null,
@@ -77,7 +83,7 @@ export function PostsPanel() {
     queryFn: () => getJson<string[]>('/posts/categories?all=1'),
   });
 
-  function patch(next: typeof empty) {
+  function patch(next: Draft) {
     setDraftKey(key);
     setDraft(next);
   }
@@ -144,7 +150,9 @@ export function PostsPanel() {
         items={list.data.items.map((post) => ({
           id: post.id,
           label: post.published ? post.title : t.draftMark(post.title),
-          hint: [post.category, post.summary].filter(Boolean).join(' · '),
+          hint: [post.kind === 'life' ? t.lifePost : post.kind === 'work' ? t.workPost : '', post.category, post.summary]
+            .filter(Boolean)
+            .join(' · '),
           image: post.coverUrl,
           ratio: '4 / 3',
         }))}
@@ -196,6 +204,18 @@ export function PostsPanel() {
             ))}
           </Stack>
         ) : null}
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          value={form.kind}
+          onChange={(_event, kind: PostKind | null) => {
+            if (kind) patch({ ...form, kind });
+          }}
+          aria-label={t.kind}
+        >
+          <ToggleButton value="life">{t.lifePost}</ToggleButton>
+          <ToggleButton value="work">{t.workPost}</ToggleButton>
+        </ToggleButtonGroup>
         <TextField
           label={t.summary}
           value={form.summary}

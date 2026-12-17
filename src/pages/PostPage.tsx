@@ -44,6 +44,9 @@ export function PostPage() {
             {query.data.title}
           </Typography>
           <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center", mb: 2 }}>
+            {query.data.kind === "life" || query.data.kind === "work" ? (
+              <Chip size="small" label={query.data.kind === "life" ? t.lifePost : t.workPost} />
+            ) : null}
             {query.data.category ? <Chip size="small" variant="outlined" label={query.data.category} /> : null}
             <Typography variant="body2" sx={{ color: "text.disabled" }}>
               {formatDate(query.data.publishedAt, locale)}

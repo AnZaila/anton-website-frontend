@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 
 import { getJson } from "../api/client";
-import type { Page, Post } from "../api/types";
+import type { Page, Post, PostKind } from "../api/types";
 import { Cover } from "../components/Cover";
 import { PageHeader } from "../components/PageHeader";
 import { Pager } from "../components/Pager";
@@ -25,6 +25,7 @@ export function PostsPage() {
   const [params, setParams] = useSearchParams();
   const page = pageOf(params);
   const q = params.get("q") ?? "";
+  const kind = params.get("kind") === "life" || params.get("kind") === "work" ? params.get("kind")! : "";
   const category = params.get("category") ?? "";
   const { locale, t, path } = useI18n();
   useTitle(t.posts);
@@ -33,44 +34,53 @@ export function PostsPage() {
     queryFn: () => getJson<string[]>("/posts/categories"),
   });
   const query = useQuery({
-    queryKey: ["posts", "public", q, category, page],
+    queryKey: ["posts", "public", q, kind, category, page],
     queryFn: () => {
       const search = new URLSearchParams({ page: String(page), pageSize: "10" });
       if (q) search.set("q", q);
+      if (kind) search.set("kind", kind);
       if (category) search.set("category", category);
       return getJson<Page<Post>>(`/posts?${search}`);
     },
   });
+  const kindLabel = (value: PostKind) => (value === "life" ? t.lifePost : t.workPost);
 
   return (
     <Stack spacing={2}>
       <PageHeader title={t.posts} />
       <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
-      {(categories.data ?? []).length > 0 ? (
-        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+        <Chip
+          label={t.all}
+          color={kind === "" ? "primary" : "default"}
+          variant={kind === "" ? "filled" : "outlined"}
+          onClick={() => setParams(withFilters(params, { kind: "" }))}
+        />
+        {(["life", "work"] as const).map((item) => (
           <Chip
-            label={t.all}
-            color={category === "" ? "primary" : "default"}
-            variant={category === "" ? "filled" : "outlined"}
-            onClick={() => setParams(withFilters(params, { category: "" }))}
+            key={item}
+            label={kindLabel(item)}
+            color={kind === item ? "primary" : "default"}
+            variant={kind === item ? "filled" : "outlined"}
+            onClick={() => setParams(withFilters(params, { kind: item }))}
           />
-          {categories.data?.map((item) => (
-            <Chip
-              key={item}
-              label={item}
-              color={category === item ? "primary" : "default"}
-              variant={category === item ? "filled" : "outlined"}
-              onClick={() => setParams(withFilters(params, { category: item }))}
-            />
-          ))}
-        </Stack>
-      ) : null}
+        ))}
+        {(categories.data ?? []).map((item) => (
+          <Chip
+            key={item}
+            label={item}
+            color={category === item ? "primary" : "default"}
+            variant={category === item ? "filled" : "outlined"}
+            onClick={() => setParams(withFilters(params, { category: category === item ? "" : item }))}
+          />
+        ))}
+      </Stack>
       {query.isPending ? <CardListSkeleton /> : null}
       {query.isError ? (
         <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
       {query.data && query.data.items.length === 0 ? (
-        <EmptyBlock>{q || category ? t.noMatches : t.noPosts}</EmptyBlock>
+        <EmptyBlock>{q || kind || category ? t.noMatches : t.noPosts}</EmptyBlock>
       ) : null}
       <Box
         sx={{
@@ -102,6 +112,9 @@ export function PostsPage() {
                       {post.title}
                     </Typography>
                     <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+                      {post.kind === "life" || post.kind === "work" ? (
+                        <Chip size="small" label={kindLabel(post.kind)} />
+                      ) : null}
                       {post.category ? <Chip size="small" variant="outlined" label={post.category} /> : null}
                       <Typography variant="body2" sx={{ color: "text.disabled" }}>
                         {formatDate(post.publishedAt, locale)}
