@@ -8,6 +8,7 @@ import { Link, useParams } from "react-router";
 
 import { getJson } from "../api/client";
 import type { Post } from "../api/types";
+import { BackToTop } from "../components/BackToTop";
 import { Cover } from "../components/Cover";
 import { RichText } from "../components/RichTextEditor";
 import { ArticleSkeleton } from "../components/Skeletons";
@@ -55,6 +56,7 @@ export function PostPage() {
             <Cover src={query.data.coverUrl} title={query.data.title} wide />
           ) : null}
           <RichText text={query.data.content ?? ""} />
+          <BackToTop />
         </article>
       ) : null}
     </Stack>
