@@ -45,7 +45,6 @@ export function PlacesPage() {
           label: item.name,
           image: item.images[0],
         }))}
-        activeId={activeId ?? focusId}
         focusId={focusId}
         onOpen={setActiveId}
       />

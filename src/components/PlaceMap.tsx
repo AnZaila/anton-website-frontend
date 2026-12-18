@@ -23,7 +23,6 @@ export function PlaceMap({
   pick = false,
   latitude = null,
   longitude = null,
-  activeId = null,
   focusId = null,
   height = 'min(70vh, 640px)',
   fill = false,
@@ -34,7 +33,6 @@ export function PlaceMap({
   pick?: boolean;
   latitude?: number | null;
   longitude?: number | null;
-  activeId?: string | null;
   focusId?: string | null;
   height?: string;
   fill?: boolean;
@@ -451,16 +449,16 @@ export function PlaceMap({
           />
         ) : null}
         {markers.map((marker) => {
-          const selected = activeId === marker.id;
           return (
             <Box
               key={marker.id}
+              className="place-marker"
               component="button"
               type="button"
               onClick={() => onOpen?.(marker.id)}
               sx={{
                 position: 'absolute',
-                zIndex: selected ? 4 : 3,
+                zIndex: 3,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 0.5,
@@ -469,17 +467,21 @@ export function PlaceMap({
                 p: marker.image ? 0.5 : undefined,
                 px: marker.image ? 0.5 : 1,
                 py: marker.image ? 0.5 : 0.25,
-                border: selected ? 2 : 0,
-                borderColor: 'primary.main',
+                border: 0,
                 borderRadius: marker.image ? 1.5 : 10,
-                bgcolor: marker.image || !selected ? 'background.paper' : 'primary.main',
-                color: marker.image || !selected ? 'text.primary' : 'primary.contrastText',
+                bgcolor: 'background.paper',
+                color: 'text.primary',
                 font: 'inherit',
                 fontSize: 12,
                 lineHeight: 1.4,
                 boxShadow: 2,
                 cursor: 'pointer',
                 transform: 'translate(-50%, calc(-100% - 10px))',
+                '&:hover, &:active, &:focus, &:focus-visible': {
+                  outline: 'none',
+                  bgcolor: 'background.paper',
+                  color: 'text.primary',
+                },
               }}
               style={pointStyle(marker.latitude, marker.longitude)}
             >

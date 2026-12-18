@@ -19,6 +19,13 @@ body {
   outline-offset: 2px;
 }
 
+.place-marker:hover,
+.place-marker:active,
+.place-marker:focus,
+.place-marker:focus-visible {
+  outline: none;
+}
+
 .skip-link {
   position: absolute;
   left: 16px;
