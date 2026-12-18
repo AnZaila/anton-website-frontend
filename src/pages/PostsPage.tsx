@@ -42,7 +42,6 @@ export function PostsPage() {
   return (
     <Stack spacing={2}>
       <PageHeader title={t.posts} />
-      <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
       {tags.length > 0 ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
           <Chip
@@ -62,6 +61,7 @@ export function PostsPage() {
           ))}
         </Stack>
       ) : null}
+      <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
       {query.isPending ? <CardListSkeleton /> : null}
       {query.isError ? (
         <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
