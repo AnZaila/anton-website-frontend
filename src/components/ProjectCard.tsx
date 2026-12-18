@@ -11,8 +11,12 @@ import { lineClamp } from '../utils/lineClamp';
 export function ProjectCard({ project }: { project: Project }) {
   const { path } = useI18n();
   return (
-    <Card variant="outlined" sx={{ height: '100%', minWidth: 0 }}>
-      <CardActionArea component={Link} to={path(`/projects/${project.id}`)}>
+    <Card variant="outlined" sx={{ height: '100%', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+      <CardActionArea
+        component={Link}
+        to={path(`/projects/${project.id}`)}
+        sx={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
+      >
         <CardContent>
           <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600 }}>
             {project.name}
