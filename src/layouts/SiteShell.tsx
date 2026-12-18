@@ -27,6 +27,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { getJson, mediaSrc } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
 import { MenuGlyph } from '../components/MenuGlyph';
+import { NavigationProgress } from '../components/NavigationProgress';
 import { PageAccess } from '../components/PageAccess';
 import { NavSkeleton } from '../components/Skeletons';
 import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
@@ -221,6 +222,7 @@ export function SiteShell() {
         mapFill ? { height: '100vh', display: 'flex', flexDirection: 'column' } : undefined
       }
     >
+      <NavigationProgress />
       <a className="skip-link" href="#content">
         {t.skip}
       </a>

@@ -26,6 +26,22 @@ body {
   outline: none;
 }
 
+#nprogress {
+  pointer-events: none;
+}
+
+#nprogress .bar {
+  background: var(--mui-palette-primary-main, #1976d2);
+  height: 2px;
+  z-index: 2000;
+}
+
+#nprogress .peg {
+  box-shadow:
+    0 0 10px var(--mui-palette-primary-main, #1976d2),
+    0 0 5px var(--mui-palette-primary-main, #1976d2);
+}
+
 .skip-link {
   position: absolute;
   left: 16px;
