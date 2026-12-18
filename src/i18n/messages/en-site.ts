@@ -2,6 +2,7 @@ import type { SiteMessages } from "./zh-site";
 
 export const enSite: SiteMessages = {
   skip: "Skip to content",
+  backToTop: "Back to top",
   nav: "Main",
   openMenu: "Open menu",
   closeMenu: "Close menu",

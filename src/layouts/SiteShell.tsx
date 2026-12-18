@@ -26,6 +26,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { getJson, mediaSrc } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
+import { BackToTop } from '../components/BackToTop';
 import { MenuGlyph } from '../components/MenuGlyph';
 import { NavigationProgress } from '../components/NavigationProgress';
 import { PageAccess } from '../components/PageAccess';
@@ -408,6 +409,7 @@ export function SiteShell() {
       >
         <PageAccess />
       </Container>
+      {mapFill ? null : <BackToTop />}
       {mapFill ? null : (
         <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', py: 3 }}>
           <Container maxWidth="lg">

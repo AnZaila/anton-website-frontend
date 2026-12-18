@@ -1,5 +1,6 @@
 export const zhSite = {
   skip: '跳到内容',
+  backToTop: '回到顶部',
   nav: '主导航',
   openMenu: '打开菜单',
   closeMenu: '关闭菜单',
