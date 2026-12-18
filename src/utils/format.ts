@@ -1,4 +1,9 @@
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+
+import { getJson } from '../api/client';
+import type { Profile } from '../api/types';
+import { useI18n } from '../i18n';
 
 export function intlLocale(locale: 'zh' | 'en'): string {
   return locale === 'en' ? 'en-US' : 'zh-CN';
@@ -34,10 +39,17 @@ export function formatDate(value: string, locale: 'zh' | 'en' = 'zh'): string {
   }).format(date);
 }
 
-export function useTitle(title: string): void {
+export function useTitle(page = ''): void {
+  const { t } = useI18n();
+  const profile = useQuery({
+    queryKey: ['profile'],
+    queryFn: () => getJson<Profile>('/profile'),
+  });
+  const site = profile.data?.name?.trim() || t.siteName;
   useEffect(() => {
-    document.title = title;
-  }, [title]);
+    const label = page.trim();
+    document.title = label ? `${site} · ${label}` : site;
+  }, [site, page]);
 }
 
 export function formatScore(value: number): string {

@@ -22,7 +22,7 @@ export function HomePage() {
     queryFn: () => getJson<HomePayload>('/home'),
   });
   const { t } = useI18n();
-  useTitle(query.data ? query.data.profile.name : t.siteName);
+  useTitle();
   const [category, setCategory] = useState('');
 
   if (query.isPending) return <HomeSkeleton />;
