@@ -2,6 +2,8 @@ import type { ReactElement } from 'react';
 import { Navigate, createBrowserRouter, RouterProvider } from 'react-router';
 
 import { SiteShell } from '../layouts/SiteShell';
+import { ArcadeGamePage } from '../pages/ArcadeGamePage';
+import { ArcadePage } from '../pages/ArcadePage';
 import { ForbiddenPage } from '../pages/ForbiddenPage';
 import { HomePage } from '../pages/HomePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
@@ -63,6 +65,8 @@ function publicPages() {
     page('anime/:id', <ShelfDetailPage kind="anime" />, ['anime:view', 'anime:write']),
     page('places', <PlacesPage />, ['places:view', 'places:write']),
     page('resume', <ResumePage />, ['resume:view', 'resume:write']),
+    { path: 'arcade', element: <ArcadePage /> },
+    { path: 'arcade/:slug', element: <ArcadeGamePage /> },
     { path: '403', element: <ForbiddenPage /> },
   ];
 }

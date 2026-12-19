@@ -1,0 +1,49 @@
+import { lazy, Suspense } from 'react';
+import Box from '@mui/material/Box';
+import Skeleton from '@mui/material/Skeleton';
+import Stack from '@mui/material/Stack';
+import { Navigate, useParams } from 'react-router';
+
+import { useI18n } from '../i18n';
+import { useTitle } from '../utils/format';
+
+const Game2048 = lazy(() => import('../components/arcade/games/Game2048'));
+const SnakeGame = lazy(() => import('../components/arcade/games/SnakeGame'));
+const MinesweeperGame = lazy(() => import('../components/arcade/games/MinesweeperGame'));
+const SuikaGame = lazy(() => import('../components/arcade/games/SuikaGame'));
+
+function ArcadeLoading() {
+  return (
+    <Stack spacing={2.5} sx={{ maxWidth: 820, mx: 'auto', width: '100%' }}>
+      <Skeleton variant="rounded" width={140} height={36} />
+      <Skeleton variant="rounded" height={520} />
+    </Stack>
+  );
+}
+
+export function ArcadeGamePage() {
+  const { slug = '' } = useParams();
+  const { t, path } = useI18n();
+
+  const titles: Record<string, string | undefined> = {
+    '2048': t.arcade2048Title,
+    snake: t.arcadeSnakeTitle,
+    minesweeper: t.arcadeMinesTitle,
+    suika: t.arcadeSuikaTitle,
+  };
+  const pageTitle = titles[slug];
+  useTitle(pageTitle ? `${pageTitle} · ${t.arcade}` : t.arcade);
+
+  if (!pageTitle) return <Navigate to={path('/arcade')} replace />;
+
+  return (
+    <Box>
+      <Suspense fallback={<ArcadeLoading />}>
+        {slug === '2048' ? <Game2048 /> : null}
+        {slug === 'snake' ? <SnakeGame /> : null}
+        {slug === 'minesweeper' ? <MinesweeperGame /> : null}
+        {slug === 'suika' ? <SuikaGame /> : null}
+      </Suspense>
+    </Box>
+  );
+}

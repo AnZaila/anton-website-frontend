@@ -1,10 +1,12 @@
 import NorthEastRoundedIcon from '@mui/icons-material/NorthEastRounded';
+import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
 import CardContent from '@mui/material/CardContent';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { alpha } from '@mui/material/styles';
 import { Link } from 'react-router';
 
 import type { Anime, Game, Place, Post } from '../api/types';
@@ -82,6 +84,39 @@ export function HomeAside({
     <Stack spacing={2}>
       <WeatherNow />
       <NowCards />
+      <Card variant="outlined" className="interactive-card" onMouseMove={handleSpotlightMove}>
+        <CardActionArea component={Link} to={path('/arcade')} sx={{ display: 'block' }}>
+          <Stack direction="row" spacing={1.5} sx={{ p: 1.5, alignItems: 'center' }}>
+            <Box
+              sx={(theme) => ({
+                width: 44,
+                height: 44,
+                flexShrink: 0,
+                borderRadius: 2.25,
+                display: 'grid',
+                placeItems: 'center',
+                color: 'primary.main',
+                bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.18 : 0.1),
+                transition: 'transform 260ms var(--ease-out-expo)',
+                '.interactive-card:hover &': { transform: 'scale(1.07)' },
+              })}
+            >
+              <SportsEsportsOutlinedIcon fontSize="small" />
+            </Box>
+            <Stack spacing={0.2} sx={{ minWidth: 0, flex: 1 }}>
+              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {t.arcade}
+                </Typography>
+                <NorthEastRoundedIcon className="hover-arrow" sx={{ fontSize: 14, color: 'text.secondary' }} />
+              </Stack>
+              <Typography variant="caption" color="text.secondary" sx={lineClamp(1)}>
+                {t.arcadeAsideHint}
+              </Typography>
+            </Stack>
+          </Stack>
+        </CardActionArea>
+      </Card>
       {playing ? (
         <ShelfPeek
           label={t.gameStatus.playing}
