@@ -110,11 +110,17 @@ const theme = createTheme({
           },
           ...t.applyStyles('light', {
             '&.MuiPaper-outlined': {
+              backgroundColor: 'rgba(255, 255, 255, 0.86)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
               boxShadow: '0 1px 2px rgba(24, 24, 27, 0.03)',
             },
           }),
           ...t.applyStyles('dark', {
             '&.MuiPaper-outlined': {
+              backgroundColor: 'rgba(19, 21, 27, 0.8)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
               boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.04)',
             },
           }),

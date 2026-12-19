@@ -74,9 +74,12 @@ export function HomePage() {
                 borderRadius: 3,
                 border: 1,
                 borderColor: 'divider',
-                bgcolor: 'background.paper',
+                bgcolor: 'rgba(255, 255, 255, 0.86)',
+                backdropFilter: 'blur(8px)',
+                WebkitBackdropFilter: 'blur(8px)',
                 boxShadow: '0 1px 2px rgba(24, 24, 27, 0.03), 0 12px 32px -20px rgba(24, 24, 27, 0.12)',
                 ...theme.applyStyles('dark', {
+                  bgcolor: 'rgba(19, 21, 27, 0.8)',
                   boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 16px 40px -24px rgba(0, 0, 0, 0.7)',
                 }),
               })}

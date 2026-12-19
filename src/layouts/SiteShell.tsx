@@ -30,6 +30,7 @@ import type { MenuItem, Profile } from '../api/types';
 import { MenuGlyph } from '../components/MenuGlyph';
 import { NavigationProgress } from '../components/NavigationProgress';
 import { PageAccess } from '../components/PageAccess';
+import { ParticleCanvas } from '../components/ParticleCanvas';
 import { NavSkeleton } from '../components/Skeletons';
 import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
 import { childMenus, currentItem, navMenus, sameBranch } from '../utils/menus';
@@ -350,7 +351,12 @@ export function SiteShell() {
           : { minHeight: '100vh', display: 'flex', flexDirection: 'column', position: 'relative' }
       }
     >
-      {mapFill ? null : <Box className="site-ambient" aria-hidden="true" />}
+      {mapFill ? null : (
+        <>
+          <Box className="site-ambient" aria-hidden="true" />
+          <ParticleCanvas />
+        </>
+      )}
       <NavigationProgress />
       <a className="skip-link" href="#content">
         {t.skip}
