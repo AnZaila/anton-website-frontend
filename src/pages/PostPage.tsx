@@ -70,10 +70,10 @@ export function PostPage() {
               ) : null}
             </Stack>
             <RichText text={query.data.content ?? ""} />
-            <BackToTop />
           </Box>
         ) : null}
       </Stack>
+      {query.data ? <BackToTop /> : null}
     </Box>
   );
 }

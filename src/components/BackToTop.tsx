@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
+import Portal from '@mui/material/Portal';
 
 import { useI18n } from '../i18n';
 
@@ -79,22 +80,23 @@ export function BackToTop() {
   }
 
   return (
-    <Box
-      sx={{
-        position: 'fixed',
-        right: { xs: 16, sm: 28 },
-        bottom: { xs: 24, sm: 44 },
-        zIndex: 30,
-        width: SIZE,
-        height: SIZE,
-        opacity: visible ? 1 : 0,
-        transform: visible ? 'translateY(0) scale(1)' : 'translateY(14px) scale(0.86)',
-        pointerEvents: visible ? 'auto' : 'none',
-        transition:
-          'opacity 260ms ease, transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
-        '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
-      }}
-    >
+    <Portal>
+      <Box
+        sx={{
+          position: 'fixed',
+          right: { xs: 16, sm: 28 },
+          bottom: { xs: 24, sm: 44 },
+          zIndex: 1100,
+          width: SIZE,
+          height: SIZE,
+          opacity: visible ? 1 : 0,
+          transform: visible ? 'translateY(0) scale(1)' : 'translateY(14px) scale(0.86)',
+          pointerEvents: visible ? 'auto' : 'none',
+          transition:
+            'opacity 260ms ease, transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
+          '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+        }}
+      >
       <svg
         width={SIZE}
         height={SIZE}
@@ -151,6 +153,7 @@ export function BackToTop() {
       >
         <KeyboardArrowUpIcon fontSize="small" />
       </IconButton>
-    </Box>
+      </Box>
+    </Portal>
   );
 }
