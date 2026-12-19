@@ -8,17 +8,24 @@ export type ArcadeGameId =
   | 'tetris'
   | 'breakout'
   | 'memory'
-  | 'reaction';
+  | 'reaction'
+  | 'gomoku'
+  | 'flappy'
+  | 'sokoban'
+  | 'invaders';
 
-export type ScoreGameId = '2048' | 'snake' | 'suika' | 'tetris' | 'breakout';
+export type ScoreGameId = '2048' | 'snake' | 'suika' | 'tetris' | 'breakout' | 'flappy' | 'invaders';
 export type MinesweeperLevel = 'easy' | 'medium' | 'hard';
 export type MemoryLevel = '4x4' | '6x4';
+export type GomokuDifficulty = 'easy' | 'medium' | 'hard';
 
 type ArcadeData = {
   bestScores: Record<ScoreGameId, number>;
   bestTimes: Partial<Record<MinesweeperLevel, number>>;
   bestMemoryMoves: Partial<Record<MemoryLevel, number>>;
   bestReactionMs: number | null;
+  gomokuWins: number;
+  sokobanCleared: number[];
   soundEnabled: boolean;
   lastPlayed: ArcadeGameId | null;
 };
@@ -31,6 +38,8 @@ const DEFAULT_SCORES: Record<ScoreGameId, number> = {
   suika: 0,
   tetris: 0,
   breakout: 0,
+  flappy: 0,
+  invaders: 0,
 };
 
 const DEFAULT_DATA: ArcadeData = {
@@ -38,6 +47,8 @@ const DEFAULT_DATA: ArcadeData = {
   bestTimes: {},
   bestMemoryMoves: {},
   bestReactionMs: null,
+  gomokuWins: 0,
+  sokobanCleared: [],
   soundEnabled: true,
   lastPlayed: null,
 };
@@ -51,6 +62,10 @@ const VALID_GAMES: ReadonlySet<string> = new Set<ArcadeGameId>([
   'breakout',
   'memory',
   'reaction',
+  'gomoku',
+  'flappy',
+  'sokoban',
+  'invaders',
 ]);
 
 function readNumber(value: unknown, fallback = 0): number {
@@ -66,6 +81,7 @@ function loadArcade(): ArcadeData {
         bestScores: { ...DEFAULT_SCORES },
         bestTimes: {},
         bestMemoryMoves: {},
+        sokobanCleared: [],
       };
     }
     const scores = (raw.bestScores && typeof raw.bestScores === 'object'
@@ -97,6 +113,10 @@ function loadArcade(): ArcadeData {
         ? raw.bestReactionMs
         : null;
 
+    const sokobanCleared = Array.isArray(raw.sokobanCleared)
+      ? [...new Set(raw.sokobanCleared.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0))]
+      : [];
+
     return {
       bestScores: {
         '2048': readNumber(scores['2048']),
@@ -104,10 +124,14 @@ function loadArcade(): ArcadeData {
         suika: readNumber(scores.suika),
         tetris: readNumber(scores.tetris),
         breakout: readNumber(scores.breakout),
+        flappy: readNumber(scores.flappy),
+        invaders: readNumber(scores.invaders),
       },
       bestTimes,
       bestMemoryMoves,
       bestReactionMs,
+      gomokuWins: readNumber(raw.gomokuWins),
+      sokobanCleared,
       soundEnabled: typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : true,
       lastPlayed:
         typeof raw.lastPlayed === 'string' && VALID_GAMES.has(raw.lastPlayed)
@@ -120,6 +144,7 @@ function loadArcade(): ArcadeData {
       bestScores: { ...DEFAULT_SCORES },
       bestTimes: {},
       bestMemoryMoves: {},
+      sokobanCleared: [],
     };
   }
 }
@@ -137,6 +162,8 @@ type ArcadeStore = ArcadeData & {
   recordTime: (level: MinesweeperLevel, seconds: number) => boolean;
   recordMemoryMoves: (level: MemoryLevel, moves: number) => boolean;
   recordReactionMs: (ms: number) => boolean;
+  recordGomokuWin: () => number;
+  recordSokobanClear: (levelIndex: number) => boolean;
   markPlayed: (game: ArcadeGameId) => void;
   setSoundEnabled: (enabled: boolean) => void;
 };
@@ -149,6 +176,8 @@ function snapshot(state: ArcadeStore, patch: Partial<ArcadeData>): ArcadeData {
     bestTimes: patch.bestTimes ?? state.bestTimes,
     bestMemoryMoves: patch.bestMemoryMoves ?? state.bestMemoryMoves,
     bestReactionMs: patch.bestReactionMs !== undefined ? patch.bestReactionMs : state.bestReactionMs,
+    gomokuWins: patch.gomokuWins ?? state.gomokuWins,
+    sokobanCleared: patch.sokobanCleared ?? state.sokobanCleared,
     soundEnabled: patch.soundEnabled ?? state.soundEnabled,
     lastPlayed: patch.lastPlayed !== undefined ? patch.lastPlayed : state.lastPlayed,
   };
@@ -195,6 +224,27 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     const next = snapshot(get(), {
       bestReactionMs: ms,
       lastPlayed: 'reaction',
+    });
+    saveArcade(next);
+    set(next);
+    return true;
+  },
+  recordGomokuWin: () => {
+    const nextWins = get().gomokuWins + 1;
+    const next = snapshot(get(), {
+      gomokuWins: nextWins,
+      lastPlayed: 'gomoku',
+    });
+    saveArcade(next);
+    set(next);
+    return nextWins;
+  },
+  recordSokobanClear: (levelIndex) => {
+    if (get().sokobanCleared.includes(levelIndex)) return false;
+    const nextCleared = [...get().sokobanCleared, levelIndex].sort((a, b) => a - b);
+    const next = snapshot(get(), {
+      sokobanCleared: nextCleared,
+      lastPlayed: 'sokoban',
     });
     saveArcade(next);
     set(next);
