@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import CloseIcon from '@mui/icons-material/Close';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import GitHubIcon from '@mui/icons-material/GitHub';
@@ -44,9 +45,21 @@ function SiteMark({ name, logo, compact = false }: { name: string; logo: string;
         component="img"
         src={mediaSrc(logo)}
         alt=""
-        sx={{ width: compact ? 24 : 32, height: compact ? 24 : 32, objectFit: 'contain', flexShrink: 0 }}
+        sx={{
+          width: compact ? 22 : 30,
+          height: compact ? 22 : 30,
+          objectFit: 'contain',
+          flexShrink: 0,
+          borderRadius: 1,
+          transition: 'transform 260ms var(--ease-out-expo)',
+          'a:hover &': { transform: 'scale(1.06) rotate(-3deg)' },
+        }}
       />
-      <Typography variant={compact ? 'body1' : 'h6'} color={compact ? 'text.secondary' : 'inherit'} sx={{ fontWeight: compact ? 400 : 600 }}>
+      <Typography
+        variant={compact ? 'body2' : 'h6'}
+        color={compact ? 'text.secondary' : 'inherit'}
+        sx={{ fontWeight: compact ? 500 : 700, letterSpacing: '-0.02em' }}
+      >
         {name}
       </Typography>
     </Stack>
@@ -60,6 +73,22 @@ function linkProps(path: string, locale: Locale) {
   }
   return {};
 }
+
+const navButtonSx = {
+  borderRadius: 999,
+  px: 1.5,
+  py: 0.75,
+  minHeight: 36,
+  position: 'relative',
+  zIndex: 1,
+  fontWeight: 500,
+  '&[aria-current="page"]': {
+    fontWeight: 600,
+  },
+  '&:hover': {
+    bgcolor: 'action.hover',
+  },
+} as const;
 
 function NavBranch({
   item,
@@ -83,6 +112,7 @@ function NavBranch({
         color={selected ? 'primary' : 'inherit'}
         startIcon={<MenuGlyph name={item.icon} />}
         aria-current={selected ? 'page' : undefined}
+        sx={navButtonSx}
       >
         {label}
       </Button>
@@ -93,17 +123,25 @@ function NavBranch({
       <Button
         color={selected ? 'primary' : 'inherit'}
         startIcon={<MenuGlyph name={item.icon} />}
-        endIcon={<ArrowDropDownOutlinedIcon />}
+        endIcon={
+          <ArrowDropDownOutlinedIcon
+            sx={{
+              transition: 'transform 220ms var(--ease-out-expo)',
+              transform: anchor ? 'rotate(180deg)' : 'none',
+            }}
+          />
+        }
         aria-haspopup="true"
         aria-expanded={anchor ? true : undefined}
         aria-current={selected ? 'page' : undefined}
         onClick={(event) => setAnchor(event.currentTarget)}
+        sx={navButtonSx}
       >
         {label}
       </Button>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
         {item.path ? (
-          <NavMenuItem {...linkProps(item.path, locale)} onClick={() => setAnchor(null)}>
+          <NavMenuItem {...linkProps(item.path, locale)} onClick={() => setAnchor(null)} sx={{ borderRadius: 1.5, mx: 0.5 }}>
             {label}
           </NavMenuItem>
         ) : null}
@@ -113,6 +151,7 @@ function NavBranch({
             {...linkProps(child.path, locale)}
             selected={child.id === current?.id}
             onClick={() => setAnchor(null)}
+            sx={{ borderRadius: 1.5, mx: 0.5 }}
           >
             {menuLabel(locale, child)}
           </NavMenuItem>
@@ -144,10 +183,10 @@ function DrawerBranch({
         <ListItemButton
           {...linkProps(item.path, locale)}
           selected={item.id === current?.id}
-          sx={{ pl: 2 + depth * 2 }}
+          sx={{ pl: 2 + depth * 2, mx: 1, my: 0.25, borderRadius: 2 }}
           onClick={onClose}
         >
-          <ListItemIcon>
+          <ListItemIcon sx={{ minWidth: 36 }}>
             <MenuGlyph name={item.icon} />
           </ListItemIcon>
           <ListItemText primary={menuLabel(locale, item)} />
@@ -172,6 +211,13 @@ export function SiteShell() {
   const { locale, t } = useI18n();
   const { mode, setMode } = useColorScheme();
   const [menuOpen, setMenuOpen] = useState(false);
+  const navRef = useRef<HTMLDivElement>(null);
+  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
   const profile = useQuery({
     queryKey: ['profile'],
     queryFn: () => getJson<Profile>('/profile'),
@@ -189,6 +235,33 @@ export function SiteShell() {
   const mapFill = bare === '/places';
   const [raised, setRaised] = useState(false);
   const lifted = raised || mapFill;
+
+  const measureIndicator = useCallback(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!active || active.offsetWidth === 0) {
+      setIndicator((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+      return;
+    }
+    setIndicator({
+      left: active.offsetLeft,
+      width: active.offsetWidth,
+      ready: true,
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    measureIndicator();
+  }, [measureIndicator, current?.id, locale, items.length, menus.isPending]);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const observer = new ResizeObserver(measureIndicator);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [measureIndicator]);
 
   useEffect(() => {
     const previous = history.scrollRestoration;
@@ -230,12 +303,54 @@ export function SiteShell() {
     link.href = href;
   }, [profile.data?.logoUrl, profile.data?.updatedAt]);
 
+  function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
+    const next = dark ? 'light' : 'dark';
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => { ready: Promise<void> };
+    };
+    if (!doc.startViewTransition || reduced) {
+      setMode(next);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX || rect.left + rect.width / 2;
+    const y = event.clientY || rect.top + rect.height / 2;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+    const transition = doc.startViewTransition(() => {
+      flushSync(() => {
+        setMode(next);
+      });
+    });
+    void transition.ready.then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${endRadius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 480,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          pseudoElement: '::view-transition-new(root)',
+        },
+      );
+    });
+  }
+
   return (
     <Box
       sx={
-        mapFill ? { height: '100vh', display: 'flex', flexDirection: 'column' } : undefined
+        mapFill
+          ? { height: '100vh', display: 'flex', flexDirection: 'column', position: 'relative' }
+          : { minHeight: '100vh', display: 'flex', flexDirection: 'column', position: 'relative' }
       }
     >
+      {mapFill ? null : <Box className="site-ambient" aria-hidden="true" />}
       <NavigationProgress />
       <a className="skip-link" href="#content">
         {t.skip}
@@ -264,22 +379,23 @@ export function SiteShell() {
             width: lifted
               ? { xs: 'calc(100% - 16px)', sm: 'min(1120px, calc(100% - 24px))' }
               : { xs: 'calc(100% - 16px)', md: 'min(1280px, calc(100% - 48px))' },
-            px: lifted ? { xs: 1, sm: 1.5 } : { xs: 2, md: 3 },
+            px: lifted ? { xs: 1.25, sm: 1.75 } : { xs: 2, md: 3 },
             borderRadius: 999,
             border: '1px solid',
             borderColor: lifted ? 'divider' : 'transparent',
-            bgcolor: lifted ? 'rgba(var(--mui-palette-background-paperChannel) / 0.25)' : 'transparent',
-            backdropFilter: lifted ? 'blur(12px)' : 'blur(0px)',
-            WebkitBackdropFilter: lifted ? 'blur(12px)' : 'blur(0px)',
+            bgcolor: lifted ? 'var(--surface-elevated)' : 'transparent',
+            backdropFilter: lifted ? 'blur(18px) saturate(180%)' : 'blur(0px)',
+            WebkitBackdropFilter: lifted ? 'blur(18px) saturate(180%)' : 'blur(0px)',
             boxShadow: lifted
-              ? '0 1px 2px rgba(21, 21, 21, 0.04), 0 8px 24px -8px rgba(21, 21, 21, 0.16)'
-              : '0 1px 2px rgba(21, 21, 21, 0), 0 8px 24px -8px rgba(21, 21, 21, 0)',
+              ? '0 1px 2px rgba(24, 24, 27, 0.04), 0 12px 32px -12px rgba(24, 24, 27, 0.16)'
+              : '0 1px 2px rgba(24, 24, 27, 0), 0 12px 32px -12px rgba(24, 24, 27, 0)',
             transition:
               'margin-top 500ms cubic-bezier(0.22, 1, 0.36, 1), height 500ms cubic-bezier(0.22, 1, 0.36, 1), width 500ms cubic-bezier(0.22, 1, 0.36, 1), padding 500ms cubic-bezier(0.22, 1, 0.36, 1), background-color 500ms cubic-bezier(0.22, 1, 0.36, 1), border-color 500ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 500ms cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 500ms cubic-bezier(0.22, 1, 0.36, 1)',
             '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
             ...theme.applyStyles('dark', {
+              borderColor: lifted ? 'rgba(255, 255, 255, 0.1)' : 'transparent',
               boxShadow: lifted
-                ? '0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -8px rgba(0, 0, 0, 0.55)'
+                ? 'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 32px -10px rgba(0, 0, 0, 0.65)'
                 : 'none',
             }),
           })}
@@ -296,8 +412,10 @@ export function SiteShell() {
               </Box>
             )}
             <Stack
+              ref={navRef}
               component="nav"
               direction="row"
+              spacing={0.5}
               aria-label={t.nav}
               sx={{
                 display: 'none',
@@ -310,6 +428,25 @@ export function SiteShell() {
                 '& .MuiButton-root': { whiteSpace: 'nowrap', flexShrink: 0 },
               }}
             >
+              <Box
+                aria-hidden="true"
+                sx={{
+                  position: 'absolute',
+                  top: 0,
+                  bottom: 0,
+                  left: 0,
+                  borderRadius: 999,
+                  bgcolor: 'action.selected',
+                  pointerEvents: 'none',
+                  zIndex: 0,
+                  opacity: indicator.ready ? 1 : 0,
+                  width: indicator.width,
+                  transform: `translateX(${indicator.left}px)`,
+                  transition:
+                    'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+                  '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+                }}
+              />
               {menus.isPending ? <NavSkeleton /> : null}
               {items
                 .filter((item) => item.parentId == null)
@@ -321,19 +458,34 @@ export function SiteShell() {
             <IconButton
               color="inherit"
               aria-label={dark ? t.themeToLight : t.themeToDark}
-              onClick={() => setMode(dark ? 'light' : 'dark')}
+              onClick={toggleTheme}
+              sx={{
+                '& svg': {
+                  transition: 'transform 380ms var(--ease-spring)',
+                },
+                '&:hover svg': {
+                  transform: 'rotate(20deg) scale(1.08)',
+                },
+              }}
             >
-              {dark ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
+              {dark ? <LightModeOutlinedIcon fontSize="small" /> : <DarkModeOutlinedIcon fontSize="small" />}
             </IconButton>
             <Button
               color="inherit"
               aria-label={t.switchLang}
               onClick={() => navigate(switchedPath(location.pathname, location.search, location.hash))}
-              sx={{ minWidth: 40, px: 1, fontWeight: 700 }}
+              sx={{
+                minWidth: 38,
+                px: 1,
+                borderRadius: 999,
+                fontWeight: 700,
+                fontFamily: 'var(--font-mono)',
+                fontSize: '0.8rem',
+              }}
             >
               {t.switchMark}
             </Button>
-            {profile.isPending ? <Skeleton variant="circular" width={40} height={40} /> : null}
+            {profile.isPending ? <Skeleton variant="circular" width={36} height={36} /> : null}
             {profile.data?.github ? (
               <IconButton
                 component="a"
@@ -343,7 +495,7 @@ export function SiteShell() {
                 color="inherit"
                 aria-label="GitHub"
               >
-                <GitHubIcon />
+                <GitHubIcon fontSize="small" />
               </IconButton>
             ) : null}
             <IconButton
@@ -362,15 +514,24 @@ export function SiteShell() {
             anchor="right"
             open={menuOpen}
             onClose={() => setMenuOpen(false)}
-            slotProps={{ paper: { sx: { width: 'min(20rem, 100%)' } } }}
+            slotProps={{
+              paper: {
+                sx: {
+                  width: 'min(20rem, 100%)',
+                  backgroundImage: 'none',
+                  borderLeft: 1,
+                  borderColor: 'divider',
+                },
+              },
+            }}
           >
-            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1 }}>
+            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1.5 }}>
               {profile.isPending ? <Skeleton width={120} height={32} /> : <SiteMark name={name} logo={logo} />}
               <IconButton aria-label={t.closeMenu} onClick={() => setMenuOpen(false)}>
                 <CloseIcon />
               </IconButton>
             </Stack>
-            <List aria-label={t.nav}>
+            <List aria-label={t.nav} sx={{ pt: 0.5 }}>
               {menus.isPending
                 ? Array.from({ length: 6 }, (_, index) => (
                     <ListItemButton key={index} disabled>
@@ -402,23 +563,27 @@ export function SiteShell() {
         disableGutters={mapFill}
         sx={
           mapFill
-            ? { flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', p: 0 }
-            : { pt: { xs: 13, sm: 15 }, pb: 4 }
+            ? { flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', p: 0, position: 'relative', zIndex: 1 }
+            : { flex: 1, pt: { xs: 13, sm: 15 }, pb: 8, position: 'relative', zIndex: 1 }
         }
       >
         <PageAccess />
       </Container>
       {mapFill ? null : (
-        <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', py: 3 }}>
+        <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', py: 3.5, position: 'relative', zIndex: 1 }}>
           <Container maxWidth="lg">
             <Stack spacing={1.5}>
-              <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={2}
+                sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
+              >
                 {profile.isPending ? (
                   <Skeleton width={72} />
                 ) : (
                   <SiteMark name={profile.data?.name ?? ''} logo={logo} compact />
                 )}
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                   {profile.data?.github ? (
                     <IconButton
                       component="a"
@@ -426,16 +591,25 @@ export function SiteShell() {
                       target="_blank"
                       rel="noreferrer"
                       aria-label="GitHub"
+                      size="small"
+                      sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
                     >
-                      <GitHubIcon />
+                      <GitHubIcon fontSize="small" />
                     </IconButton>
                   ) : null}
                   {profile.data?.email ? (
                     <Typography
                       component="a"
                       href={`mailto:${profile.data.email}`}
+                      variant="body2"
                       color="text.secondary"
-                      sx={{ textDecoration: 'none' }}
+                      sx={{
+                        textDecoration: 'none',
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '0.82rem',
+                        transition: 'color 180ms ease',
+                        '&:hover': { color: 'primary.main' },
+                      }}
                     >
                       {profile.data.email}
                     </Typography>
@@ -447,9 +621,14 @@ export function SiteShell() {
                 href="https://beian.miit.gov.cn/"
                 target="_blank"
                 rel="noreferrer"
-                variant="body2"
-                color="text.secondary"
-                sx={{ alignSelf: 'center', textDecoration: 'none' }}
+                variant="caption"
+                color="text.disabled"
+                sx={{
+                  alignSelf: 'center',
+                  textDecoration: 'none',
+                  transition: 'color 180ms ease',
+                  '&:hover': { color: 'text.secondary' },
+                }}
               >
                 湘ICP备2026062852号-1
               </Typography>
