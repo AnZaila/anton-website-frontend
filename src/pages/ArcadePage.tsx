@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react';
+import BoltRoundedIcon from '@mui/icons-material/BoltRounded';
 import BubbleChartRoundedIcon from '@mui/icons-material/BubbleChartRounded';
+import ExtensionRoundedIcon from '@mui/icons-material/ExtensionRounded';
 import FlagRoundedIcon from '@mui/icons-material/FlagRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import NorthEastRoundedIcon from '@mui/icons-material/NorthEastRounded';
 import RouteRoundedIcon from '@mui/icons-material/RouteRounded';
+import StyleRoundedIcon from '@mui/icons-material/StyleRounded';
+import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
@@ -35,8 +39,13 @@ export function ArcadePage() {
   useTitle(t.arcade);
   const bestScores = useArcadeStore((state) => state.bestScores);
   const bestTimes = useArcadeStore((state) => state.bestTimes);
+  const bestMemoryMoves = useArcadeStore((state) => state.bestMemoryMoves);
+  const bestReactionMs = useArcadeStore((state) => state.bestReactionMs);
 
   const fastestMine = [bestTimes.easy, bestTimes.medium, bestTimes.hard].find(
+    (item): item is number => typeof item === 'number' && item > 0,
+  );
+  const fewestMoves = [bestMemoryMoves['4x4'], bestMemoryMoves['6x4']].find(
     (item): item is number => typeof item === 'number' && item > 0,
   );
 
@@ -66,7 +75,7 @@ export function ArcadePage() {
       genre: t.arcadeGenreLogic,
       accent: '#059669',
       icon: <FlagRoundedIcon sx={{ fontSize: 26 }} />,
-      record: fastestMine != null ? t.arcadeBestBadge(`${fastestMine}s`) : null,
+      record: fastestMine != null ? t.arcadeBestFastBadge(`${fastestMine}s`) : null,
     },
     {
       id: 'suika',
@@ -76,6 +85,42 @@ export function ArcadePage() {
       accent: '#D97706',
       icon: <BubbleChartRoundedIcon sx={{ fontSize: 26 }} />,
       record: bestScores.suika > 0 ? t.arcadeBestBadge(bestScores.suika) : null,
+    },
+    {
+      id: 'tetris',
+      title: t.arcadeTetrisTitle,
+      desc: t.arcadeTetrisDesc,
+      genre: t.arcadeGenreBlocks,
+      accent: '#0891B2',
+      icon: <ExtensionRoundedIcon sx={{ fontSize: 26 }} />,
+      record: bestScores.tetris > 0 ? t.arcadeBestBadge(bestScores.tetris) : null,
+    },
+    {
+      id: 'breakout',
+      title: t.arcadeBreakoutTitle,
+      desc: t.arcadeBreakoutDesc,
+      genre: t.arcadeGenreBreakout,
+      accent: '#7C3AED',
+      icon: <ViewModuleRoundedIcon sx={{ fontSize: 26 }} />,
+      record: bestScores.breakout > 0 ? t.arcadeBestBadge(bestScores.breakout) : null,
+    },
+    {
+      id: 'memory',
+      title: t.arcadeMemoryTitle,
+      desc: t.arcadeMemoryDesc,
+      genre: t.arcadeGenreMemory,
+      accent: '#EC4899',
+      icon: <StyleRoundedIcon sx={{ fontSize: 26 }} />,
+      record: fewestMoves != null ? t.arcadeBestFastBadge(`${fewestMoves}`) : null,
+    },
+    {
+      id: 'reaction',
+      title: t.arcadeReactionTitle,
+      desc: t.arcadeReactionDesc,
+      genre: t.arcadeGenreReflex,
+      accent: '#10B981',
+      icon: <BoltRoundedIcon sx={{ fontSize: 26 }} />,
+      record: bestReactionMs != null ? t.arcadeBestFastBadge(`${bestReactionMs}ms`) : null,
     },
   ];
 
@@ -92,7 +137,7 @@ export function ArcadePage() {
         className="reveal-up"
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+          gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
           gap: 2.25,
         }}
       >

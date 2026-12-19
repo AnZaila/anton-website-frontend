@@ -11,6 +11,10 @@ const Game2048 = lazy(() => import('../components/arcade/games/Game2048'));
 const SnakeGame = lazy(() => import('../components/arcade/games/SnakeGame'));
 const MinesweeperGame = lazy(() => import('../components/arcade/games/MinesweeperGame'));
 const SuikaGame = lazy(() => import('../components/arcade/games/SuikaGame'));
+const TetrisGame = lazy(() => import('../components/arcade/games/TetrisGame'));
+const BreakoutGame = lazy(() => import('../components/arcade/games/BreakoutGame'));
+const MemoryGame = lazy(() => import('../components/arcade/games/MemoryGame'));
+const ReactionGame = lazy(() => import('../components/arcade/games/ReactionGame'));
 
 function ArcadeLoading() {
   return (
@@ -30,6 +34,10 @@ export function ArcadeGamePage() {
     snake: t.arcadeSnakeTitle,
     minesweeper: t.arcadeMinesTitle,
     suika: t.arcadeSuikaTitle,
+    tetris: t.arcadeTetrisTitle,
+    breakout: t.arcadeBreakoutTitle,
+    memory: t.arcadeMemoryTitle,
+    reaction: t.arcadeReactionTitle,
   };
   const pageTitle = titles[slug];
   useTitle(pageTitle ? `${pageTitle} · ${t.arcade}` : t.arcade);
@@ -43,6 +51,10 @@ export function ArcadeGamePage() {
         {slug === 'snake' ? <SnakeGame /> : null}
         {slug === 'minesweeper' ? <MinesweeperGame /> : null}
         {slug === 'suika' ? <SuikaGame /> : null}
+        {slug === 'tetris' ? <TetrisGame /> : null}
+        {slug === 'breakout' ? <BreakoutGame /> : null}
+        {slug === 'memory' ? <MemoryGame /> : null}
+        {slug === 'reaction' ? <ReactionGame /> : null}
       </Suspense>
     </Box>
   );
