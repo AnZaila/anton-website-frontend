@@ -22,17 +22,26 @@ export function Cover({
         width: wide ? '100%' : 240,
         maxWidth: '100%',
         aspectRatio: ratio,
-        borderRadius: 1,
+        borderRadius: 2.5,
         overflow: 'hidden',
         bgcolor: src ? 'transparent' : 'action.hover',
         display: 'grid',
         placeItems: 'center',
         position: 'relative',
+        '&::after': {
+          content: '""',
+          position: 'absolute',
+          inset: 0,
+          borderRadius: 'inherit',
+          boxShadow: 'inset 0 0 0 1px rgba(128, 128, 128, 0.14)',
+          pointerEvents: 'none',
+        },
       }}
     >
       {src ? (
         <Box
           component="img"
+          className="cover-zoom"
           src={mediaSrc(src)}
           alt=""
           sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}

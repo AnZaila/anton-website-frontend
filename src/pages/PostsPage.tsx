@@ -1,3 +1,4 @@
+import NorthEastRoundedIcon from "@mui/icons-material/NorthEastRounded";
 import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
@@ -20,6 +21,7 @@ import { useI18n } from "../i18n";
 import { formatDate, useTitle } from "../utils/format";
 import { lineClamp } from "../utils/lineClamp";
 import { pageOf, withFilters, withPage } from "../utils/paging";
+import { handleSpotlightMove } from "../utils/spotlight";
 
 export function PostsPage() {
   const [params, setParams] = useSearchParams();
@@ -40,11 +42,12 @@ export function PostsPage() {
   const tags = query.data?.tags ?? [];
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2.5}>
       <PageHeader title={t.posts} />
       {tags.length > 0 ? (
-        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+        <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
           <Chip
+            size="small"
             label={t.all}
             color={tag === "" ? "primary" : "default"}
             variant={tag === "" ? "filled" : "outlined"}
@@ -53,6 +56,7 @@ export function PostsPage() {
           {tags.map((item) => (
             <Chip
               key={item}
+              size="small"
               label={item}
               color={tag === item ? "primary" : "default"}
               variant={tag === item ? "filled" : "outlined"}
@@ -70,6 +74,7 @@ export function PostsPage() {
         <EmptyBlock>{q || tag ? t.noMatches : t.noPosts}</EmptyBlock>
       ) : null}
       <Box
+        className="reveal-up"
         sx={{
           display: "grid",
           gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
@@ -77,36 +82,55 @@ export function PostsPage() {
         }}
       >
         {query.data?.items.map((post) => (
-          <Card key={post.id} variant="outlined" sx={{ height: "100%" }}>
+          <Card
+            key={post.id}
+            variant="outlined"
+            className="interactive-card"
+            onMouseMove={handleSpotlightMove}
+            sx={{ height: "100%" }}
+          >
             <CardActionArea
               component={Link}
               to={path(`/posts/${post.id}`)}
               sx={{ height: "100%", alignItems: "stretch" }}
             >
-              <CardContent>
+              <CardContent sx={{ p: 2.25 }}>
                 <Stack
                   direction={{ xs: "column", md: "row" }}
                   spacing={2}
                   sx={{ alignItems: { md: "flex-start" } }}
                 >
                   {post.coverUrl ? (
-                    <Box sx={{ width: { xs: "100%", md: 180 }, flexShrink: 0 }}>
+                    <Box sx={{ width: { xs: "100%", md: 176 }, flexShrink: 0 }}>
                       <Cover src={post.coverUrl} title={post.title} wide />
                     </Box>
                   ) : null}
-                  <Stack spacing={0.75} sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600 }}>
-                      {post.title}
-                    </Typography>
-                    <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+                  <Stack spacing={0.85} sx={{ flex: 1, minWidth: 0 }}>
+                    <Stack direction="row" spacing={0.75} sx={{ alignItems: "flex-start", justifyContent: "space-between" }}>
+                      <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600, fontSize: "1.05rem" }}>
+                        {post.title}
+                      </Typography>
+                      <NorthEastRoundedIcon
+                        className="hover-arrow"
+                        sx={{ fontSize: 17, color: "text.secondary", flexShrink: 0, mt: 0.25 }}
+                      />
+                    </Stack>
+                    <Stack direction="row" spacing={0.6} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
                       {post.tags.map((item) => (
-                        <Chip key={item} size="small" variant="outlined" label={item} />
+                        <Chip key={item} size="small" variant="outlined" label={item} sx={{ height: 22, fontSize: "0.72rem" }} />
                       ))}
-                      <Typography variant="body2" sx={{ color: "text.disabled" }}>
+                      <Typography
+                        variant="caption"
+                        sx={{ color: "text.disabled", fontFamily: "var(--font-mono)" }}
+                      >
                         {formatDate(post.publishedAt, locale)}
                       </Typography>
                     </Stack>
-                    <Typography sx={lineClamp(3)}>{post.summary}</Typography>
+                    {post.summary ? (
+                      <Typography variant="body2" color="text.secondary" sx={lineClamp(3)}>
+                        {post.summary}
+                      </Typography>
+                    ) : null}
                   </Stack>
                 </Stack>
               </CardContent>

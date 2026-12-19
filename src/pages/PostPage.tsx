@@ -1,3 +1,4 @@
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Stack from "@mui/material/Stack";
@@ -26,39 +27,53 @@ export function PostPage() {
   useTitle(query.data?.title ?? t.posts);
 
   return (
-    <Stack spacing={2}>
-      <Button
-        component={Link}
-        to={path("/posts")}
-        startIcon={<ArrowBackIcon />}
-        sx={{ alignSelf: "flex-start" }}
-      >
-        {t.backTo(t.posts)}
-      </Button>
-      {query.isPending ? <ArticleSkeleton /> : null}
-      {query.isError ? (
-        <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
-      ) : null}
-      {query.data ? (
-        <article>
-          <Typography variant="h4" component="h1" gutterBottom>
-            {query.data.title}
-          </Typography>
-          <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center", mb: 2 }}>
-            {query.data.tags.map((item) => (
-              <Chip key={item} size="small" variant="outlined" label={item} />
-            ))}
-            <Typography variant="body2" sx={{ color: "text.disabled" }}>
-              {formatDate(query.data.publishedAt, locale)}
-            </Typography>
-          </Stack>
-          {query.data.coverUrl ? (
-            <Cover src={query.data.coverUrl} title={query.data.title} wide />
-          ) : null}
-          <RichText text={query.data.content ?? ""} />
-          <BackToTop />
-        </article>
-      ) : null}
-    </Stack>
+    <Box sx={{ maxWidth: "72ch", mx: "auto", width: "100%" }}>
+      <Stack spacing={2.5}>
+        <Button
+          component={Link}
+          to={path("/posts")}
+          startIcon={<ArrowBackIcon />}
+          color="inherit"
+          sx={{ alignSelf: "flex-start", color: "text.secondary", "&:hover": { color: "text.primary" } }}
+        >
+          {t.backTo(t.posts)}
+        </Button>
+        {query.isPending ? <ArticleSkeleton /> : null}
+        {query.isError ? (
+          <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
+        ) : null}
+        {query.data ? (
+          <Box component="article" className="reveal-up">
+            <Stack spacing={2} sx={{ mb: 3.5 }}>
+              <Typography
+                variant="h3"
+                component="h1"
+                sx={{ fontSize: { xs: "1.75rem", sm: "2.25rem" }, lineHeight: 1.2 }}
+              >
+                {query.data.title}
+              </Typography>
+              <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+                {query.data.tags.map((item) => (
+                  <Chip key={item} size="small" variant="outlined" label={item} />
+                ))}
+                <Typography
+                  variant="body2"
+                  sx={{ color: "text.disabled", fontFamily: "var(--font-mono)", fontSize: "0.84rem" }}
+                >
+                  {formatDate(query.data.publishedAt, locale)}
+                </Typography>
+              </Stack>
+              {query.data.coverUrl ? (
+                <Box sx={{ pt: 0.5 }}>
+                  <Cover src={query.data.coverUrl} title={query.data.title} wide />
+                </Box>
+              ) : null}
+            </Stack>
+            <RichText text={query.data.content ?? ""} />
+            <BackToTop />
+          </Box>
+        ) : null}
+      </Stack>
+    </Box>
   );
 }
