@@ -33,26 +33,32 @@
     <script>
       try {
         var key = "anton-theme";
+        var prefs = JSON.parse(localStorage.getItem("anton-appearance") || "null");
+        var autoDayNight = !(prefs && prefs.autoDayNight === false);
         var mode = localStorage.getItem(key);
-        if (mode !== "light" && mode !== "dark") {
-          var legacy = JSON.parse(mode || "null");
-          mode = legacy && legacy.state ? legacy.state.mode : "light";
+        if (autoDayNight) {
+          var sun = JSON.parse(localStorage.getItem("anton-sun-times") || "null");
+          var sr = sun && typeof sun.sunrise === "number" ? sun.sunrise : 390;
+          var ss = sun && typeof sun.sunset === "number" ? sun.sunset : 1110;
+          var now = new Date();
+          var mins = now.getHours() * 60 + now.getMinutes();
+          mode = mins >= sr && mins <= ss ? "light" : "dark";
+        } else {
+          if (mode !== "light" && mode !== "dark") {
+            var legacy = JSON.parse(mode || "null");
+            mode = legacy && legacy.state ? legacy.state.mode : "light";
+          }
+          if (mode !== "dark") mode = "light";
         }
-        if (mode !== "dark") mode = "light";
         localStorage.setItem(key, mode);
         document.documentElement.classList.remove("light", "dark");
         document.documentElement.classList.add(mode);
         document.documentElement.style.colorScheme = mode;
-      } catch (error) {
-        /* keep the light default */
-      }
-      try {
-        var prefs = JSON.parse(localStorage.getItem("anton-appearance") || "null");
         document.documentElement.dataset.cursorGlow = prefs && prefs.cursorGlow === false ? "off" : "on";
         document.documentElement.dataset.cardGlass = prefs && prefs.cardGlass === false ? "off" : "on";
         document.documentElement.dataset.motion = prefs && prefs.reducedMotion === true ? "reduced" : "normal";
       } catch (error) {
-        /* keep appearance defaults */
+        /* keep defaults */
       }
     </script>
     <title>个人主页</title>

@@ -34,9 +34,11 @@ import { MenuGlyph } from '../components/MenuGlyph';
 import { NavigationProgress } from '../components/NavigationProgress';
 import { PageAccess } from '../components/PageAccess';
 import { NavSkeleton } from '../components/Skeletons';
+import { useWeather } from '../hooks/useWeather';
 import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
-import { isReducedMotion } from '../store/appearance';
+import { isReducedMotion, useAppearanceStore } from '../store/appearance';
 import { childMenus, currentItem, navMenus, sameBranch } from '../utils/menus';
+import { cacheSunTimes, isSolarDaytime } from '../utils/weather';
 
 function siteLogo(profile: Profile | undefined) {
   return profile?.logoUrl || '/logo.png';
@@ -214,6 +216,9 @@ export function SiteShell() {
   const navigate = useNavigate();
   const { locale, t } = useI18n();
   const { mode, setMode } = useColorScheme();
+  const autoDayNight = useAppearanceStore((state) => state.autoDayNight);
+  const setAutoDayNight = useAppearanceStore((state) => state.setAutoDayNight);
+  const { query: weatherQuery } = useWeather();
   const [menuOpen, setMenuOpen] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
   const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
@@ -307,8 +312,25 @@ export function SiteShell() {
     link.href = href;
   }, [profile.data?.logoUrl, profile.data?.updatedAt]);
 
+  // Cache real sunrise/sunset times & auto-sync light/dark theme with day/night when enabled
+  useEffect(() => {
+    const sunrise = weatherQuery.data?.sunrise;
+    const sunset = weatherQuery.data?.sunset;
+    if (sunrise && sunset) cacheSunTimes(sunrise, sunset);
+    if (!autoDayNight) return;
+
+    const sync = () => {
+      const desired = isSolarDaytime(new Date(), sunrise, sunset) ? 'light' : 'dark';
+      if (mode !== desired) setMode(desired);
+    };
+    sync();
+    const timer = window.setInterval(sync, 60_000);
+    return () => window.clearInterval(timer);
+  }, [autoDayNight, mode, setMode, weatherQuery.data?.sunrise, weatherQuery.data?.sunset]);
+
   function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
     const next = dark ? 'light' : 'dark';
+    if (autoDayNight) setAutoDayNight(false);
     const reduced = isReducedMotion();
     const doc = document as Document & {
       startViewTransition?: (callback: () => void) => { ready: Promise<void> };

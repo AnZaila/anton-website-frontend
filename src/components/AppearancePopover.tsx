@@ -126,10 +126,12 @@ export function AppearancePopover() {
   const { query: weatherQuery } = useWeather();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const background = useAppearanceStore((state) => state.background);
+  const autoDayNight = useAppearanceStore((state) => state.autoDayNight);
   const cursorGlow = useAppearanceStore((state) => state.cursorGlow);
   const cardGlass = useAppearanceStore((state) => state.cardGlass);
   const reducedMotion = useAppearanceStore((state) => state.reducedMotion);
   const setBackground = useAppearanceStore((state) => state.setBackground);
+  const setAutoDayNight = useAppearanceStore((state) => state.setAutoDayNight);
   const setCursorGlow = useAppearanceStore((state) => state.setCursorGlow);
   const setCardGlass = useAppearanceStore((state) => state.setCardGlass);
   const setReducedMotion = useAppearanceStore((state) => state.setReducedMotion);
@@ -137,6 +139,7 @@ export function AppearancePopover() {
 
   const isDefault =
     background === DEFAULT_APPEARANCE.background &&
+    autoDayNight === DEFAULT_APPEARANCE.autoDayNight &&
     cursorGlow === DEFAULT_APPEARANCE.cursorGlow &&
     cardGlass === DEFAULT_APPEARANCE.cardGlass &&
     reducedMotion === DEFAULT_APPEARANCE.reducedMotion;
@@ -285,6 +288,12 @@ export function AppearancePopover() {
               {t.appearanceEffects}
             </Typography>
             <Stack spacing={0.75}>
+              <ToggleRow
+                label={t.appearanceAutoDayNight}
+                hint={t.appearanceAutoDayNightHint}
+                checked={autoDayNight}
+                onChange={setAutoDayNight}
+              />
               <ToggleRow
                 label={t.appearanceCursorGlow}
                 hint={t.appearanceCursorGlowHint}

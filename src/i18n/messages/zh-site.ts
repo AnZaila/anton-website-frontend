@@ -17,6 +17,8 @@ export const zhSite = {
   appearanceBgAurora: '极光流光',
   appearanceBgFireflies: '浮光萤火',
   appearanceEffects: '交互与质感',
+  appearanceAutoDayNight: '主题跟随昼夜',
+  appearanceAutoDayNightHint: '白天浅色日光，日落后自动深色星空',
   appearanceCursorGlow: '光标微光',
   appearanceCursorGlowHint: '背景光晕与卡片悬停聚光',
   appearanceCardGlass: '卡片磨砂',

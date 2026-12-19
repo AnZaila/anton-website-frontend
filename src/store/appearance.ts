@@ -4,6 +4,7 @@ export type BackgroundEffect = 'weather' | 'none' | 'constellation' | 'dots' | '
 
 export type AppearancePrefs = {
   background: BackgroundEffect;
+  autoDayNight: boolean;
   cursorGlow: boolean;
   cardGlass: boolean;
   reducedMotion: boolean;
@@ -13,6 +14,7 @@ export const APPEARANCE_STORAGE_KEY = 'anton-appearance';
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   background: 'weather',
+  autoDayNight: true,
   cursorGlow: true,
   cardGlass: true,
   reducedMotion: false,
@@ -35,6 +37,8 @@ function normalizePrefs(raw: unknown): AppearancePrefs {
       typeof record.background === 'string' && VALID_BACKGROUNDS.has(record.background)
         ? (record.background as BackgroundEffect)
         : DEFAULT_APPEARANCE.background,
+    autoDayNight:
+      typeof record.autoDayNight === 'boolean' ? record.autoDayNight : DEFAULT_APPEARANCE.autoDayNight,
     cursorGlow: typeof record.cursorGlow === 'boolean' ? record.cursorGlow : DEFAULT_APPEARANCE.cursorGlow,
     cardGlass: typeof record.cardGlass === 'boolean' ? record.cardGlass : DEFAULT_APPEARANCE.cardGlass,
     reducedMotion:
@@ -78,6 +82,7 @@ export function isReducedMotion(): boolean {
 
 type AppearanceStore = AppearancePrefs & {
   setBackground: (background: BackgroundEffect) => void;
+  setAutoDayNight: (autoDayNight: boolean) => void;
   setCursorGlow: (cursorGlow: boolean) => void;
   setCardGlass: (cardGlass: boolean) => void;
   setReducedMotion: (reducedMotion: boolean) => void;
@@ -92,45 +97,40 @@ function commit(next: AppearancePrefs) {
   savePrefs(next);
 }
 
+function readPrefs(state: AppearanceStore, patch: Partial<AppearancePrefs>): AppearancePrefs {
+  return {
+    background: patch.background ?? state.background,
+    autoDayNight: patch.autoDayNight ?? state.autoDayNight,
+    cursorGlow: patch.cursorGlow ?? state.cursorGlow,
+    cardGlass: patch.cardGlass ?? state.cardGlass,
+    reducedMotion: patch.reducedMotion ?? state.reducedMotion,
+  };
+}
+
 export const useAppearanceStore = create<AppearanceStore>((set, get) => ({
   ...initial,
   setBackground: (background) => {
-    const next: AppearancePrefs = {
-      background,
-      cursorGlow: get().cursorGlow,
-      cardGlass: get().cardGlass,
-      reducedMotion: get().reducedMotion,
-    };
+    const next = readPrefs(get(), { background });
     commit(next);
     set({ background });
   },
+  setAutoDayNight: (autoDayNight) => {
+    const next = readPrefs(get(), { autoDayNight });
+    commit(next);
+    set({ autoDayNight });
+  },
   setCursorGlow: (cursorGlow) => {
-    const next: AppearancePrefs = {
-      background: get().background,
-      cursorGlow,
-      cardGlass: get().cardGlass,
-      reducedMotion: get().reducedMotion,
-    };
+    const next = readPrefs(get(), { cursorGlow });
     commit(next);
     set({ cursorGlow });
   },
   setCardGlass: (cardGlass) => {
-    const next: AppearancePrefs = {
-      background: get().background,
-      cursorGlow: get().cursorGlow,
-      cardGlass,
-      reducedMotion: get().reducedMotion,
-    };
+    const next = readPrefs(get(), { cardGlass });
     commit(next);
     set({ cardGlass });
   },
   setReducedMotion: (reducedMotion) => {
-    const next: AppearancePrefs = {
-      background: get().background,
-      cursorGlow: get().cursorGlow,
-      cardGlass: get().cardGlass,
-      reducedMotion,
-    };
+    const next = readPrefs(get(), { reducedMotion });
     commit(next);
     set({ reducedMotion });
   },

@@ -19,6 +19,8 @@ export const enSite: SiteMessages = {
   appearanceBgAurora: "Aurora",
   appearanceBgFireflies: "Fireflies",
   appearanceEffects: "Interaction & surface",
+  appearanceAutoDayNight: "Auto day/night theme",
+  appearanceAutoDayNightHint: "Light sky by day, starry dark mode after sunset",
   appearanceCursorGlow: "Cursor glow",
   appearanceCursorGlowHint: "Ambient halo & card spotlight",
   appearanceCardGlass: "Frosted cards",
