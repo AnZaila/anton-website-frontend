@@ -75,6 +75,7 @@ export function ShelfPage({ kind }: { kind: Kind }) {
         sx={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(172px, 1fr))',
+          gridAutoRows: '1fr',
           gap: 2.5,
         }}
       >

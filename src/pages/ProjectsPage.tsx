@@ -72,20 +72,26 @@ export function ProjectsPage() {
       {query.isPending ? <ProjectGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && items.length === 0 ? <EmptyBlock>{q || tag ? t.noMatches : t.noProjects}</EmptyBlock> : null}
-      <Box className="reveal-up" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2 }}>
+      <Box
+        className="reveal-up"
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+          gridAutoRows: '1fr',
+          gap: 2,
+        }}
+      >
         {items.map((project) => {
           const body = (
-            <CardContent sx={{ p: 2.25 }}>
+            <CardContent sx={{ p: 2.25, flex: 1, width: '100%', display: 'flex' }}>
               <Stack
                 direction={{ xs: 'column', md: 'row' }}
                 spacing={2}
-                sx={{ alignItems: { md: 'flex-start' } }}
+                sx={{ width: '100%', alignItems: { md: 'stretch' } }}
               >
-                {project.coverUrl ? (
-                  <Box sx={{ width: { xs: '100%', md: 176 }, flexShrink: 0 }}>
-                    <Cover src={project.coverUrl} title={project.name} wide />
-                  </Box>
-                ) : null}
+                <Box sx={{ width: { xs: '100%', md: 168 }, flexShrink: 0, alignSelf: { md: 'center' } }}>
+                  <Cover src={project.coverUrl} title={project.name} wide />
+                </Box>
                 <Stack spacing={0.85} sx={{ flex: 1, minWidth: 0 }}>
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}>
                     <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600, fontSize: '1.05rem' }}>
@@ -96,17 +102,22 @@ export function ProjectsPage() {
                       sx={{ fontSize: 17, color: 'text.secondary', flexShrink: 0, mt: 0.25 }}
                     />
                   </Stack>
+                  {project.summary ? (
+                    <Typography variant="body2" color="text.secondary" sx={lineClamp(2)}>
+                      {project.summary}
+                    </Typography>
+                  ) : null}
                   {project.tags.length > 0 ? (
-                    <Stack direction="row" spacing={0.6} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
-                      {project.tags.map((item) => (
+                    <Stack
+                      direction="row"
+                      spacing={0.6}
+                      useFlexGap
+                      sx={{ flexWrap: 'wrap', alignItems: 'center', mt: 'auto !important', pt: 0.5 }}
+                    >
+                      {project.tags.slice(0, 3).map((item) => (
                         <Chip key={item} size="small" variant="outlined" label={item} sx={{ height: 22, fontSize: '0.72rem' }} />
                       ))}
                     </Stack>
-                  ) : null}
-                  {project.summary ? (
-                    <Typography variant="body2" color="text.secondary" sx={lineClamp(3)}>
-                      {project.summary}
-                    </Typography>
                   ) : null}
                 </Stack>
               </Stack>
@@ -118,12 +129,19 @@ export function ProjectsPage() {
               variant="outlined"
               className="interactive-card"
               onMouseMove={handleSpotlightMove}
-              sx={{ height: '100%' }}
+              sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}
             >
               <CardActionArea
                 component={Link}
                 to={path(`/projects/${project.id}`)}
-                sx={{ height: '100%', alignItems: 'stretch' }}
+                sx={{
+                  flex: 1,
+                  height: '100%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'stretch',
+                  justifyContent: 'flex-start',
+                }}
               >
                 {body}
               </CardActionArea>

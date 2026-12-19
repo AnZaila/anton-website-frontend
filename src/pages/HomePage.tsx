@@ -204,6 +204,7 @@ export function HomePage() {
                 sx={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))',
+                  gridAutoRows: '1fr',
                   gap: 1.5,
                 }}
               >
@@ -227,6 +228,7 @@ export function HomePage() {
                 sx={{
                   display: 'grid',
                   gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+                  gridAutoRows: '1fr',
                   gap: 2,
                 }}
               >

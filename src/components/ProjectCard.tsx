@@ -26,7 +26,7 @@ export function ProjectCard({ project }: { project: Project }) {
         to={path(`/projects/${project.id}`)}
         sx={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
       >
-        <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1.25, p: 2.25 }}>
+        <CardContent sx={{ flex: 1, width: '100%', display: 'flex', flexDirection: 'column', gap: 1.25, p: 2.25 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}>
             <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600, fontSize: '1.05rem' }}>
               {project.name}
@@ -37,12 +37,12 @@ export function ProjectCard({ project }: { project: Project }) {
             />
           </Stack>
           {project.summary ? (
-            <Typography variant="body2" color="text.secondary" sx={{ ...lineClamp(3), flex: 1 }}>
+            <Typography variant="body2" color="text.secondary" sx={lineClamp(3)}>
               {project.summary}
             </Typography>
           ) : null}
           {project.tags.length > 0 ? (
-            <Stack direction="row" spacing={0.6} useFlexGap sx={{ flexWrap: 'wrap', pt: 0.5 }}>
+            <Stack direction="row" spacing={0.6} useFlexGap sx={{ flexWrap: 'wrap', mt: 'auto', pt: 0.5 }}>
               {project.tags.slice(0, 3).map((tag) => (
                 <Chip
                   key={tag}

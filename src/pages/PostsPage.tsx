@@ -78,6 +78,7 @@ export function PostsPage() {
         sx={{
           display: "grid",
           gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+          gridAutoRows: "1fr",
           gap: 2,
         }}
       >
@@ -87,24 +88,29 @@ export function PostsPage() {
             variant="outlined"
             className="interactive-card"
             onMouseMove={handleSpotlightMove}
-            sx={{ height: "100%" }}
+            sx={{ height: "100%", display: "flex", flexDirection: "column" }}
           >
             <CardActionArea
               component={Link}
               to={path(`/posts/${post.id}`)}
-              sx={{ height: "100%", alignItems: "stretch" }}
+              sx={{
+                flex: 1,
+                height: "100%",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "stretch",
+                justifyContent: "flex-start",
+              }}
             >
-              <CardContent sx={{ p: 2.25 }}>
+              <CardContent sx={{ p: 2.25, flex: 1, width: "100%", display: "flex" }}>
                 <Stack
                   direction={{ xs: "column", md: "row" }}
                   spacing={2}
-                  sx={{ alignItems: { md: "flex-start" } }}
+                  sx={{ width: "100%", alignItems: { md: "stretch" } }}
                 >
-                  {post.coverUrl ? (
-                    <Box sx={{ width: { xs: "100%", md: 176 }, flexShrink: 0 }}>
-                      <Cover src={post.coverUrl} title={post.title} wide />
-                    </Box>
-                  ) : null}
+                  <Box sx={{ width: { xs: "100%", md: 168 }, flexShrink: 0, alignSelf: { md: "center" } }}>
+                    <Cover src={post.coverUrl} title={post.title} wide />
+                  </Box>
                   <Stack spacing={0.85} sx={{ flex: 1, minWidth: 0 }}>
                     <Stack direction="row" spacing={0.75} sx={{ alignItems: "flex-start", justifyContent: "space-between" }}>
                       <Typography variant="h6" sx={{ ...lineClamp(2), fontWeight: 600, fontSize: "1.05rem" }}>
@@ -115,8 +121,18 @@ export function PostsPage() {
                         sx={{ fontSize: 17, color: "text.secondary", flexShrink: 0, mt: 0.25 }}
                       />
                     </Stack>
-                    <Stack direction="row" spacing={0.6} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
-                      {post.tags.map((item) => (
+                    {post.summary ? (
+                      <Typography variant="body2" color="text.secondary" sx={lineClamp(2)}>
+                        {post.summary}
+                      </Typography>
+                    ) : null}
+                    <Stack
+                      direction="row"
+                      spacing={0.6}
+                      useFlexGap
+                      sx={{ flexWrap: "wrap", alignItems: "center", mt: "auto !important", pt: 0.5 }}
+                    >
+                      {post.tags.slice(0, 3).map((item) => (
                         <Chip key={item} size="small" variant="outlined" label={item} sx={{ height: 22, fontSize: "0.72rem" }} />
                       ))}
                       <Typography
@@ -126,11 +142,6 @@ export function PostsPage() {
                         {formatDate(post.publishedAt, locale)}
                       </Typography>
                     </Stack>
-                    {post.summary ? (
-                      <Typography variant="body2" color="text.secondary" sx={lineClamp(3)}>
-                        {post.summary}
-                      </Typography>
-                    ) : null}
                   </Stack>
                 </Stack>
               </CardContent>
