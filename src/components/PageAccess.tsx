@@ -1,3 +1,4 @@
+import Box from '@mui/material/Box';
 import Skeleton from '@mui/material/Skeleton';
 import { Navigate, Outlet, useLocation, useMatches } from 'react-router';
 
@@ -23,8 +24,15 @@ export function PageAccess() {
   const session = usePermission();
 
   if (waitLogin || !permission) return <Outlet />;
-  if (session.isPending) return <Skeleton variant="rounded" height={120} />;
-  if (session.isError) return <ErrorBlock error={session.error} onRetry={() => void session.refetch()} />;
+  const mapFill = pathname === '/places';
+  if (session.isPending) {
+    const loader = <Skeleton variant="rounded" height={120} />;
+    return mapFill ? <Box sx={{ flex: 1, p: 2, pt: 11 }}>{loader}</Box> : loader;
+  }
+  if (session.isError) {
+    const error = <ErrorBlock error={session.error} onRetry={() => void session.refetch()} />;
+    return mapFill ? <Box sx={{ flex: 1, p: 2, pt: 11 }}>{error}</Box> : error;
+  }
   if (!session.has(permission)) return <Navigate to={path('/403')} replace />;
   return <Outlet />;
 }

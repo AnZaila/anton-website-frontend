@@ -32,7 +32,7 @@ export function PlacesPage() {
   return (
     <Box sx={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
       {query.isError ? (
-        <Box sx={{ position: 'absolute', top: 16, left: 16, zIndex: 5, maxWidth: 420 }}>
+        <Box sx={{ position: 'absolute', top: 84, left: 16, zIndex: 5, maxWidth: 420 }}>
           <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
         </Box>
       ) : null}

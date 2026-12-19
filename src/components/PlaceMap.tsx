@@ -419,18 +419,20 @@ export function PlaceMap({
         sx={{ position: 'absolute', inset: 0, transformOrigin: 'center', willChange: 'transform' }}
         style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})` }}
       >
-        {tiles().map((tile) => (
-          <Box
-            key={tile.key}
-            component="img"
-            src={tile.src}
-            alt=""
-            draggable={false}
-            referrerPolicy="no-referrer"
-            sx={{ position: 'absolute', width: 256, height: 256, maxWidth: 'none', pointerEvents: 'none' }}
-            style={{ left: tile.left, top: tile.top }}
-          />
-        ))}
+        <Box className="place-map-tiles" sx={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+          {tiles().map((tile) => (
+            <Box
+              key={tile.key}
+              component="img"
+              src={tile.src}
+              alt=""
+              draggable={false}
+              referrerPolicy="no-referrer"
+              sx={{ position: 'absolute', width: 256, height: 256, maxWidth: 'none', pointerEvents: 'none' }}
+              style={{ left: tile.left, top: tile.top }}
+            />
+          ))}
+        </Box>
         {latitude != null && longitude != null ? (
           <Box
             sx={{
@@ -449,10 +451,11 @@ export function PlaceMap({
           />
         ) : null}
         {markers.map((marker) => {
+          const focused = marker.id === focusId;
           return (
             <Box
               key={marker.id}
-              className="place-marker"
+              className={focused ? 'place-marker place-marker-focused' : 'place-marker'}
               component="button"
               type="button"
               onClick={() => onOpen?.(marker.id)}
@@ -462,19 +465,21 @@ export function PlaceMap({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 0.5,
-                width: marker.image ? 128 : 'auto',
-                maxWidth: marker.image ? 128 : 160,
-                p: marker.image ? 0.5 : undefined,
-                px: marker.image ? 0.5 : 1,
-                py: marker.image ? 0.5 : 0.25,
-                border: 0,
-                borderRadius: marker.image ? 1.5 : 10,
+                width: marker.image ? 132 : 'auto',
+                maxWidth: marker.image ? 132 : 168,
+                p: marker.image ? 0.6 : undefined,
+                px: marker.image ? 0.6 : 1.25,
+                py: marker.image ? 0.6 : 0.4,
+                border: '1px solid',
+                borderColor: 'divider',
+                borderRadius: marker.image ? 2 : 999,
                 bgcolor: 'background.paper',
                 color: 'text.primary',
                 font: 'inherit',
                 fontSize: 12,
+                fontWeight: 600,
                 lineHeight: 1.4,
-                boxShadow: 2,
+                boxShadow: '0 6px 20px -6px rgba(0, 0, 0, 0.25)',
                 cursor: 'pointer',
                 transform: 'translate(-50%, calc(-100% - 10px))',
                 '&:hover, &:active, &:focus, &:focus-visible': {
@@ -491,7 +496,7 @@ export function PlaceMap({
                   src={mediaSrc(marker.image)}
                   alt=""
                   draggable={false}
-                  sx={{ width: '100%', height: 80, objectFit: 'cover', borderRadius: 1, pointerEvents: 'none' }}
+                  sx={{ width: '100%', height: 80, objectFit: 'cover', borderRadius: 1.25, pointerEvents: 'none' }}
                 />
               ) : null}
               <Box
@@ -507,18 +512,44 @@ export function PlaceMap({
       <Box
         sx={{
           position: 'absolute',
-          top: 80,
-          right: 12,
+          top: 84,
+          right: 14,
           zIndex: 4,
           display: 'flex',
           flexDirection: 'column',
-          gap: 0.5,
+          gap: 0.75,
         }}
       >
-        <IconButton aria-label={t.zoomIn} size="small" disabled={zoom >= 17} onClick={() => changeZoom(1)} sx={{ bgcolor: 'background.paper' }}>
+        <IconButton
+          aria-label={t.zoomIn}
+          size="small"
+          disabled={zoom >= 17}
+          onClick={() => changeZoom(1)}
+          sx={{
+            bgcolor: 'var(--surface-elevated)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+            border: 1,
+            borderColor: 'divider',
+            '&:hover': { bgcolor: 'background.paper' },
+          }}
+        >
           <AddIcon fontSize="small" />
         </IconButton>
-        <IconButton aria-label={t.zoomOut} size="small" disabled={zoom <= 3} onClick={() => changeZoom(-1)} sx={{ bgcolor: 'background.paper' }}>
+        <IconButton
+          aria-label={t.zoomOut}
+          size="small"
+          disabled={zoom <= 3}
+          onClick={() => changeZoom(-1)}
+          sx={{
+            bgcolor: 'var(--surface-elevated)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+            border: 1,
+            borderColor: 'divider',
+            '&:hover': { bgcolor: 'background.paper' },
+          }}
+        >
           <RemoveIcon fontSize="small" />
         </IconButton>
       </Box>
