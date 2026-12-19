@@ -17,6 +17,7 @@ import 'swiper/css/free-mode';
 import { mediaSrc } from '../api/client';
 import type { Game } from '../api/types';
 import { statusText, useI18n } from '../i18n';
+import { useAppearanceStore } from '../store/appearance';
 import { formatDate, formatScore } from '../utils/format';
 
 export function GameDetail({ game }: { game: Game }) {
@@ -142,8 +143,9 @@ function Fact({
 
 function GameGallery({ shots, title }: { shots: string[]; title: string }) {
   const { t } = useI18n();
+  const reducedPref = useAppearanceStore((state) => state.reducedMotion);
   const [thumbs, setThumbs] = useState<SwiperClass | null>(null);
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = reducedPref || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cycling = shots.length > 1;
   return (
     <Box className="game-gallery" sx={{ minWidth: 0 }}>

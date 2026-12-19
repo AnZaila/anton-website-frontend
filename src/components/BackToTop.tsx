@@ -5,6 +5,7 @@ import IconButton from '@mui/material/IconButton';
 import Portal from '@mui/material/Portal';
 
 import { useI18n } from '../i18n';
+import { isReducedMotion } from '../store/appearance';
 
 function scrollingElement() {
   return document.scrollingElement ?? document.documentElement;
@@ -44,7 +45,7 @@ export function BackToTop() {
     const element = scrollingElement();
     const start = element.scrollTop;
     if (start <= 0) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (isReducedMotion()) {
       element.scrollTop = 0;
       return;
     }
@@ -82,6 +83,7 @@ export function BackToTop() {
   return (
     <Portal>
       <Box
+        className="mui-fixed"
         sx={{
           position: 'fixed',
           right: { xs: 16, sm: 28 },

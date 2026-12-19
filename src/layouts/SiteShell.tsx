@@ -27,12 +27,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { getJson, mediaSrc } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
+import { AppearancePopover } from '../components/AppearancePopover';
+import { BackgroundStage } from '../components/background/BackgroundStage';
 import { MenuGlyph } from '../components/MenuGlyph';
 import { NavigationProgress } from '../components/NavigationProgress';
 import { PageAccess } from '../components/PageAccess';
-import { ParticleCanvas } from '../components/ParticleCanvas';
 import { NavSkeleton } from '../components/Skeletons';
 import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
+import { isReducedMotion } from '../store/appearance';
 import { childMenus, currentItem, navMenus, sameBranch } from '../utils/menus';
 
 function siteLogo(profile: Profile | undefined) {
@@ -140,7 +142,7 @@ function NavBranch({
       >
         {label}
       </Button>
-      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)} disableScrollLock>
         {item.path ? (
           <NavMenuItem {...linkProps(item.path, locale)} onClick={() => setAnchor(null)} sx={{ borderRadius: 1.5, mx: 0.5 }}>
             {label}
@@ -306,7 +308,7 @@ export function SiteShell() {
 
   function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
     const next = dark ? 'light' : 'dark';
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = isReducedMotion();
     const doc = document as Document & {
       startViewTransition?: (callback: () => void) => { ready: Promise<void> };
     };
@@ -354,7 +356,7 @@ export function SiteShell() {
       {mapFill ? null : (
         <>
           <Box className="site-ambient" aria-hidden="true" />
-          <ParticleCanvas />
+          <BackgroundStage />
         </>
       )}
       <NavigationProgress />
@@ -461,6 +463,7 @@ export function SiteShell() {
                 ))}
             </Stack>
             <Box sx={{ flex: 1 }} />
+            <AppearancePopover />
             <IconButton
               color="inherit"
               aria-label={dark ? t.themeToLight : t.themeToDark}

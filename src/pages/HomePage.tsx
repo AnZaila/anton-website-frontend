@@ -67,7 +67,7 @@ export function HomePage() {
           {showHero ? (
             <Box
               component="section"
-              className="reveal-up"
+              className="reveal-up hero-surface"
               style={{ '--reveal-delay': '0ms' } as CSSProperties}
               sx={(theme) => ({
                 p: { xs: 2.5, sm: 3.5 },

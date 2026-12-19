@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { mediaSrc } from '../api/client';
 import type { MarqueeItem } from '../api/types';
 import { useI18n } from '../i18n';
+import { useAppearanceStore } from '../store/appearance';
 
 function padded(items: MarqueeItem[]) {
   const row = [...items];
@@ -60,8 +61,9 @@ function MarqueeRow({ items, reverse, reduce }: { items: MarqueeItem[]; reverse:
 
 export function LogoMarquee({ items }: { items: MarqueeItem[] }) {
   const { t } = useI18n();
+  const reducedPref = useAppearanceStore((state) => state.reducedMotion);
   if (items.length === 0) return null;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = reducedPref || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const rows = items.length >= 6
     ? [items.filter((_, index) => index % 2 === 0), items.filter((_, index) => index % 2 === 1)]
     : [items];
