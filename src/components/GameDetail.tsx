@@ -155,7 +155,7 @@ function GameGallery({ shots, title }: { shots: string[]; title: string }) {
         autoplay={cycling && !reduce ? { delay: 4000, disableOnInteraction: false, pauseOnMouseEnter: true } : false}
         a11y={{ prevSlideMessage: t.previousImage, nextSlideMessage: t.nextImage }}
         thumbs={{ swiper: thumbs && !thumbs.destroyed ? thumbs : null }}
-        style={{ borderRadius: 14, overflow: 'hidden' }}
+        style={{ borderRadius: 10, overflow: 'hidden' }}
       >
         {shots.map((src, index) => (
           <SwiperSlide key={src}>

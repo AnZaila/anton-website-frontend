@@ -17,7 +17,7 @@ export function SkillTile({ skill }: { skill: Skill }) {
           width: 40,
           height: 40,
           flexShrink: 0,
-          borderRadius: 2.25,
+          borderRadius: 2,
           bgcolor: 'action.hover',
           display: 'grid',
           placeItems: 'center',

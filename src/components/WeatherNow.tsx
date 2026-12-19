@@ -113,7 +113,7 @@ export function WeatherNow() {
                   width: 58,
                   height: 58,
                   flexShrink: 0,
-                  borderRadius: 3,
+                  borderRadius: 2.5,
                   display: 'grid',
                   placeItems: 'center',
                   color: `${tint}.main`,

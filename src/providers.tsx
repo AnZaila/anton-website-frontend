@@ -16,7 +16,7 @@ const fontSans =
 const theme = createTheme({
   cssVariables: { colorSchemeSelector: 'class' },
   shape: {
-    borderRadius: 14,
+    borderRadius: 4,
   },
   colorSchemes: {
     light: {
@@ -101,7 +101,7 @@ const theme = createTheme({
       styleOverrides: {
         root: ({ theme: t }) => ({
           backgroundImage: 'none',
-          borderRadius: 16,
+          borderRadius: 12,
           boxShadow: 'none',
           transition:
             'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease',
@@ -124,7 +124,7 @@ const theme = createTheme({
     MuiButton: {
       styleOverrides: {
         root: {
-          borderRadius: 10,
+          borderRadius: 8,
           transition: 'background-color 180ms ease, color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease',
           '&:active': {
             transform: 'scale(0.98)',
@@ -168,14 +168,14 @@ const theme = createTheme({
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
-          borderRadius: 12,
+          borderRadius: 10,
         },
       },
     },
     MuiMenu: {
       styleOverrides: {
         paper: ({ theme: t }) => ({
-          borderRadius: 14,
+          borderRadius: 12,
           border: '1px solid var(--mui-palette-divider)',
           marginTop: 6,
           backgroundImage: 'none',
@@ -189,7 +189,7 @@ const theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: ({ theme: t }) => ({
-          borderRadius: 20,
+          borderRadius: 16,
           border: '1px solid var(--mui-palette-divider)',
           backgroundImage: 'none',
           boxShadow: '0 24px 64px -16px rgba(24, 24, 27, 0.22)',
@@ -212,14 +212,14 @@ const theme = createTheme({
         root: {
           minHeight: 42,
           fontWeight: 600,
-          borderRadius: 10,
+          borderRadius: 8,
         },
       },
     },
     MuiSkeleton: {
       styleOverrides: {
         rounded: {
-          borderRadius: 14,
+          borderRadius: 10,
         },
       },
     },

@@ -71,7 +71,7 @@ export function HomePage() {
               style={{ '--reveal-delay': '0ms' } as CSSProperties}
               sx={(theme) => ({
                 p: { xs: 2.5, sm: 3.5 },
-                borderRadius: 4,
+                borderRadius: 3,
                 border: 1,
                 borderColor: 'divider',
                 bgcolor: 'background.paper',
@@ -92,7 +92,7 @@ export function HomePage() {
                     width: { xs: 132, sm: 164 },
                     flexShrink: 0,
                     aspectRatio: '3 / 4',
-                    borderRadius: 3,
+                    borderRadius: 2.5,
                     bgcolor: profile.avatarUrl ? 'transparent' : 'action.hover',
                     display: 'grid',
                     placeItems: 'center',

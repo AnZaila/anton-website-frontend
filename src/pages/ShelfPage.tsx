@@ -95,7 +95,7 @@ export function ShelfPage({ kind }: { kind: Kind }) {
               to={path(`${meta.api}/${item.id}`)}
               sx={{
                 height: '100%',
-                borderRadius: 3,
+                borderRadius: 2.5,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'stretch',

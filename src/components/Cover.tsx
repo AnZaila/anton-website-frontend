@@ -22,7 +22,7 @@ export function Cover({
         width: wide ? '100%' : 240,
         maxWidth: '100%',
         aspectRatio: ratio,
-        borderRadius: 2.5,
+        borderRadius: 2,
         overflow: 'hidden',
         bgcolor: src ? 'transparent' : 'action.hover',
         display: 'grid',

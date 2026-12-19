@@ -82,12 +82,12 @@ html.dark .site-ambient {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .reveal-up {
-  animation: reveal-up 520ms var(--ease-out-expo) both;
+  animation: reveal-up 520ms var(--ease-out-expo) backwards;
   animation-delay: var(--reveal-delay, 0ms);
 }
 
@@ -158,7 +158,7 @@ html.dark .site-ambient {
 
 .poster-frame {
   position: relative;
-  border-radius: 14px;
+  border-radius: 10px;
   overflow: hidden;
   box-shadow: 0 2px 10px -4px rgba(24, 24, 27, 0.14);
   transition: box-shadow 300ms var(--ease-out-expo);
@@ -456,7 +456,7 @@ html.dark .place-map-tiles {
   overflow-x: auto;
   padding: 1.1rem 1.2rem;
   border: 1px solid var(--mui-palette-divider);
-  border-radius: 14px;
+  border-radius: 10px;
   background: #f4f5f7;
   font-size: 0.9rem;
   line-height: 1.65;
@@ -632,7 +632,7 @@ html.dark .rich-text .hljs-class .hljs-title {
   max-width: 100%;
   height: auto;
   margin: 1.25rem 0;
-  border-radius: 12px;
+  border-radius: 10px;
 }
 
 .prose img[style*='text-align: center'],
@@ -657,7 +657,7 @@ html.dark .rich-text .hljs-class .hljs-title {
   padding: 0.75rem 1.15rem;
   border-left: 3px solid var(--mui-palette-primary-main);
   background: var(--mui-palette-action-hover);
-  border-radius: 0 10px 10px 0;
+  border-radius: 0 8px 8px 0;
   color: var(--mui-palette-text-secondary);
 }
 
@@ -743,7 +743,7 @@ html.dark .rich-text .hljs-class .hljs-title {
   width: 116px;
   cursor: pointer;
   opacity: 0.5;
-  border-radius: 8px;
+  border-radius: 6px;
   overflow: hidden;
   transition: opacity 200ms ease, transform 200ms var(--ease-out-expo);
 }
@@ -759,7 +759,7 @@ html.dark .rich-text .hljs-class .hljs-title {
 .game-thumbs .swiper-slide-thumb-active img {
   outline: 2px solid var(--mui-palette-primary-main);
   outline-offset: -2px;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 /* Logo marquee: muted by default, vibrant on hover */
