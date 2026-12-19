@@ -11,6 +11,8 @@ export const enSite: SiteMessages = {
   appearance: "Appearance",
   appearanceReset: "Reset",
   appearanceBg: "Background effect",
+  appearanceBgWeather: "Live sky",
+  appearanceBgWeatherSynced: (city: string, label: string) => `Synced: ${city} · ${label} (follows sun & moon)`,
   appearanceBgNone: "Clean",
   appearanceBgConstellation: "Constellation",
   appearanceBgDots: "Dot matrix",

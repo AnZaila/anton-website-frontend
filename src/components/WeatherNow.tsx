@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ElementType } from 'react';
+import { useId, useState, type ElementType } from 'react';
 import AcUnitOutlinedIcon from '@mui/icons-material/AcUnitOutlined';
 import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined';
 import CloudQueueOutlinedIcon from '@mui/icons-material/CloudQueueOutlined';
@@ -17,12 +17,11 @@ import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
-import { useQuery } from '@tanstack/react-query';
 
+import { useWeather } from '../hooks/useWeather';
 import { useI18n, type Locale } from '../i18n';
 import { intlLocale } from '../utils/format';
 import {
-  loadWeather,
   weatherKind,
   weatherLabel,
   weatherTint,
@@ -341,23 +340,8 @@ function WeeklyTrend({ daily, borderColor }: { daily: DailyForecast[]; borderCol
 }
 
 export function WeatherNow() {
-  const { locale, t } = useI18n();
-  const fresh = useRef(false);
-  const query = useQuery({
-    queryKey: ['weather', locale],
-    queryFn: () => {
-      const force = fresh.current;
-      fresh.current = false;
-      return loadWeather(locale, t.cityChaoyang, force);
-    },
-    staleTime: 30 * 60 * 1000,
-    retry: 1,
-  });
-
-  function refreshWeather() {
-    fresh.current = true;
-    void query.refetch();
-  }
+  const { t } = useI18n();
+  const { query, refresh: refreshWeather } = useWeather();
 
   if (query.isError && !query.data) return null;
 

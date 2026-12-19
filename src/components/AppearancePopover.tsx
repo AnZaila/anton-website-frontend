@@ -6,6 +6,7 @@ import GrainOutlinedIcon from '@mui/icons-material/GrainOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
+import WbSunnyOutlinedIcon from '@mui/icons-material/WbSunnyOutlined';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
@@ -16,12 +17,14 @@ import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import { alpha } from '@mui/material/styles';
 
+import { useWeather } from '../hooks/useWeather';
 import { useI18n } from '../i18n';
 import {
   DEFAULT_APPEARANCE,
   useAppearanceStore,
   type BackgroundEffect,
 } from '../store/appearance';
+import { weatherLabel } from '../utils/weather';
 
 function ToggleRow({
   label,
@@ -120,6 +123,7 @@ function BgChoice({
 
 export function AppearancePopover() {
   const { t } = useI18n();
+  const { query: weatherQuery } = useWeather();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const background = useAppearanceStore((state) => state.background);
   const cursorGlow = useAppearanceStore((state) => state.cursorGlow);
@@ -137,8 +141,9 @@ export function AppearancePopover() {
     cardGlass === DEFAULT_APPEARANCE.cardGlass &&
     reducedMotion === DEFAULT_APPEARANCE.reducedMotion;
 
-  const options: { id: BackgroundEffect; label: string; icon: ReactNode; fullWidth?: boolean }[] = [
-    { id: 'none', label: t.appearanceBgNone, icon: <BlockOutlinedIcon fontSize="inherit" />, fullWidth: true },
+  const options: { id: BackgroundEffect; label: string; icon: ReactNode }[] = [
+    { id: 'weather', label: t.appearanceBgWeather, icon: <WbSunnyOutlinedIcon fontSize="inherit" /> },
+    { id: 'none', label: t.appearanceBgNone, icon: <BlockOutlinedIcon fontSize="inherit" /> },
     { id: 'constellation', label: t.appearanceBgConstellation, icon: <HubOutlinedIcon fontSize="inherit" /> },
     { id: 'dots', label: t.appearanceBgDots, icon: <GrainOutlinedIcon fontSize="inherit" /> },
     { id: 'aurora', label: t.appearanceBgAurora, icon: <BlurOnOutlinedIcon fontSize="inherit" /> },
@@ -244,11 +249,22 @@ export function AppearancePopover() {
                   active={background === option.id}
                   icon={option.icon}
                   label={option.label}
-                  fullWidth={option.fullWidth}
                   onClick={() => setBackground(option.id)}
                 />
               ))}
             </Box>
+            {background === 'weather' && weatherQuery.data ? (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block', mt: 1, fontSize: '0.72rem' }}
+              >
+                {t.appearanceBgWeatherSynced(
+                  weatherQuery.data.city,
+                  weatherLabel(weatherQuery.data.code, t),
+                )}
+              </Typography>
+            ) : null}
           </Box>
 
           <Divider />

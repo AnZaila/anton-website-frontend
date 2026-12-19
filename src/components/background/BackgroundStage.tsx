@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 
 import { useAppearanceStore } from '../../store/appearance';
 
+const WeatherSkyBg = lazy(() => import('./WeatherSkyBg'));
 const ConstellationBg = lazy(() => import('./ConstellationBg'));
 const DotGridBg = lazy(() => import('./DotGridBg'));
 const AuroraBg = lazy(() => import('./AuroraBg'));
@@ -16,6 +17,9 @@ export function BackgroundStage() {
 
   return (
     <Suspense fallback={null}>
+      {background === 'weather' ? (
+        <WeatherSkyBg cursorGlow={cursorGlow} reducedMotion={reducedMotion} />
+      ) : null}
       {background === 'constellation' ? (
         <ConstellationBg cursorGlow={cursorGlow} reducedMotion={reducedMotion} />
       ) : null}

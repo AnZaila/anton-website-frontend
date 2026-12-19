@@ -13,6 +13,8 @@ export type WeatherNow = {
   temperature: number;
   high: number;
   low: number;
+  sunrise?: string;
+  sunset?: string;
   daily: DailyForecast[];
 };
 
@@ -112,7 +114,7 @@ export async function loadWeather(
     latitude: String(latitude),
     longitude: String(longitude),
     current: 'temperature_2m,weather_code',
-    daily: 'temperature_2m_max,temperature_2m_min,weather_code',
+    daily: 'temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset',
     timezone: 'auto',
     forecast_days: '7',
   });
@@ -128,6 +130,8 @@ export async function loadWeather(
       temperature_2m_max?: number[];
       temperature_2m_min?: number[];
       weather_code?: number[];
+      sunrise?: string[];
+      sunset?: string[];
     };
   };
   const temperature = forecast.current?.temperature_2m;
@@ -156,6 +160,8 @@ export async function loadWeather(
     temperature: roundTemp(temperature),
     high: roundTemp(high),
     low: roundTemp(low),
+    sunrise: forecast.daily?.sunrise?.[0],
+    sunset: forecast.daily?.sunset?.[0],
     daily,
   };
 }

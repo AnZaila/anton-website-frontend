@@ -9,6 +9,8 @@ export const zhSite = {
   appearance: '外观与特效',
   appearanceReset: '恢复默认',
   appearanceBg: '背景特效',
+  appearanceBgWeather: '实时天象',
+  appearanceBgWeatherSynced: (city: string, label: string) => `已同步：${city} · ${label}（随昼夜自动变化）`,
   appearanceBgNone: '纯净无背景',
   appearanceBgConstellation: '星网吸附',
   appearanceBgDots: '交互点阵',

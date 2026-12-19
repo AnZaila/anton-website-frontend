@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type BackgroundEffect = 'none' | 'constellation' | 'dots' | 'aurora' | 'fireflies';
+export type BackgroundEffect = 'weather' | 'none' | 'constellation' | 'dots' | 'aurora' | 'fireflies';
 
 export type AppearancePrefs = {
   background: BackgroundEffect;
@@ -12,13 +12,14 @@ export type AppearancePrefs = {
 export const APPEARANCE_STORAGE_KEY = 'anton-appearance';
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
-  background: 'constellation',
+  background: 'weather',
   cursorGlow: true,
   cardGlass: true,
   reducedMotion: false,
 };
 
 const VALID_BACKGROUNDS: ReadonlySet<string> = new Set<BackgroundEffect>([
+  'weather',
   'none',
   'constellation',
   'dots',
