@@ -66,8 +66,20 @@ export function LogoMarquee({ items }: { items: MarqueeItem[] }) {
     ? [items.filter((_, index) => index % 2 === 0), items.filter((_, index) => index % 2 === 1)]
     : [items];
   return (
-    <Box component="section">
-      <Typography variant="h5" component="h2" gutterBottom>
+    <Box component="section" sx={{ pt: 1 }}>
+      <Typography
+        variant="caption"
+        component="h2"
+        color="text.disabled"
+        sx={{
+          display: 'block',
+          textAlign: 'center',
+          fontWeight: 600,
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+          mb: 1.5,
+        }}
+      >
         {t.siteSupport}
       </Typography>
       <Box className="logo-marquee">

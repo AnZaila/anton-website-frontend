@@ -1,3 +1,4 @@
+import NorthEastRoundedIcon from '@mui/icons-material/NorthEastRounded';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
@@ -13,6 +14,7 @@ import { WeatherNow } from './WeatherNow';
 import { useI18n } from '../i18n';
 import { formatDate } from '../utils/format';
 import { lineClamp } from '../utils/lineClamp';
+import { handleSpotlightMove } from '../utils/spotlight';
 
 function ShelfPeek({
   label,
@@ -30,17 +32,24 @@ function ShelfPeek({
   ratio?: '4 / 3' | '3 / 4';
 }) {
   return (
-    <Card variant="outlined">
+    <Card variant="outlined" className="interactive-card" onMouseMove={handleSpotlightMove}>
       <CardActionArea component={Link} to={to} sx={{ display: 'block' }}>
         <Stack direction="row" spacing={1.5} sx={{ p: 1.5, alignItems: 'center' }}>
-          <Box sx={{ width: 56, flexShrink: 0 }}>
+          <Box sx={{ width: 54, flexShrink: 0 }}>
             <Cover src={coverUrl} title={title} ratio={ratio} wide />
           </Box>
-          <Stack spacing={0.25} sx={{ minWidth: 0 }}>
-            <Typography variant="caption" color="text.secondary">
-              {label}
-            </Typography>
-            <Typography variant="body2" sx={{ ...lineClamp(2), fontWeight: 600 }}>
+          <Stack spacing={0.3} sx={{ minWidth: 0, flex: 1 }}>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ fontSize: '0.7rem', letterSpacing: '0.04em', textTransform: 'uppercase', fontWeight: 600 }}
+              >
+                {label}
+              </Typography>
+              <NorthEastRoundedIcon className="hover-arrow" sx={{ fontSize: 14, color: 'text.secondary' }} />
+            </Stack>
+            <Typography variant="body2" sx={{ ...lineClamp(2), fontWeight: 600, lineHeight: 1.35 }}>
               {title}
             </Typography>
             {hint ? (
@@ -101,23 +110,54 @@ export function HomeAside({
       ) : null}
       {recent.length > 0 ? (
         <Card variant="outlined">
-          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-            <Typography variant="caption" color="text.secondary">
+          <CardContent sx={{ p: 1.75, '&:last-child': { pb: 1.5 } }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{
+                display: 'block',
+                fontSize: '0.7rem',
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+                fontWeight: 600,
+                mb: 0.75,
+              }}
+            >
               {t.latestPosts}
             </Typography>
-            <Stack spacing={1.25} sx={{ mt: 1 }}>
+            <Stack spacing={0.5} sx={{ mx: -1 }}>
               {recent.map((post) => (
                 <Stack
                   key={post.id}
                   component={Link}
                   to={path(`/posts/${post.id}`)}
                   spacing={0.25}
-                  sx={{ color: 'inherit', textDecoration: 'none', minWidth: 0 }}
+                  sx={{
+                    color: 'inherit',
+                    textDecoration: 'none',
+                    minWidth: 0,
+                    px: 1,
+                    py: 0.85,
+                    borderRadius: 2,
+                    transition: 'background-color 180ms ease, color 180ms ease',
+                    '&:hover': {
+                      bgcolor: 'action.hover',
+                      '& .post-title': { color: 'primary.main' },
+                    },
+                  }}
                 >
-                  <Typography variant="body2" sx={{ ...lineClamp(2), fontWeight: 600 }}>
+                  <Typography
+                    className="post-title"
+                    variant="body2"
+                    sx={{ ...lineClamp(2), fontWeight: 600, lineHeight: 1.4, transition: 'color 180ms ease' }}
+                  >
                     {post.title}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography
+                    variant="caption"
+                    color="text.disabled"
+                    sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}
+                  >
                     {formatDate(post.publishedAt, locale)}
                   </Typography>
                 </Stack>
