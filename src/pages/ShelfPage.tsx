@@ -17,6 +17,7 @@ import { PosterGridSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { statusText, useI18n } from '../i18n';
 import { formatScore, useTitle } from '../utils/format';
+import { lineClamp } from '../utils/lineClamp';
 import { pageOf, withFilters, withPage } from '../utils/paging';
 
 const pageSize = 12;
@@ -47,7 +48,7 @@ export function ShelfPage({ kind }: { kind: Kind }) {
   const items = query.data?.items ?? [];
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2.5}>
       <PageHeader title={meta.title} />
       <Tabs
         value={selected}
@@ -70,26 +71,48 @@ export function ShelfPage({ kind }: { kind: Kind }) {
         <EmptyBlock>{q ? t.noMatches : selected ? t.emptyStatus : meta.empty}</EmptyBlock>
       ) : null}
       <Box
+        className="reveal-up"
         sx={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(172px, 1fr))',
           gap: 2.5,
         }}
       >
         {items.map((item) => (
-          <Card key={item.id} elevation={0} sx={{ height: '100%', bgcolor: 'transparent' }}>
-            <CardActionArea component={Link} to={path(`${meta.api}/${item.id}`)} sx={{ height: '100%' }}>
+          <Card
+            key={item.id}
+            elevation={0}
+            className="poster-card"
+            sx={{
+              height: '100%',
+              bgcolor: 'transparent',
+              overflow: 'visible',
+              '&:hover .poster-title': { color: 'primary.main' },
+            }}
+          >
+            <CardActionArea
+              component={Link}
+              to={path(`${meta.api}/${item.id}`)}
+              sx={{
+                height: '100%',
+                borderRadius: 3,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'stretch',
+                justifyContent: 'flex-start',
+                '& .MuiCardActionArea-focusHighlight': { bgcolor: 'transparent' },
+              }}
+            >
               <Box
+                className="poster-frame"
                 sx={{
-                  position: 'relative',
-                  borderRadius: 2,
-                  overflow: 'hidden',
                   bgcolor: item.coverUrl ? 'transparent' : 'action.hover',
                 }}
               >
                 {item.coverUrl ? (
                   <Box
                     component="img"
+                    className="cover-zoom"
                     src={mediaSrc(item.coverUrl)}
                     alt=""
                     sx={{ display: 'block', width: '100%', aspectRatio: '3 / 4', objectFit: 'cover' }}
@@ -107,21 +130,38 @@ export function ShelfPage({ kind }: { kind: Kind }) {
                       position: 'absolute',
                       top: 8,
                       right: 8,
-                      px: 0.8,
-                      py: 0.2,
-                      borderRadius: 10,
-                      bgcolor: 'rgba(0,0,0,0.72)',
+                      px: 0.9,
+                      py: 0.25,
+                      borderRadius: 999,
+                      bgcolor: 'rgba(15, 17, 21, 0.68)',
+                      backdropFilter: 'blur(8px)',
+                      WebkitBackdropFilter: 'blur(8px)',
+                      border: '1px solid rgba(255, 255, 255, 0.18)',
                       color: '#fff',
+                      fontFamily: 'var(--font-mono)',
                       fontSize: 12,
-                      lineHeight: 1.6,
+                      fontWeight: 600,
+                      lineHeight: 1.4,
                     }}
                   >
                     {formatScore(item.rating)}
                   </Box>
                 ) : null}
               </Box>
-              <Typography sx={{ mt: 1 }}>{item.title}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                className="poster-title"
+                sx={{
+                  mt: 1.15,
+                  fontWeight: 600,
+                  fontSize: '0.94rem',
+                  lineHeight: 1.35,
+                  transition: 'color 180ms ease',
+                  ...lineClamp(2),
+                }}
+              >
+                {item.title}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.25 }}>
                 {subtitle(item, meta.statuses, t.episodes)}
               </Typography>
             </CardActionArea>
