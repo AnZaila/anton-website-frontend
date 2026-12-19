@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import Box from '@mui/material/Box';
 
 import { useWeather } from '../../hooks/useWeather';
-import { weatherKind, type WeatherKind } from '../../utils/weather';
+import { computeSkyPhase, weatherKind, type SkyPhase, type WeatherKind } from '../../utils/weather';
 import type { BackgroundProps } from './types';
 
 type CloudPuff = {
@@ -51,41 +51,8 @@ type SunMote = {
   phase: number;
 };
 
-type SkyPhase = {
-  isDay: boolean;
-  progress: number; // 0..1 across day or night
-  warmth: number; // 0 (cool noon/night) -> 1 (dawn/sunset golden hour)
-  elevation: number; // 0 (horizon) -> 1 (zenith)
-};
-
-function parseMinutes(iso: string | undefined, fallbackMin: number): number {
-  if (!iso) return fallbackMin;
-  const match = /T(\d{2}):(\d{2})/.exec(iso);
-  if (!match) return fallbackMin;
-  return Number(match[1]) * 60 + Number(match[2]);
-}
-
-function computeSkyPhase(now: Date, sunriseIso?: string, sunsetIso?: string): SkyPhase {
-  const sunrise = parseMinutes(sunriseIso, 6 * 60 + 30);
-  const sunset = parseMinutes(sunsetIso, 18 * 60 + 30);
-  const current = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
-
-  if (current >= sunrise && current <= sunset) {
-    const progress = Math.min(1, Math.max(0, (current - sunrise) / Math.max(60, sunset - sunrise)));
-    const elevation = Math.sin(progress * Math.PI);
-    // Warmth peaks near dawn (progress ~0..0.2) and sunset (progress ~0.8..1)
-    const edgeDist = Math.min(progress, 1 - progress);
-    const warmth = Math.max(0, 1 - edgeDist / 0.24);
-    return { isDay: true, progress, warmth, elevation };
-  }
-
-  const dayLen = Math.max(60, sunset - sunrise);
-  const nightLen = Math.max(60, 1440 - dayLen);
-  const elapsed = current > sunset ? current - sunset : current + (1440 - sunset);
-  const progress = Math.min(1, Math.max(0, elapsed / nightLen));
-  const elevation = Math.sin(progress * Math.PI);
-  return { isDay: false, progress, warmth: 0, elevation };
-}
+const TARGET_FPS = 30;
+const FRAME_MS = 1000 / TARGET_FPS;
 
 function createClouds(width: number, height: number, count: number, isFog: boolean): CloudPuff[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -95,7 +62,7 @@ function createClouds(width: number, height: number, count: number, isFog: boole
       : height * (0.06 + Math.random() * 0.38),
     w: isFog ? 320 + Math.random() * 260 : 170 + Math.random() * 210,
     h: isFog ? 70 + Math.random() * 55 : 54 + Math.random() * 52,
-    speed: isFog ? 0.12 + Math.random() * 0.14 : 0.16 + Math.random() * 0.28,
+    speed: isFog ? 0.24 + Math.random() * 0.26 : 0.32 + Math.random() * 0.52,
     alpha: isFog ? 0.14 + Math.random() * 0.1 : 0.2 + Math.random() * 0.22,
     depth: 0.4 + Math.random() * 0.8,
   }));
@@ -106,8 +73,8 @@ function createRain(width: number, height: number, count: number, heavy: boolean
     x: Math.random() * (width + 120) - 60,
     y: Math.random() * height,
     len: heavy ? 18 + Math.random() * 14 : 11 + Math.random() * 9,
-    vx: heavy ? -1.9 : -0.9,
-    vy: heavy ? 9.5 + Math.random() * 4.5 : 5.5 + Math.random() * 2.8,
+    vx: heavy ? -3.4 : -1.6,
+    vy: heavy ? 17 + Math.random() * 8 : 10 + Math.random() * 5,
     alpha: heavy ? 0.24 + Math.random() * 0.26 : 0.16 + Math.random() * 0.18,
   }));
 }
@@ -116,37 +83,54 @@ function createSnow(width: number, height: number, count: number): SnowFlake[] {
   return Array.from({ length: count }, () => ({
     x: Math.random() * width,
     y: Math.random() * height,
-    r: 1.4 + Math.random() * 2.6,
-    vy: 0.55 + Math.random() * 0.95,
+    r: 1.5 + Math.random() * 2.5,
+    vy: 1.0 + Math.random() * 1.7,
     phase: Math.random() * Math.PI * 2,
-    sway: 0.35 + Math.random() * 0.65,
+    sway: 0.65 + Math.random() * 1.1,
     alpha: 0.35 + Math.random() * 0.45,
   }));
 }
 
 function createStars(width: number, height: number): Star[] {
-  return Array.from({ length: 56 }, () => ({
+  return Array.from({ length: 52 }, () => ({
     x: Math.random() * width,
     y: Math.random() * height * 0.65,
-    r: 0.65 + Math.random() * 1.25,
+    r: 0.7 + Math.random() * 1.2,
     phase: Math.random() * Math.PI * 2,
-    speed: 0.014 + Math.random() * 0.025,
+    speed: 0.028 + Math.random() * 0.045,
   }));
 }
 
 function createMotes(width: number, height: number): SunMote[] {
-  return Array.from({ length: 24 }, () => ({
+  return Array.from({ length: 22 }, () => ({
     x: Math.random() * width,
     y: Math.random() * height * 0.78,
-    r: 1.1 + Math.random() * 1.6,
-    vx: (Math.random() - 0.5) * 0.22,
-    vy: -0.06 - Math.random() * 0.16,
+    r: 1.1 + Math.random() * 1.5,
+    vx: (Math.random() - 0.5) * 0.4,
+    vy: -0.12 - Math.random() * 0.28,
     phase: Math.random() * Math.PI * 2,
   }));
 }
 
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
+}
+
+// Offscreen sprite cache: avoids allocating dozens of radial gradients every frame
+function makeRadialSprite(size: number, rgb: string, midStop = 0.55): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (!octx) return off;
+  const half = size / 2;
+  const grad = octx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, `rgba(${rgb}, 1)`);
+  grad.addColorStop(midStop, `rgba(${rgb}, 0.4)`);
+  grad.addColorStop(1, `rgba(${rgb}, 0)`);
+  octx.fillStyle = grad;
+  octx.fillRect(0, 0, size, size);
+  return off;
 }
 
 export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundProps) {
@@ -173,9 +157,20 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
     let dark = document.documentElement.classList.contains('dark');
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
     let frame = 0;
+    let lastDrawnAt = 0;
     let hidden = document.hidden;
+
+    const spriteCache = new Map<string, HTMLCanvasElement>();
+    function getSprite(rgb: string, size: number, midStop = 0.55): HTMLCanvasElement {
+      const key = `${rgb}|${size}|${midStop}`;
+      let sprite = spriteCache.get(key);
+      if (!sprite) {
+        sprite = makeRadialSprite(size, rgb, midStop);
+        spriteCache.set(key, sprite);
+      }
+      return sprite;
+    }
 
     let activeKind: WeatherKind = configRef.current.kind;
     let clouds: CloudPuff[] = [];
@@ -197,21 +192,21 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
         targetKind === 'partly'
           ? 4
           : targetKind === 'cloudy'
-            ? 7
+            ? 6
             : targetKind === 'overcast' || targetKind === 'rain' || targetKind === 'storm'
-              ? 9
+              ? 8
               : isFog
                 ? 5
                 : targetKind === 'drizzle' || targetKind === 'snow'
-                  ? 6
+                  ? 5
                   : 0;
       clouds = cloudCount > 0 ? createClouds(width, height, cloudCount, isFog) : [];
 
       const rainCount =
-        targetKind === 'storm' ? 125 : targetKind === 'rain' ? 88 : targetKind === 'drizzle' ? 42 : 0;
+        targetKind === 'storm' ? 115 : targetKind === 'rain' ? 80 : targetKind === 'drizzle' ? 38 : 0;
       rain = rainCount > 0 ? createRain(width, height, rainCount, targetKind !== 'drizzle') : [];
 
-      snow = targetKind === 'snow' ? createSnow(width, height, 62) : [];
+      snow = targetKind === 'snow' ? createSnow(width, height, 56) : [];
     }
 
     function drawSkyAtmosphere(phase: SkyPhase, weather: WeatherKind) {
@@ -227,7 +222,6 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       if (phase.isDay) {
         const w = phase.warmth;
         if (dark) {
-          // Dark theme daytime: rich subtle indigo-cobalt zenith with gentle warm golden edge
           const topR = Math.round(lerp(28, 72, w) * (1 - overcastFactor * 0.4));
           const topG = Math.round(lerp(58, 52, w) * (1 - overcastFactor * 0.35));
           const topB = Math.round(lerp(138, 96, w) * (1 - overcastFactor * 0.25));
@@ -238,7 +232,6 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
           grad.addColorStop(0.55, `rgba(${botR}, ${botG}, ${botB}, 0.08)`);
           grad.addColorStop(1, 'transparent');
         } else {
-          // Light theme daytime: airy sky-blue zenith transitioning to warm sunrise/sunset apricot
           const topR = Math.round(lerp(56, 245, w * 0.75) * (1 - overcastFactor * 0.2) + overcastFactor * 30);
           const topG = Math.round(lerp(168, 158, w * 0.75) * (1 - overcastFactor * 0.15) + overcastFactor * 26);
           const topB = Math.round(lerp(248, 128, w * 0.75) * (1 - overcastFactor * 0.25) + overcastFactor * 40);
@@ -249,18 +242,14 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
           grad.addColorStop(0.48, `rgba(${midR}, ${midG}, ${midB}, ${(0.08 + w * 0.08).toFixed(3)})`);
           grad.addColorStop(1, 'transparent');
         }
+      } else if (dark) {
+        grad.addColorStop(0, 'rgba(30, 41, 82, 0.38)');
+        grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.14)');
+        grad.addColorStop(1, 'transparent');
       } else {
-        // Night atmosphere
-        if (dark) {
-          grad.addColorStop(0, 'rgba(30, 41, 82, 0.34)');
-          grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.12)');
-          grad.addColorStop(1, 'transparent');
-        } else {
-          // Subtle twilight tint in light mode so dark text stays effortless to read
-          grad.addColorStop(0, 'rgba(49, 64, 128, 0.14)');
-          grad.addColorStop(0.45, 'rgba(99, 102, 241, 0.05)');
-          grad.addColorStop(1, 'transparent');
-        }
+        grad.addColorStop(0, 'rgba(49, 64, 128, 0.14)');
+        grad.addColorStop(0.45, 'rgba(99, 102, 241, 0.05)');
+        grad.addColorStop(1, 'transparent');
       }
 
       ctx.fillStyle = grad;
@@ -283,7 +272,6 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       const sx = width * (0.1 + 0.8 * phase.progress) + parallax.x * 0.65;
       const sy = height * (0.42 - 0.31 * phase.elevation) + parallax.y * 0.65;
 
-      // Dynamic color shifts from golden-amber near horizon to crisp warm white-gold at zenith
       const w = phase.warmth;
       const coreR = 255;
       const coreG = Math.round(lerp(244, 184, w));
@@ -292,7 +280,7 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       const glowG = Math.round(lerp(212, 134, w));
       const glowB = Math.round(lerp(112, 74, w));
 
-      // Broad ambient sunlight wash radiating from real sun position
+      // Ambient solar wash
       const washRadius = Math.max(width, height) * 0.68;
       const wash = ctx.createRadialGradient(sx, sy, 0, sx, sy, washRadius);
       wash.addColorStop(0, `rgba(${glowR}, ${glowG}, ${glowB}, ${(0.24 * veil).toFixed(3)})`);
@@ -309,23 +297,22 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
         const angleBase = reduced ? 0.35 : nowMs * 0.000045;
         const rayCount = 10;
         const rayLen = Math.min(width, height) * 0.44;
+        const rayGrad = ctx.createRadialGradient(0, 0, 22, 0, 0, rayLen);
+        rayGrad.addColorStop(0, `rgba(${coreR}, ${coreG}, ${coreB}, ${(0.11 * veil).toFixed(3)})`);
+        rayGrad.addColorStop(1, 'transparent');
+        ctx.fillStyle = rayGrad;
         for (let i = 0; i < rayCount; i += 1) {
           const a = angleBase + (i * Math.PI * 2) / rayCount;
-          const spread = 0.075;
-          const rayGrad = ctx.createRadialGradient(0, 0, 22, 0, 0, rayLen);
-          rayGrad.addColorStop(0, `rgba(${coreR}, ${coreG}, ${coreB}, ${(0.11 * veil).toFixed(3)})`);
-          rayGrad.addColorStop(1, 'transparent');
-          ctx.fillStyle = rayGrad;
           ctx.beginPath();
           ctx.moveTo(0, 0);
-          ctx.arc(0, 0, rayLen, a - spread, a + spread);
+          ctx.arc(0, 0, rayLen, a - 0.075, a + 0.075);
           ctx.closePath();
           ctx.fill();
         }
         ctx.restore();
       }
 
-      // Soft corona & sun disc
+      // Corona & sun disc
       const discRadius = Math.min(width, height) < 600 ? 22 : 28;
       const corona = ctx.createRadialGradient(sx, sy, discRadius * 0.3, sx, sy, discRadius * 3.8);
       corona.addColorStop(0, `rgba(${coreR}, ${coreG}, ${coreB}, ${(0.88 * veil).toFixed(3)})`);
@@ -358,7 +345,7 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       for (const star of stars) {
         if (animate) star.phase += star.speed;
         const twinkle = 0.35 + 0.65 * Math.sin(star.phase);
-        const alpha = twinkle * clarity * starBoost * 0.72;
+        const alpha = twinkle * clarity * starBoost * 0.75;
         if (alpha < 0.03) continue;
         ctx.fillStyle = dark
           ? `rgba(226, 232, 240, ${alpha.toFixed(3)})`
@@ -374,8 +361,8 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       const moonR = Math.min(width, height) < 600 ? 18 : 22;
 
       const halo = ctx.createRadialGradient(mx, my, moonR * 0.2, mx, my, moonR * 5.2);
-      halo.addColorStop(0, `rgba(191, 219, 254, ${(0.34 * clarity).toFixed(3)})`);
-      halo.addColorStop(0.38, `rgba(129, 140, 248, ${(0.12 * clarity).toFixed(3)})`);
+      halo.addColorStop(0, `rgba(191, 219, 254, ${(0.36 * clarity).toFixed(3)})`);
+      halo.addColorStop(0.38, `rgba(129, 140, 248, ${(0.13 * clarity).toFixed(3)})`);
       halo.addColorStop(1, 'transparent');
       ctx.fillStyle = halo;
       ctx.beginPath();
@@ -388,7 +375,7 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       ctx.arc(mx, my, moonR, 0, Math.PI * 2);
       ctx.clip();
 
-      ctx.fillStyle = `rgba(241, 245, 249, ${(0.88 * clarity).toFixed(3)})`;
+      ctx.fillStyle = `rgba(241, 245, 249, ${(0.9 * clarity).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(mx, my, moonR, 0, Math.PI * 2);
       ctx.fill();
@@ -404,6 +391,15 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       if (!ctx || clouds.length === 0) return;
       const gloomy = weather === 'overcast' || weather === 'rain' || weather === 'storm';
 
+      let rgb: string;
+      if (dark) {
+        rgb = gloomy ? '71, 85, 105' : phase.isDay && phase.warmth > 0.3 ? '180, 130, 120' : '148, 163, 184';
+      } else {
+        rgb = gloomy ? '100, 116, 139' : phase.isDay && phase.warmth > 0.3 ? '253, 186, 116' : '148, 163, 184';
+      }
+      const puffSprite = getSprite(rgb, 96, 0.55);
+
+      ctx.save();
       for (const c of clouds) {
         if (animate) {
           c.x += c.speed;
@@ -411,31 +407,18 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
         }
         const cx = c.x + parallax.x * c.depth;
         const cy = c.y + parallax.y * c.depth;
+        ctx.globalAlpha = c.alpha * (dark ? 0.55 : 0.48);
 
-        let rgb: string;
-        if (dark) {
-          rgb = gloomy ? '71, 85, 105' : phase.isDay && phase.warmth > 0.3 ? '180, 130, 120' : '148, 163, 184';
-        } else {
-          rgb = gloomy ? '100, 116, 139' : phase.isDay && phase.warmth > 0.3 ? '253, 186, 116' : '148, 163, 184';
-        }
-
-        const alpha = c.alpha * (dark ? 0.55 : 0.48);
         const puffs: [number, number, number][] = [
           [0, 0, c.w * 0.46],
           [-c.w * 0.24, c.h * 0.14, c.w * 0.34],
           [c.w * 0.24, c.h * 0.12, c.w * 0.36],
         ];
         for (const [ox, oy, rad] of puffs) {
-          const g = ctx.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, rad);
-          g.addColorStop(0, `rgba(${rgb}, ${alpha.toFixed(3)})`);
-          g.addColorStop(0.55, `rgba(${rgb}, ${(alpha * 0.4).toFixed(3)})`);
-          g.addColorStop(1, 'transparent');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(cx + ox, cy + oy, rad, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.drawImage(puffSprite, cx + ox - rad, cy + oy - rad, rad * 2, rad * 2);
         }
       }
+      ctx.restore();
     }
 
     function drawWeatherParticles(nowMs: number, phase: SkyPhase, weather: WeatherKind, animate: boolean) {
@@ -445,8 +428,8 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       if (phase.isDay && (weather === 'clear' || weather === 'partly')) {
         for (const m of motes) {
           if (animate) {
-            m.phase += 0.018;
-            m.x += m.vx + Math.sin(m.phase) * 0.12;
+            m.phase += 0.036;
+            m.x += m.vx + Math.sin(m.phase) * 0.2;
             m.y += m.vy;
             if (m.y < -16) {
               m.y = height * 0.8 + 16;
@@ -476,7 +459,7 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
               const dy = drop.y - pointer.y;
               const distSq = dx * dx + dy * dy;
               if (distSq > 1 && distSq < 110 * 110) {
-                pushX = (dx / Math.sqrt(distSq)) * 2.2;
+                pushX = (dx / Math.sqrt(distSq)) * 3.8;
               }
             }
             drop.x += drop.vx + pushX;
@@ -489,7 +472,7 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
           ctx.strokeStyle = `rgba(${rainRgb}, ${drop.alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.moveTo(drop.x, drop.y);
-          ctx.lineTo(drop.x + drop.vx * 1.4, drop.y + drop.len);
+          ctx.lineTo(drop.x + drop.vx * 0.8, drop.y + drop.len);
           ctx.stroke();
         }
       }
@@ -503,23 +486,24 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
         if (lightningAlpha > 0.005) {
           ctx.fillStyle = `rgba(224, 242, 254, ${lightningAlpha.toFixed(3)})`;
           ctx.fillRect(0, 0, width, height);
-          lightningAlpha *= 0.88;
+          lightningAlpha *= 0.8;
         }
       }
 
-      // Snowflakes
+      // Snowflakes drawn via cached radial sprite
       if (snow.length > 0) {
-        const snowRgb = dark ? '226, 232, 240' : '96, 165, 250';
+        const snowSprite = getSprite(dark ? '226, 232, 240' : '96, 165, 250', 24, 0.45);
+        ctx.save();
         for (const flake of snow) {
           if (animate) {
-            flake.phase += 0.02;
+            flake.phase += 0.04;
             let driftX = Math.sin(flake.phase) * flake.sway;
             if (pointer.active && configRef.current.cursorGlow) {
               const dx = flake.x - pointer.x;
               const dy = flake.y - pointer.y;
               const distSq = dx * dx + dy * dy;
               if (distSq > 1 && distSq < 130 * 130) {
-                driftX += (dx / Math.sqrt(distSq)) * 1.3;
+                driftX += (dx / Math.sqrt(distSq)) * 2.2;
               }
             }
             flake.x += driftX;
@@ -531,14 +515,11 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
             if (flake.x < -12) flake.x = width + 12;
             else if (flake.x > width + 12) flake.x = -12;
           }
-          const g = ctx.createRadialGradient(flake.x, flake.y, 0, flake.x, flake.y, flake.r * 2.2);
-          g.addColorStop(0, `rgba(${snowRgb}, ${flake.alpha.toFixed(3)})`);
-          g.addColorStop(1, 'transparent');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(flake.x, flake.y, flake.r * 2.2, 0, Math.PI * 2);
-          ctx.fill();
+          const rad = flake.r * 2.2;
+          ctx.globalAlpha = flake.alpha;
+          ctx.drawImage(snowSprite, flake.x - rad, flake.y - rad, rad * 2, rad * 2);
         }
+        ctx.restore();
       }
     }
 
@@ -548,8 +529,8 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       if (cfg.kind !== activeKind) rebuildParticles(cfg.kind);
 
       if (animate) {
-        parallax.x += (parallax.tx - parallax.x) * 0.04;
-        parallax.y += (parallax.ty - parallax.y) * 0.04;
+        parallax.x += (parallax.tx - parallax.x) * 0.08;
+        parallax.y += (parallax.ty - parallax.y) * 0.08;
       }
 
       const phase = computeSkyPhase(new Date(), cfg.sunrise, cfg.sunset);
@@ -566,12 +547,12 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
       if (!canvas || !ctx) return;
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+      // 1x DPR for soft ambient sky gradients cuts GPU pixel fill by 75% on HiDPI displays
+      canvas.width = width;
+      canvas.height = height;
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       stars = createStars(width, height);
       motes = createMotes(width, height);
       rebuildParticles(configRef.current.kind);
@@ -580,7 +561,10 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
 
     function loop(nowMs: number) {
       if (hidden || reduced) return;
-      drawFrame(nowMs, true);
+      if (nowMs - lastDrawnAt >= FRAME_MS) {
+        lastDrawnAt = nowMs;
+        drawFrame(nowMs, true);
+      }
       frame = window.requestAnimationFrame(loop);
     }
 
@@ -590,7 +574,10 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
         drawFrame(performance.now(), false);
         return;
       }
-      if (!hidden) frame = window.requestAnimationFrame(loop);
+      if (!hidden) {
+        lastDrawnAt = 0;
+        frame = window.requestAnimationFrame(loop);
+      }
     }
 
     function onPointerMove(event: PointerEvent) {
@@ -633,7 +620,6 @@ export default function WeatherSkyBg({ cursorGlow, reducedMotion }: BackgroundPr
     resize();
     start();
 
-    // Even in reduced-motion mode, refresh solar position once per minute
     const minuteTimer = window.setInterval(() => {
       if (reduced && !hidden) drawFrame(performance.now(), false);
     }, 60_000);

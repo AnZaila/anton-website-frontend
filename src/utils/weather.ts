@@ -187,6 +187,81 @@ export function weatherKind(code: number): WeatherKind {
   return 'unknown';
 }
 
+export type SkyPhase = {
+  isDay: boolean;
+  progress: number;
+  warmth: number;
+  elevation: number;
+};
+
+export const SUN_TIMES_STORAGE_KEY = 'anton-sun-times';
+
+export function parseSolarMinutes(iso: string | undefined, fallbackMin: number): number {
+  if (!iso) return fallbackMin;
+  const match = /T(\d{2}):(\d{2})/.exec(iso);
+  if (!match) return fallbackMin;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function readCachedSunTimes(): { sunrise: number; sunset: number } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SUN_TIMES_STORAGE_KEY) || 'null') as
+      | { sunrise?: number; sunset?: number }
+      | null;
+    if (
+      raw &&
+      typeof raw.sunrise === 'number' &&
+      typeof raw.sunset === 'number' &&
+      raw.sunrise >= 180 &&
+      raw.sunset <= 1380 &&
+      raw.sunset > raw.sunrise
+    ) {
+      return { sunrise: raw.sunrise, sunset: raw.sunset };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { sunrise: 6 * 60 + 30, sunset: 18 * 60 + 30 };
+}
+
+export function cacheSunTimes(sunriseIso?: string, sunsetIso?: string) {
+  if (!sunriseIso || !sunsetIso) return;
+  const sunrise = parseSolarMinutes(sunriseIso, 390);
+  const sunset = parseSolarMinutes(sunsetIso, 1110);
+  if (sunset <= sunrise) return;
+  try {
+    localStorage.setItem(SUN_TIMES_STORAGE_KEY, JSON.stringify({ sunrise, sunset }));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function computeSkyPhase(now: Date, sunriseIso?: string, sunsetIso?: string): SkyPhase {
+  const cached = readCachedSunTimes();
+  const sunrise = parseSolarMinutes(sunriseIso, cached.sunrise);
+  const sunset = parseSolarMinutes(sunsetIso, cached.sunset);
+  const current = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+
+  if (current >= sunrise && current <= sunset) {
+    const progress = Math.min(1, Math.max(0, (current - sunrise) / Math.max(60, sunset - sunrise)));
+    const elevation = Math.sin(progress * Math.PI);
+    const edgeDist = Math.min(progress, 1 - progress);
+    const warmth = Math.max(0, 1 - edgeDist / 0.24);
+    return { isDay: true, progress, warmth, elevation };
+  }
+
+  const dayLen = Math.max(60, sunset - sunrise);
+  const nightLen = Math.max(60, 1440 - dayLen);
+  const elapsed = current > sunset ? current - sunset : current + (1440 - sunset);
+  const progress = Math.min(1, Math.max(0, elapsed / nightLen));
+  const elevation = Math.sin(progress * Math.PI);
+  return { isDay: false, progress, warmth: 0, elevation };
+}
+
+export function isSolarDaytime(now: Date, sunriseIso?: string, sunsetIso?: string): boolean {
+  return computeSkyPhase(now, sunriseIso, sunsetIso).isDay;
+}
+
 export function weatherLabel(
   code: number,
   t: {
