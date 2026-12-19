@@ -99,6 +99,8 @@ export const zhSite = {
   score: '评分',
   previousImage: '上一张',
   nextImage: '下一张',
+  zoomReset: '还原比例',
+  openOriginal: '查看原图',
   siteSupport: '本站技术支持',
   gameStatus: {
     playing: '在玩',

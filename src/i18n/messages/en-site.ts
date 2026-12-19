@@ -103,6 +103,8 @@ export const enSite: SiteMessages = {
   score: "Rating",
   previousImage: "Previous image",
   nextImage: "Next image",
+  zoomReset: "Reset zoom",
+  openOriginal: "Open original",
   siteSupport: "Supported by",
   gameStatus: {
     playing: "Playing",
