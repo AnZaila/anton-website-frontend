@@ -1,11 +1,19 @@
 import type { Locale } from '../i18n';
 
+export type DailyForecast = {
+  date: string;
+  code: number;
+  high: number;
+  low: number;
+};
+
 export type WeatherNow = {
   city: string;
   code: number;
   temperature: number;
   high: number;
   low: number;
+  daily: DailyForecast[];
 };
 
 const chaoyang = { latitude: 39.9219, longitude: 116.4435 };
@@ -106,7 +114,7 @@ export async function loadWeather(
     current: 'temperature_2m,weather_code',
     daily: 'temperature_2m_max,temperature_2m_min,weather_code',
     timezone: 'auto',
-    forecast_days: '1',
+    forecast_days: '7',
   });
   const [forecastRes, city] = await Promise.all([
     fetch(`https://api.open-meteo.com/v1/forecast?${search}`),
@@ -115,19 +123,40 @@ export async function loadWeather(
   if (!forecastRes.ok) throw new Error('weather');
   const forecast = (await forecastRes.json()) as {
     current?: { temperature_2m?: number; weather_code?: number };
-    daily?: { temperature_2m_max?: number[]; temperature_2m_min?: number[]; weather_code?: number[] };
+    daily?: {
+      time?: string[];
+      temperature_2m_max?: number[];
+      temperature_2m_min?: number[];
+      weather_code?: number[];
+    };
   };
   const temperature = forecast.current?.temperature_2m;
   const code = forecast.current?.weather_code ?? forecast.daily?.weather_code?.[0];
   const high = forecast.daily?.temperature_2m_max?.[0];
   const low = forecast.daily?.temperature_2m_min?.[0];
   if (temperature == null || code == null || high == null || low == null) throw new Error('weather');
+
+  const times = forecast.daily?.time ?? [];
+  const highs = forecast.daily?.temperature_2m_max ?? [];
+  const lows = forecast.daily?.temperature_2m_min ?? [];
+  const codes = forecast.daily?.weather_code ?? [];
+  const daily: DailyForecast[] = [];
+  for (let i = 0; i < Math.min(7, times.length, highs.length, lows.length); i += 1) {
+    daily.push({
+      date: times[i],
+      code: codes[i] ?? code,
+      high: roundTemp(highs[i]),
+      low: roundTemp(lows[i]),
+    });
+  }
+
   return {
     city: city || fallbackCity,
     code,
     temperature: roundTemp(temperature),
     high: roundTemp(high),
     low: roundTemp(low),
+    daily,
   };
 }
 

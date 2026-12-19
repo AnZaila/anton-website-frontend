@@ -84,6 +84,8 @@ export const zhSite = {
   todayRange: (low: number, high: number) => `今天 ${low}℃–${high}℃`,
   weatherLow: '最低',
   weatherHigh: '最高',
+  weatherWeek: '未来 7 天趋势',
+  weatherToday: '今',
   emptyCover: '空',
   description: '个人主页：介绍、帖子、项目、游戏、番剧和简历。',
   backTo: (title: string) => `返回${title}`,

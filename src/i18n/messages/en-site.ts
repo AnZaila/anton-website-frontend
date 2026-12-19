@@ -86,6 +86,8 @@ export const enSite: SiteMessages = {
   todayRange: (low: number, high: number) => `Today ${low}°C–${high}°C`,
   weatherLow: "Low",
   weatherHigh: "High",
+  weatherWeek: "7-day trend",
+  weatherToday: "Now",
   emptyCover: "—",
   description:
     "Personal site: about, posts, projects, games, anime, and a resume.",
