@@ -14,6 +14,7 @@ import type { Place } from '../api/types';
 import { PlaceMap } from '../components/PlaceMap';
 import { ErrorBlock } from '../components/StateView';
 import { useI18n } from '../i18n';
+import { openLightboxFromContainer } from '../store/lightbox';
 import { formatDate, useTitle } from '../utils/format';
 
 export function PlacesPage() {
@@ -89,6 +90,12 @@ export function PlacesPage() {
               ) : null}
               {active.images.length > 0 ? (
                 <Box
+                  onClick={(event) => {
+                    const target = event.target;
+                    if (target instanceof HTMLImageElement) {
+                      openLightboxFromContainer(event.currentTarget, target);
+                    }
+                  }}
                   sx={{
                     display: 'grid',
                     gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
@@ -100,8 +107,17 @@ export function PlacesPage() {
                       key={url}
                       component="img"
                       src={mediaSrc(url)}
-                      alt=""
-                      sx={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 1, bgcolor: 'transparent' }}
+                      alt={active.name}
+                      sx={{
+                        width: '100%',
+                        aspectRatio: '4 / 3',
+                        objectFit: 'cover',
+                        borderRadius: 2,
+                        bgcolor: 'transparent',
+                        cursor: 'zoom-in',
+                        transition: 'transform 260ms var(--ease-out-expo)',
+                        '&:hover': { transform: 'scale(1.015)' },
+                      }}
                     />
                   ))}
                 </Box>

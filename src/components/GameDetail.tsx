@@ -18,6 +18,7 @@ import { mediaSrc } from '../api/client';
 import type { Game } from '../api/types';
 import { statusText, useI18n } from '../i18n';
 import { useAppearanceStore } from '../store/appearance';
+import { openLightbox } from '../store/lightbox';
 import { formatDate, formatScore } from '../utils/format';
 
 export function GameDetail({ game }: { game: Game }) {
@@ -54,7 +55,11 @@ export function GameDetail({ game }: { game: Game }) {
             component="img"
             src={mediaSrc(game.coverUrl)}
             alt={game.title}
-            sx={{ display: 'block', width: '100%', aspectRatio: '3 / 4', objectFit: 'cover' }}
+            onClick={(event) => {
+              const img = event.currentTarget;
+              openLightbox([{ src: img.currentSrc || img.src, alt: game.title, sourceEl: img }], 0);
+            }}
+            sx={{ display: 'block', width: '100%', aspectRatio: '3 / 4', objectFit: 'cover', cursor: 'zoom-in' }}
           />
         </Box>
       ) : null}
@@ -165,7 +170,18 @@ function GameGallery({ shots, title }: { shots: string[]; title: string }) {
               component="img"
               src={mediaSrc(src)}
               alt={index === 0 ? title : ''}
-              sx={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover' }}
+              onClick={(event) => {
+                const clicked = event.currentTarget;
+                openLightbox(
+                  shots.map((shot, idx) => ({
+                    src: mediaSrc(shot),
+                    alt: idx === 0 ? title : undefined,
+                    sourceEl: idx === index ? clicked : null,
+                  })),
+                  index,
+                );
+              }}
+              sx={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', cursor: 'zoom-in' }}
             />
           </SwiperSlide>
         ))}

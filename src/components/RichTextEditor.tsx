@@ -43,6 +43,7 @@ import StarterKit from '@tiptap/starter-kit';
 
 import { errorText, uploadImage } from '../api/client';
 import { useI18n } from '../i18n';
+import { openLightboxFromContainer } from '../store/lightbox';
 import { CodeBlock, codeLanguages, highlightCodeBlocks } from '../utils/codeHighlight';
 import { looksLikeHtml, normalizeHref, sanitizeRichHtml, toEditorHtml } from '../utils/richText';
 import { Markdown } from './Markdown';
@@ -53,6 +54,12 @@ export function RichText({ text }: { text: string }) {
   return (
     <Box
       className="prose rich-text"
+      onClick={(event) => {
+        const target = event.target;
+        if (target instanceof HTMLImageElement && !target.closest('a')) {
+          openLightboxFromContainer(event.currentTarget, target);
+        }
+      }}
       dangerouslySetInnerHTML={{ __html: highlightCodeBlocks(sanitizeRichHtml(text)) }}
     />
   );

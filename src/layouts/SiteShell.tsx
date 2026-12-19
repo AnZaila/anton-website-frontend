@@ -29,6 +29,7 @@ import { getJson, mediaSrc } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
 import { AppearancePopover } from '../components/AppearancePopover';
 import { BackgroundStage } from '../components/background/BackgroundStage';
+import { ImageLightbox } from '../components/ImageLightbox';
 import { MenuGlyph } from '../components/MenuGlyph';
 import { NavigationProgress } from '../components/NavigationProgress';
 import { PageAccess } from '../components/PageAccess';
@@ -360,6 +361,7 @@ export function SiteShell() {
         </>
       )}
       <NavigationProgress />
+      <ImageLightbox />
       <a className="skip-link" href="#content">
         {t.skip}
       </a>

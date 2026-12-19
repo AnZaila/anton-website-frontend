@@ -15,6 +15,7 @@ import { RichText } from "../components/RichTextEditor";
 import { ArticleSkeleton } from "../components/Skeletons";
 import { ErrorBlock } from "../components/StateView";
 import { useI18n } from "../i18n";
+import { openLightbox } from "../store/lightbox";
 import { formatDate, useTitle } from "../utils/format";
 
 export function PostPage() {
@@ -64,7 +65,15 @@ export function PostPage() {
                 </Typography>
               </Stack>
               {query.data.coverUrl ? (
-                <Box sx={{ pt: 0.5 }}>
+                <Box
+                  sx={{ pt: 0.5, cursor: "zoom-in" }}
+                  onClick={(event) => {
+                    const img = event.currentTarget.querySelector<HTMLImageElement>("img");
+                    if (img) {
+                      openLightbox([{ src: img.currentSrc || img.src, alt: query.data.title, sourceEl: img }], 0);
+                    }
+                  }}
+                >
                   <Cover src={query.data.coverUrl} title={query.data.title} wide />
                 </Box>
               ) : null}

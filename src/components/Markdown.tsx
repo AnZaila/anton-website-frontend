@@ -2,6 +2,7 @@ import type { Components } from 'react-markdown';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { openLightboxFromContainer } from '../store/lightbox';
 import { highlightCode } from '../utils/codeHighlight';
 
 const components: Components = {
@@ -29,7 +30,15 @@ const components: Components = {
 
 export function Markdown({ text }: { text: string }) {
   return (
-    <div className="prose">
+    <div
+      className="prose"
+      onClick={(event) => {
+        const target = event.target;
+        if (target instanceof HTMLImageElement && !target.closest('a')) {
+          openLightboxFromContainer(event.currentTarget, target);
+        }
+      }}
+    >
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {text}
       </ReactMarkdown>
