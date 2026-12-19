@@ -1,25 +1,57 @@
 import { create } from 'zustand';
 
-export type ArcadeGameId = '2048' | 'snake' | 'minesweeper' | 'suika';
+export type ArcadeGameId =
+  | '2048'
+  | 'snake'
+  | 'minesweeper'
+  | 'suika'
+  | 'tetris'
+  | 'breakout'
+  | 'memory'
+  | 'reaction';
+
+export type ScoreGameId = '2048' | 'snake' | 'suika' | 'tetris' | 'breakout';
 export type MinesweeperLevel = 'easy' | 'medium' | 'hard';
+export type MemoryLevel = '4x4' | '6x4';
 
 type ArcadeData = {
-  bestScores: Record<'2048' | 'snake' | 'suika', number>;
+  bestScores: Record<ScoreGameId, number>;
   bestTimes: Partial<Record<MinesweeperLevel, number>>;
+  bestMemoryMoves: Partial<Record<MemoryLevel, number>>;
+  bestReactionMs: number | null;
   soundEnabled: boolean;
   lastPlayed: ArcadeGameId | null;
 };
 
 const STORAGE_KEY = 'anton-arcade';
 
+const DEFAULT_SCORES: Record<ScoreGameId, number> = {
+  '2048': 0,
+  snake: 0,
+  suika: 0,
+  tetris: 0,
+  breakout: 0,
+};
+
 const DEFAULT_DATA: ArcadeData = {
-  bestScores: { '2048': 0, snake: 0, suika: 0 },
+  bestScores: { ...DEFAULT_SCORES },
   bestTimes: {},
+  bestMemoryMoves: {},
+  bestReactionMs: null,
   soundEnabled: true,
   lastPlayed: null,
 };
 
-const VALID_GAMES: ReadonlySet<string> = new Set<ArcadeGameId>(['2048', 'snake', 'minesweeper', 'suika']);
+const VALID_GAMES: ReadonlySet<string> = new Set<ArcadeGameId>([
+  '2048',
+  'snake',
+  'minesweeper',
+  'suika',
+  'tetris',
+  'breakout',
+  'memory',
+  'reaction',
+]);
 
 function readNumber(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
@@ -28,26 +60,54 @@ function readNumber(value: unknown, fallback = 0): number {
 function loadArcade(): ArcadeData {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as Record<string, unknown> | null;
-    if (!raw || typeof raw !== 'object') return { ...DEFAULT_DATA, bestScores: { ...DEFAULT_DATA.bestScores }, bestTimes: {} };
+    if (!raw || typeof raw !== 'object') {
+      return {
+        ...DEFAULT_DATA,
+        bestScores: { ...DEFAULT_SCORES },
+        bestTimes: {},
+        bestMemoryMoves: {},
+      };
+    }
     const scores = (raw.bestScores && typeof raw.bestScores === 'object'
       ? raw.bestScores
       : {}) as Record<string, unknown>;
     const times = (raw.bestTimes && typeof raw.bestTimes === 'object'
       ? raw.bestTimes
       : {}) as Record<string, unknown>;
+    const moves = (raw.bestMemoryMoves && typeof raw.bestMemoryMoves === 'object'
+      ? raw.bestMemoryMoves
+      : {}) as Record<string, unknown>;
+
     const bestTimes: Partial<Record<MinesweeperLevel, number>> = {};
     for (const level of ['easy', 'medium', 'hard'] as const) {
       if (typeof times[level] === 'number' && Number.isFinite(times[level]) && (times[level] as number) > 0) {
         bestTimes[level] = times[level] as number;
       }
     }
+
+    const bestMemoryMoves: Partial<Record<MemoryLevel, number>> = {};
+    for (const level of ['4x4', '6x4'] as const) {
+      if (typeof moves[level] === 'number' && Number.isFinite(moves[level]) && (moves[level] as number) > 0) {
+        bestMemoryMoves[level] = moves[level] as number;
+      }
+    }
+
+    const bestReactionMs =
+      typeof raw.bestReactionMs === 'number' && Number.isFinite(raw.bestReactionMs) && raw.bestReactionMs > 0
+        ? raw.bestReactionMs
+        : null;
+
     return {
       bestScores: {
         '2048': readNumber(scores['2048']),
         snake: readNumber(scores.snake),
         suika: readNumber(scores.suika),
+        tetris: readNumber(scores.tetris),
+        breakout: readNumber(scores.breakout),
       },
       bestTimes,
+      bestMemoryMoves,
+      bestReactionMs,
       soundEnabled: typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : true,
       lastPlayed:
         typeof raw.lastPlayed === 'string' && VALID_GAMES.has(raw.lastPlayed)
@@ -55,7 +115,12 @@ function loadArcade(): ArcadeData {
           : null,
     };
   } catch {
-    return { ...DEFAULT_DATA, bestScores: { ...DEFAULT_DATA.bestScores }, bestTimes: {} };
+    return {
+      ...DEFAULT_DATA,
+      bestScores: { ...DEFAULT_SCORES },
+      bestTimes: {},
+      bestMemoryMoves: {},
+    };
   }
 }
 
@@ -68,25 +133,36 @@ function saveArcade(data: ArcadeData) {
 }
 
 type ArcadeStore = ArcadeData & {
-  recordScore: (game: '2048' | 'snake' | 'suika', score: number) => boolean;
+  recordScore: (game: ScoreGameId, score: number) => boolean;
   recordTime: (level: MinesweeperLevel, seconds: number) => boolean;
+  recordMemoryMoves: (level: MemoryLevel, moves: number) => boolean;
+  recordReactionMs: (ms: number) => boolean;
   markPlayed: (game: ArcadeGameId) => void;
   setSoundEnabled: (enabled: boolean) => void;
 };
 
 const initial = loadArcade();
 
+function snapshot(state: ArcadeStore, patch: Partial<ArcadeData>): ArcadeData {
+  return {
+    bestScores: patch.bestScores ?? state.bestScores,
+    bestTimes: patch.bestTimes ?? state.bestTimes,
+    bestMemoryMoves: patch.bestMemoryMoves ?? state.bestMemoryMoves,
+    bestReactionMs: patch.bestReactionMs !== undefined ? patch.bestReactionMs : state.bestReactionMs,
+    soundEnabled: patch.soundEnabled ?? state.soundEnabled,
+    lastPlayed: patch.lastPlayed !== undefined ? patch.lastPlayed : state.lastPlayed,
+  };
+}
+
 export const useArcadeStore = create<ArcadeStore>((set, get) => ({
   ...initial,
   recordScore: (game, score) => {
     const prev = get().bestScores[game];
     if (score <= prev) return false;
-    const next: ArcadeData = {
+    const next = snapshot(get(), {
       bestScores: { ...get().bestScores, [game]: score },
-      bestTimes: get().bestTimes,
-      soundEnabled: get().soundEnabled,
       lastPlayed: game,
-    };
+    });
     saveArcade(next);
     set(next);
     return true;
@@ -94,34 +170,44 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
   recordTime: (level, seconds) => {
     const prev = get().bestTimes[level];
     if (prev != null && seconds >= prev) return false;
-    const next: ArcadeData = {
-      bestScores: get().bestScores,
+    const next = snapshot(get(), {
       bestTimes: { ...get().bestTimes, [level]: seconds },
-      soundEnabled: get().soundEnabled,
       lastPlayed: 'minesweeper',
-    };
+    });
+    saveArcade(next);
+    set(next);
+    return true;
+  },
+  recordMemoryMoves: (level, moves) => {
+    const prev = get().bestMemoryMoves[level];
+    if (prev != null && moves >= prev) return false;
+    const next = snapshot(get(), {
+      bestMemoryMoves: { ...get().bestMemoryMoves, [level]: moves },
+      lastPlayed: 'memory',
+    });
+    saveArcade(next);
+    set(next);
+    return true;
+  },
+  recordReactionMs: (ms) => {
+    const prev = get().bestReactionMs;
+    if (prev != null && ms >= prev) return false;
+    const next = snapshot(get(), {
+      bestReactionMs: ms,
+      lastPlayed: 'reaction',
+    });
     saveArcade(next);
     set(next);
     return true;
   },
   markPlayed: (game) => {
     if (get().lastPlayed === game) return;
-    const next: ArcadeData = {
-      bestScores: get().bestScores,
-      bestTimes: get().bestTimes,
-      soundEnabled: get().soundEnabled,
-      lastPlayed: game,
-    };
+    const next = snapshot(get(), { lastPlayed: game });
     saveArcade(next);
     set({ lastPlayed: game });
   },
   setSoundEnabled: (soundEnabled) => {
-    const next: ArcadeData = {
-      bestScores: get().bestScores,
-      bestTimes: get().bestTimes,
-      soundEnabled,
-      lastPlayed: get().lastPlayed,
-    };
+    const next = snapshot(get(), { soundEnabled });
     saveArcade(next);
     set({ soundEnabled });
   },
