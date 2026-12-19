@@ -15,6 +15,10 @@ const TetrisGame = lazy(() => import('../components/arcade/games/TetrisGame'));
 const BreakoutGame = lazy(() => import('../components/arcade/games/BreakoutGame'));
 const MemoryGame = lazy(() => import('../components/arcade/games/MemoryGame'));
 const ReactionGame = lazy(() => import('../components/arcade/games/ReactionGame'));
+const GomokuGame = lazy(() => import('../components/arcade/games/GomokuGame'));
+const FlappyGame = lazy(() => import('../components/arcade/games/FlappyGame'));
+const SokobanGame = lazy(() => import('../components/arcade/games/SokobanGame'));
+const InvadersGame = lazy(() => import('../components/arcade/games/InvadersGame'));
 
 function ArcadeLoading() {
   return (
@@ -38,6 +42,10 @@ export function ArcadeGamePage() {
     breakout: t.arcadeBreakoutTitle,
     memory: t.arcadeMemoryTitle,
     reaction: t.arcadeReactionTitle,
+    gomoku: t.arcadeGomokuTitle,
+    flappy: t.arcadeFlappyTitle,
+    sokoban: t.arcadeSokobanTitle,
+    invaders: t.arcadeInvadersTitle,
   };
   const pageTitle = titles[slug];
   useTitle(pageTitle ? `${pageTitle} · ${t.arcade}` : t.arcade);
@@ -55,6 +63,10 @@ export function ArcadeGamePage() {
         {slug === 'breakout' ? <BreakoutGame /> : null}
         {slug === 'memory' ? <MemoryGame /> : null}
         {slug === 'reaction' ? <ReactionGame /> : null}
+        {slug === 'gomoku' ? <GomokuGame /> : null}
+        {slug === 'flappy' ? <FlappyGame /> : null}
+        {slug === 'sokoban' ? <SokobanGame /> : null}
+        {slug === 'invaders' ? <InvadersGame /> : null}
       </Suspense>
     </Box>
   );

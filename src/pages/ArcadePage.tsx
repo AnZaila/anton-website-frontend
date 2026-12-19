@@ -3,8 +3,12 @@ import BoltRoundedIcon from '@mui/icons-material/BoltRounded';
 import BubbleChartRoundedIcon from '@mui/icons-material/BubbleChartRounded';
 import ExtensionRoundedIcon from '@mui/icons-material/ExtensionRounded';
 import FlagRoundedIcon from '@mui/icons-material/FlagRounded';
+import FlightRoundedIcon from '@mui/icons-material/FlightRounded';
+import GridOnRoundedIcon from '@mui/icons-material/GridOnRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
+import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import NorthEastRoundedIcon from '@mui/icons-material/NorthEastRounded';
+import RocketLaunchRoundedIcon from '@mui/icons-material/RocketLaunchRounded';
 import RouteRoundedIcon from '@mui/icons-material/RouteRounded';
 import StyleRoundedIcon from '@mui/icons-material/StyleRounded';
 import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded';
@@ -19,6 +23,7 @@ import { alpha } from '@mui/material/styles';
 import { Link } from 'react-router';
 
 import { PageHeader } from '../components/PageHeader';
+import { SOKOBAN_LEVELS } from '../components/arcade/games/sokobanLevels';
 import { useI18n } from '../i18n';
 import { useArcadeStore, type ArcadeGameId } from '../store/arcade';
 import { useTitle } from '../utils/format';
@@ -41,6 +46,8 @@ export function ArcadePage() {
   const bestTimes = useArcadeStore((state) => state.bestTimes);
   const bestMemoryMoves = useArcadeStore((state) => state.bestMemoryMoves);
   const bestReactionMs = useArcadeStore((state) => state.bestReactionMs);
+  const gomokuWins = useArcadeStore((state) => state.gomokuWins);
+  const sokobanCleared = useArcadeStore((state) => state.sokobanCleared);
 
   const fastestMine = [bestTimes.easy, bestTimes.medium, bestTimes.hard].find(
     (item): item is number => typeof item === 'number' && item > 0,
@@ -122,6 +129,45 @@ export function ArcadePage() {
       icon: <BoltRoundedIcon sx={{ fontSize: 26 }} />,
       record: bestReactionMs != null ? t.arcadeBestFastBadge(`${bestReactionMs}ms`) : null,
     },
+    {
+      id: 'gomoku',
+      title: t.arcadeGomokuTitle,
+      desc: t.arcadeGomokuDesc,
+      genre: t.arcadeGenreBoard,
+      accent: '#B45309',
+      icon: <GridOnRoundedIcon sx={{ fontSize: 26 }} />,
+      record: gomokuWins > 0 ? t.arcadeGomokuWinsBadge(gomokuWins) : null,
+    },
+    {
+      id: 'flappy',
+      title: t.arcadeFlappyTitle,
+      desc: t.arcadeFlappyDesc,
+      genre: t.arcadeGenreTap,
+      accent: '#0EA5E9',
+      icon: <FlightRoundedIcon sx={{ fontSize: 26, transform: 'rotate(45deg)' }} />,
+      record: bestScores.flappy > 0 ? t.arcadeBestBadge(bestScores.flappy) : null,
+    },
+    {
+      id: 'sokoban',
+      title: t.arcadeSokobanTitle,
+      desc: t.arcadeSokobanDesc,
+      genre: t.arcadeGenreSokoban,
+      accent: '#F97316',
+      icon: <Inventory2RoundedIcon sx={{ fontSize: 26 }} />,
+      record:
+        sokobanCleared.length > 0
+          ? t.arcadeSokobanClearedBadge(sokobanCleared.length, SOKOBAN_LEVELS.length)
+          : null,
+    },
+    {
+      id: 'invaders',
+      title: t.arcadeInvadersTitle,
+      desc: t.arcadeInvadersDesc,
+      genre: t.arcadeGenreShooter,
+      accent: '#4F46E5',
+      icon: <RocketLaunchRoundedIcon sx={{ fontSize: 26 }} />,
+      record: bestScores.invaders > 0 ? t.arcadeBestBadge(bestScores.invaders) : null,
+    },
   ];
 
   return (
@@ -138,6 +184,7 @@ export function ArcadePage() {
         sx={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+          gridAutoRows: '1fr',
           gap: 2.25,
         }}
       >
