@@ -46,6 +46,14 @@
       } catch (error) {
         /* keep the light default */
       }
+      try {
+        var prefs = JSON.parse(localStorage.getItem("anton-appearance") || "null");
+        document.documentElement.dataset.cursorGlow = prefs && prefs.cursorGlow === false ? "off" : "on";
+        document.documentElement.dataset.cardGlass = prefs && prefs.cardGlass === false ? "off" : "on";
+        document.documentElement.dataset.motion = prefs && prefs.reducedMotion === true ? "reduced" : "normal";
+      } catch (error) {
+        /* keep appearance defaults */
+      }
     </script>
     <title>个人主页</title>
   </head>
