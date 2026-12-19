@@ -74,6 +74,7 @@ export const enSite: SiteMessages = {
   amap: "Amap",
   weatherLabel: "Weather",
   refreshWeather: "Refresh weather",
+  locateWeather: "Use precise location",
   cityChaoyang: "Chaoyang, Beijing",
   weatherSource: "Data from Open-Meteo",
   weatherClear: "Clear",

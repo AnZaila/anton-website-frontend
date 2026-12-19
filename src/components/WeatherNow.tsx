@@ -4,6 +4,7 @@ import CloudOutlinedIcon from '@mui/icons-material/CloudOutlined';
 import CloudQueueOutlinedIcon from '@mui/icons-material/CloudQueueOutlined';
 import FilterDramaOutlinedIcon from '@mui/icons-material/FilterDramaOutlined';
 import GrainOutlinedIcon from '@mui/icons-material/GrainOutlined';
+import MyLocationOutlinedIcon from '@mui/icons-material/MyLocationOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
 import ThunderstormOutlinedIcon from '@mui/icons-material/ThunderstormOutlined';
@@ -341,7 +342,7 @@ function WeeklyTrend({ daily, borderColor }: { daily: DailyForecast[]; borderCol
 
 export function WeatherNow() {
   const { t } = useI18n();
-  const { query, refresh: refreshWeather } = useWeather();
+  const { query, refresh: refreshWeather, locate } = useWeather();
 
   if (query.isError && !query.data) return null;
 
@@ -366,21 +367,35 @@ export function WeatherNow() {
       })}
     >
       <CardContent sx={{ position: 'relative', p: 2, '&:last-child': { pb: 2 } }}>
-        <IconButton
-          aria-label={t.refreshWeather}
-          size="small"
-          disabled={query.isFetching}
-          onClick={refreshWeather}
-          sx={{ position: 'absolute', top: 10, right: 10 }}
-        >
-          <RefreshOutlinedIcon
-            fontSize="small"
-            sx={{
-              '@keyframes weather-spin': { to: { transform: 'rotate(360deg)' } },
-              animation: query.isFetching ? 'weather-spin 0.8s linear infinite' : 'none',
-            }}
-          />
-        </IconButton>
+        <Stack direction="row" spacing={0.25} sx={{ position: 'absolute', top: 10, right: 10 }}>
+          {typeof navigator !== 'undefined' && 'geolocation' in navigator ? (
+            <IconButton
+              aria-label={t.locateWeather}
+              title={t.locateWeather}
+              size="small"
+              disabled={query.isFetching}
+              onClick={locate}
+              sx={{ color: query.data?.source === 'gps' ? `${tint}.main` : 'text.secondary' }}
+            >
+              <MyLocationOutlinedIcon sx={{ fontSize: 17 }} />
+            </IconButton>
+          ) : null}
+          <IconButton
+            aria-label={t.refreshWeather}
+            title={t.refreshWeather}
+            size="small"
+            disabled={query.isFetching}
+            onClick={refreshWeather}
+          >
+            <RefreshOutlinedIcon
+              fontSize="small"
+              sx={{
+                '@keyframes weather-spin': { to: { transform: 'rotate(360deg)' } },
+                animation: query.isFetching ? 'weather-spin 0.8s linear infinite' : 'none',
+              }}
+            />
+          </IconButton>
+        </Stack>
         {query.isPending ? (
           <Stack spacing={1.5}>
             <Skeleton width="70%" />
@@ -390,7 +405,7 @@ export function WeatherNow() {
         ) : null}
         {query.data ? (
           <Stack spacing={1.6}>
-            <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center', minWidth: 0, pr: 4 }}>
+            <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center', minWidth: 0, pr: 7.5 }}>
               <PlaceOutlinedIcon sx={{ fontSize: 16, color: `${tint}.main`, flexShrink: 0 }} />
               <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, fontWeight: 500, overflowWrap: 'break-word' }}>
                 {query.data.city}

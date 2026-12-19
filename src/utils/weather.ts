@@ -7,6 +7,8 @@ export type DailyForecast = {
   low: number;
 };
 
+export type LocationSource = 'gps' | 'ip' | 'fallback';
+
 export type WeatherNow = {
   city: string;
   code: number;
@@ -15,10 +17,13 @@ export type WeatherNow = {
   low: number;
   sunrise?: string;
   sunset?: string;
+  source: LocationSource;
   daily: DailyForecast[];
 };
 
 const chaoyang = { latitude: 39.9219, longitude: 116.4435 };
+const GEO_OPT_IN_KEY = 'anton-geo-opted-in';
+const IP_GEO_CACHE_KEY = 'anton-ip-geo';
 
 type AdminPlace = {
   name?: string;
@@ -27,14 +32,33 @@ type AdminPlace = {
 };
 
 type GeoPayload = {
+  latitude?: number;
+  longitude?: number;
   city?: string;
   locality?: string;
   principalSubdivision?: string;
   localityInfo?: { administrative?: AdminPlace[] };
 };
 
+type ResolvedLocation = {
+  latitude: number;
+  longitude: number;
+  city?: string;
+  source: LocationSource;
+};
+
 function roundTemp(value: number) {
   return Math.round(value);
+}
+
+async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 function placeName(payload: GeoPayload, locale: Locale) {
@@ -59,18 +83,47 @@ function placeName(payload: GeoPayload, locale: Locale) {
   return districtName || cityZh;
 }
 
-async function locationGranted() {
-  if (!navigator.geolocation || !navigator.permissions?.query) return false;
+function hasGeoOptIn(): boolean {
   try {
-    const status = await navigator.permissions.query({ name: 'geolocation' });
-    return status.state === 'granted';
+    return localStorage.getItem(GEO_OPT_IN_KEY) === '1';
   } catch {
     return false;
   }
 }
 
-function readGrantedPosition(fresh: boolean): Promise<{ latitude: number; longitude: number } | null> {
-  const limit = fresh ? 8000 : 4000;
+function setGeoOptIn(enabled: boolean) {
+  try {
+    if (enabled) localStorage.setItem(GEO_OPT_IN_KEY, '1');
+    else localStorage.removeItem(GEO_OPT_IN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+async function canUseSilentGps(): Promise<boolean> {
+  if (!navigator.geolocation) return false;
+  if (navigator.permissions?.query) {
+    try {
+      const status = await navigator.permissions.query({ name: 'geolocation' });
+      if (status.state === 'granted') return true;
+      if (status.state === 'denied') {
+        setGeoOptIn(false);
+        return false;
+      }
+      return false;
+    } catch {
+      // Safari / WebViews where permissions.query('geolocation') throws
+      return hasGeoOptIn();
+    }
+  }
+  return hasGeoOptIn();
+}
+
+function readBrowserPosition(
+  fresh: boolean,
+): Promise<{ latitude: number; longitude: number } | null> {
+  if (!navigator.geolocation) return Promise.resolve(null);
+  const limit = fresh ? 9000 : 4500;
   return new Promise((resolve) => {
     let settled = false;
     const finish = (value: { latitude: number; longitude: number } | null) => {
@@ -81,12 +134,18 @@ function readGrantedPosition(fresh: boolean): Promise<{ latitude: number; longit
     };
     const timer = window.setTimeout(() => finish(null), limit);
     navigator.geolocation.getCurrentPosition(
-      (position) =>
+      (position) => {
+        setGeoOptIn(true);
         finish({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
-        }),
-      () => finish(null),
+        });
+      },
+      (err) => {
+        // Error code 1 = PERMISSION_DENIED
+        if (err.code === 1) setGeoOptIn(false);
+        finish(null);
+      },
       { timeout: limit, maximumAge: fresh ? 0 : 30 * 60 * 1000 },
     );
   });
@@ -94,33 +153,158 @@ function readGrantedPosition(fresh: boolean): Promise<{ latitude: number; longit
 
 async function readCity(latitude: number, longitude: number, locale: Locale) {
   const language = locale === 'en' ? 'en' : 'zh-Hans';
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=${language}`,
+    3500,
   );
   if (!response.ok) return '';
   return placeName((await response.json()) as GeoPayload, locale);
 }
 
+async function readIpLocation(locale: Locale, fresh: boolean): Promise<ResolvedLocation | null> {
+  const cacheKey = `${IP_GEO_CACHE_KEY}:${locale}`;
+  if (!fresh) {
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(cacheKey) || 'null') as {
+        latitude?: number;
+        longitude?: number;
+        city?: string;
+        ts?: number;
+      } | null;
+      if (
+        cached &&
+        typeof cached.latitude === 'number' &&
+        typeof cached.longitude === 'number' &&
+        typeof cached.ts === 'number' &&
+        Date.now() - cached.ts < 30 * 60 * 1000
+      ) {
+        return {
+          latitude: cached.latitude,
+          longitude: cached.longitude,
+          city: cached.city,
+          source: 'ip',
+        };
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const language = locale === 'en' ? 'en' : 'zh-Hans';
+
+  // Provider 1: BigDataCloud (returns both IP coordinates & localized Chinese/English city name)
+  try {
+    const res = await fetchWithTimeout(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=${language}`,
+      3500,
+    );
+    if (res.ok) {
+      const payload = (await res.json()) as GeoPayload;
+      if (
+        typeof payload.latitude === 'number' &&
+        typeof payload.longitude === 'number' &&
+        Number.isFinite(payload.latitude) &&
+        Number.isFinite(payload.longitude)
+      ) {
+        const city = placeName(payload, locale);
+        try {
+          sessionStorage.setItem(
+            cacheKey,
+            JSON.stringify({ latitude: payload.latitude, longitude: payload.longitude, city, ts: Date.now() }),
+          );
+        } catch {
+          /* ignore */
+        }
+        return {
+          latitude: payload.latitude,
+          longitude: payload.longitude,
+          city,
+          source: 'ip',
+        };
+      }
+    }
+  } catch {
+    /* fall through to backup provider */
+  }
+
+  // Provider 2: GeoJS (fast global CDN backup)
+  try {
+    const res = await fetchWithTimeout('https://get.geojs.io/v1/ip/geo.json', 3500);
+    if (res.ok) {
+      const data = (await res.json()) as {
+        latitude?: string;
+        longitude?: string;
+        city?: string;
+        region?: string;
+      };
+      const lat = Number(data.latitude);
+      const lng = Number(data.longitude);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        const localized = await readCity(lat, lng, locale).catch(() => '');
+        const city = localized || data.city || data.region || '';
+        try {
+          sessionStorage.setItem(
+            cacheKey,
+            JSON.stringify({ latitude: lat, longitude: lng, city, ts: Date.now() }),
+          );
+        } catch {
+          /* ignore */
+        }
+        return { latitude: lat, longitude: lng, city, source: 'ip' };
+      }
+    }
+  } catch {
+    /* fall through to fallback city */
+  }
+
+  return null;
+}
+
+async function resolveLocation(
+  locale: Locale,
+  fresh: boolean,
+  promptGeo: boolean,
+): Promise<ResolvedLocation> {
+  // Tier 1: Precise browser GPS when user explicitly requested or already granted
+  if (promptGeo || (await canUseSilentGps())) {
+    const pos = await readBrowserPosition(fresh || promptGeo);
+    if (pos) {
+      return { latitude: pos.latitude, longitude: pos.longitude, source: 'gps' };
+    }
+  }
+
+  // Tier 2: Zero-prompt IP city geolocation
+  const ipLoc = await readIpLocation(locale, fresh);
+  if (ipLoc) return ipLoc;
+
+  // Tier 3: Static fallback
+  return { ...chaoyang, source: 'fallback' };
+}
+
 export async function loadWeather(
   locale: Locale,
   fallbackCity: string,
-  fresh = false,
+  options: { fresh?: boolean; promptGeo?: boolean } = {},
 ): Promise<WeatherNow> {
-  const granted = await locationGranted();
-  const located = granted ? await readGrantedPosition(fresh) : null;
-  if (granted && !located) throw new Error('weather');
-  const { latitude, longitude } = located ?? chaoyang;
+  const { fresh = false, promptGeo = false } = options;
+  const loc = await resolveLocation(locale, fresh, promptGeo);
   const search = new URLSearchParams({
-    latitude: String(latitude),
-    longitude: String(longitude),
+    latitude: String(loc.latitude),
+    longitude: String(loc.longitude),
     current: 'temperature_2m,weather_code',
     daily: 'temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset',
     timezone: 'auto',
     forecast_days: '7',
   });
+
+  const cityPromise =
+    loc.source === 'gps'
+      ? readCity(loc.latitude, loc.longitude, locale).catch(() => '')
+      : Promise.resolve(loc.city || '');
+
   const [forecastRes, city] = await Promise.all([
-    fetch(`https://api.open-meteo.com/v1/forecast?${search}`),
-    located ? readCity(latitude, longitude, locale).catch(() => '') : Promise.resolve(fallbackCity),
+    fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?${search}`, 7000),
+    cityPromise,
   ]);
   if (!forecastRes.ok) throw new Error('weather');
   const forecast = (await forecastRes.json()) as {
@@ -162,6 +346,7 @@ export async function loadWeather(
     low: roundTemp(low),
     sunrise: forecast.daily?.sunrise?.[0],
     sunset: forecast.daily?.sunset?.[0],
+    source: loc.source,
     daily,
   };
 }
