@@ -145,12 +145,12 @@ export function AppearancePopover() {
     reducedMotion === DEFAULT_APPEARANCE.reducedMotion;
 
   const options: { id: BackgroundEffect; label: string; icon: ReactNode }[] = [
-    { id: 'weather', label: t.appearanceBgWeather, icon: <WbSunnyOutlinedIcon fontSize="inherit" /> },
-    { id: 'none', label: t.appearanceBgNone, icon: <BlockOutlinedIcon fontSize="inherit" /> },
     { id: 'constellation', label: t.appearanceBgConstellation, icon: <HubOutlinedIcon fontSize="inherit" /> },
+    { id: 'weather', label: t.appearanceBgWeather, icon: <WbSunnyOutlinedIcon fontSize="inherit" /> },
     { id: 'dots', label: t.appearanceBgDots, icon: <GrainOutlinedIcon fontSize="inherit" /> },
     { id: 'aurora', label: t.appearanceBgAurora, icon: <BlurOnOutlinedIcon fontSize="inherit" /> },
     { id: 'fireflies', label: t.appearanceBgFireflies, icon: <AutoAwesomeOutlinedIcon fontSize="inherit" /> },
+    { id: 'none', label: t.appearanceBgNone, icon: <BlockOutlinedIcon fontSize="inherit" /> },
   ];
 
   return (

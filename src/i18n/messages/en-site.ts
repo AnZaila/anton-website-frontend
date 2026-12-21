@@ -22,7 +22,7 @@ export const enSite: SiteMessages = {
   appearanceAutoDayNight: "Auto day/night theme",
   appearanceAutoDayNightHint: "Light sky by day, starry dark mode after sunset",
   appearanceCursorGlow: "Cursor glow",
-  appearanceCursorGlowHint: "Ambient halo & card spotlight",
+  appearanceCursorGlowHint: "Soft ambient halo following cursor on background",
   appearanceCardGlass: "Frosted cards",
   appearanceCardGlassHint: "Translucent blur over background",
   appearanceReduceMotion: "Reduce motion",

@@ -20,7 +20,7 @@ export const zhSite = {
   appearanceAutoDayNight: '主题跟随昼夜',
   appearanceAutoDayNightHint: '白天浅色日光，日落后自动深色星空',
   appearanceCursorGlow: '光标微光',
-  appearanceCursorGlowHint: '背景光晕与卡片悬停聚光',
+  appearanceCursorGlowHint: '背景跟随鼠标的柔和光晕',
   appearanceCardGlass: '卡片磨砂',
   appearanceCardGlassHint: '半透明毛玻璃透出背景层',
   appearanceReduceMotion: '减弱动效',

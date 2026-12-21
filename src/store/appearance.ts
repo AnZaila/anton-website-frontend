@@ -13,9 +13,9 @@ export type AppearancePrefs = {
 export const APPEARANCE_STORAGE_KEY = 'anton-appearance';
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
-  background: 'weather',
+  background: 'constellation',
   autoDayNight: true,
-  cursorGlow: true,
+  cursorGlow: false,
   cardGlass: true,
   reducedMotion: false,
 };

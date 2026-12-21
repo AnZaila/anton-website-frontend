@@ -902,10 +902,6 @@ html.dark .aurora-blob {
 }
 
 /* Global visitor appearance toggles driven by html[data-*] */
-html[data-cursor-glow="off"] .interactive-card::after {
-  display: none !important;
-}
-
 html[data-card-glass="off"] .MuiCard-root.MuiPaper-outlined,
 html[data-card-glass="off"] .hero-surface {
   background-color: var(--mui-palette-background-paper) !important;

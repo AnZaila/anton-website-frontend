@@ -54,7 +54,7 @@
         document.documentElement.classList.remove("light", "dark");
         document.documentElement.classList.add(mode);
         document.documentElement.style.colorScheme = mode;
-        document.documentElement.dataset.cursorGlow = prefs && prefs.cursorGlow === false ? "off" : "on";
+        document.documentElement.dataset.cursorGlow = prefs && prefs.cursorGlow === true ? "on" : "off";
         document.documentElement.dataset.cardGlass = prefs && prefs.cardGlass === false ? "off" : "on";
         document.documentElement.dataset.motion = prefs && prefs.reducedMotion === true ? "reduced" : "normal";
       } catch (error) {
