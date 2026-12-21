@@ -90,12 +90,12 @@ export function HomePage() {
                 sx={{ alignItems: { xs: 'flex-start', sm: 'center' } }}
               >
                 <Box
-                  className="poster-frame"
                   sx={{
                     width: { xs: 132, sm: 164 },
                     flexShrink: 0,
                     aspectRatio: '3 / 4',
                     borderRadius: 2.5,
+                    overflow: 'hidden',
                     bgcolor: profile.avatarUrl ? 'transparent' : 'action.hover',
                     display: 'grid',
                     placeItems: 'center',
@@ -104,7 +104,6 @@ export function HomePage() {
                   {profile.avatarUrl ? (
                     <Box
                       component="img"
-                      className="cover-zoom"
                       src={mediaSrc(profile.avatarUrl)}
                       alt={profile.name}
                       sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
@@ -156,7 +155,7 @@ export function HomePage() {
                     </Typography>
                   ) : null}
                   {profile.title ? (
-                    <Typography variant="subtitle1" color="text.secondary" sx={{ fontWeight: 500, mt: '-6px !important' }}>
+                    <Typography variant="subtitle1" color="text.secondary" sx={{ fontWeight: 500 }}>
                       {profile.title}
                     </Typography>
                   ) : null}
