@@ -46,7 +46,13 @@ export function ProjectsPage() {
 
   return (
     <Stack spacing={2.5}>
-      <PageHeader title={t.projects} />
+      <PageHeader
+        title={t.projects}
+        count={query.data?.total}
+        action={
+          <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
+        }
+      />
       {tags.length > 0 ? (
         <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
           <Chip
@@ -68,7 +74,6 @@ export function ProjectsPage() {
           ))}
         </Stack>
       ) : null}
-      <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
       {query.isPending ? <ProjectGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && items.length === 0 ? <EmptyBlock>{q || tag ? t.noMatches : t.noProjects}</EmptyBlock> : null}

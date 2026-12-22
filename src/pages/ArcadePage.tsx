@@ -172,12 +172,7 @@ export function ArcadePage() {
 
   return (
     <Stack spacing={3}>
-      <Box>
-        <PageHeader title={t.arcade} />
-        <Typography color="text.secondary" className="reveal-up">
-          {t.arcadeTagline}
-        </Typography>
-      </Box>
+      <PageHeader title={t.arcade} subtitle={t.arcadeTagline} count={games.length} />
 
       <Box
         className="reveal-up"

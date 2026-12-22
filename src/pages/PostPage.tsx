@@ -1,6 +1,9 @@
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Card from "@mui/material/Card";
+import CardContent from "@mui/material/CardContent";
 import Chip from "@mui/material/Chip";
+import Divider from "@mui/material/Divider";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -28,7 +31,7 @@ export function PostPage() {
   useTitle(query.data?.title ?? t.posts);
 
   return (
-    <Box sx={{ maxWidth: "72ch", mx: "auto", width: "100%" }}>
+    <Box sx={{ maxWidth: "78ch", mx: "auto", width: "100%" }}>
       <Stack spacing={2.5}>
         <Button
           component={Link}
@@ -44,42 +47,45 @@ export function PostPage() {
           <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />
         ) : null}
         {query.data ? (
-          <Box component="article" className="reveal-up">
-            <Stack spacing={2} sx={{ mb: 3.5 }}>
-              <Typography
-                variant="h3"
-                component="h1"
-                sx={{ fontSize: { xs: "1.75rem", sm: "2.25rem" }, lineHeight: 1.2 }}
-              >
-                {query.data.title}
-              </Typography>
-              <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
-                {query.data.tags.map((item) => (
-                  <Chip key={item} size="small" variant="outlined" label={item} />
-                ))}
+          <Card component="article" variant="outlined" className="reveal-up">
+            <CardContent sx={{ p: { xs: 2.5, sm: 4.5 }, "&:last-child": { pb: { xs: 3, sm: 5 } } }}>
+              <Stack spacing={2} sx={{ mb: 3 }}>
                 <Typography
-                  variant="body2"
-                  sx={{ color: "text.disabled", fontFamily: "var(--font-mono)", fontSize: "0.84rem" }}
+                  variant="h3"
+                  component="h1"
+                  sx={{ fontSize: { xs: "1.65rem", sm: "2.15rem" }, lineHeight: 1.2 }}
                 >
-                  {formatDate(query.data.publishedAt, locale)}
+                  {query.data.title}
                 </Typography>
+                <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
+                  {query.data.tags.map((item) => (
+                    <Chip key={item} size="small" variant="outlined" label={item} />
+                  ))}
+                  <Typography
+                    variant="body2"
+                    sx={{ color: "text.disabled", fontFamily: "var(--font-mono)", fontSize: "0.84rem" }}
+                  >
+                    {formatDate(query.data.publishedAt, locale)}
+                  </Typography>
+                </Stack>
+                {query.data.coverUrl ? (
+                  <Box
+                    sx={{ pt: 0.5, cursor: "zoom-in" }}
+                    onClick={(event) => {
+                      const img = event.currentTarget.querySelector<HTMLImageElement>("img");
+                      if (img) {
+                        openLightbox([{ src: img.currentSrc || img.src, alt: query.data.title, sourceEl: img }], 0);
+                      }
+                    }}
+                  >
+                    <Cover src={query.data.coverUrl} title={query.data.title} wide />
+                  </Box>
+                ) : null}
               </Stack>
-              {query.data.coverUrl ? (
-                <Box
-                  sx={{ pt: 0.5, cursor: "zoom-in" }}
-                  onClick={(event) => {
-                    const img = event.currentTarget.querySelector<HTMLImageElement>("img");
-                    if (img) {
-                      openLightbox([{ src: img.currentSrc || img.src, alt: query.data.title, sourceEl: img }], 0);
-                    }
-                  }}
-                >
-                  <Cover src={query.data.coverUrl} title={query.data.title} wide />
-                </Box>
-              ) : null}
-            </Stack>
-            <RichText text={query.data.content ?? ""} />
-          </Box>
+              <Divider sx={{ mb: 3 }} />
+              <RichText text={query.data.content ?? ""} />
+            </CardContent>
+          </Card>
         ) : null}
       </Stack>
       {query.data ? <BackToTop /> : null}

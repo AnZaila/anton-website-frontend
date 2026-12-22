@@ -1,10 +1,12 @@
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Chip from '@mui/material/Chip';
-import Link from '@mui/material/Link';
+import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useQuery } from '@tanstack/react-query';
@@ -66,37 +68,49 @@ export function ProjectPage() {
                     ))}
                   </Stack>
                 ) : null}
-                {project.url ? <Address label={t.visitLink} href={project.url} /> : null}
-                {project.repoUrl ? <Address label={t.repoLink} href={project.repoUrl} /> : null}
+                {project.url || project.repoUrl ? (
+                  <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap', pt: 0.5 }}>
+                    {project.url ? (
+                      <Button
+                        component="a"
+                        href={project.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        variant="contained"
+                        size="small"
+                        endIcon={<OpenInNewRoundedIcon fontSize="small" />}
+                      >
+                        {t.visitLink}
+                      </Button>
+                    ) : null}
+                    {project.repoUrl ? (
+                      <Button
+                        component="a"
+                        href={project.repoUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        variant="outlined"
+                        size="small"
+                        startIcon={<CodeRoundedIcon fontSize="small" />}
+                      >
+                        {t.repoLink}
+                      </Button>
+                    ) : null}
+                  </Stack>
+                ) : null}
                 {project.description ? (
-                  <Typography color="text.secondary" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.75 }}>
-                    {project.description}
-                  </Typography>
+                  <>
+                    <Divider sx={{ my: 0.5 }} />
+                    <Typography color="text.secondary" sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.8 }}>
+                      {project.description}
+                    </Typography>
+                  </>
                 ) : null}
               </Stack>
             </Stack>
           </CardContent>
         </Card>
       ) : null}
-    </Stack>
-  );
-}
-
-function Address({ label, href }: { label: string; href: string }) {
-  return (
-    <Stack spacing={0.25} sx={{ minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-        {label}
-      </Typography>
-      <Link
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        underline="hover"
-        sx={{ overflowWrap: 'anywhere', fontFamily: 'var(--font-mono)', fontSize: '0.88rem' }}
-      >
-        {href}
-      </Link>
     </Stack>
   );
 }

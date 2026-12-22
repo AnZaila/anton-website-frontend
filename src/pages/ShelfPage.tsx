@@ -49,7 +49,13 @@ export function ShelfPage({ kind }: { kind: Kind }) {
 
   return (
     <Stack spacing={2.5}>
-      <PageHeader title={meta.title} />
+      <PageHeader
+        title={meta.title}
+        count={query.data?.total}
+        action={
+          <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
+        }
+      />
       <Tabs
         value={selected}
         aria-label={t.filterStatus}
@@ -58,13 +64,13 @@ export function ShelfPage({ kind }: { kind: Kind }) {
         onChange={(_event, value: string) => {
           setParams(withFilters(params, { status: value }));
         }}
+        sx={{ borderBottom: 1, borderColor: 'divider' }}
       >
         <Tab value="" label={t.all} />
         {Object.entries(meta.statuses).map(([value, label]) => (
           <Tab key={value} value={value} label={label} />
         ))}
       </Tabs>
-      <SearchField label={t.search} value={q} onChange={(value) => setParams(withFilters(params, { q: value }))} />
       {query.isPending ? <PosterGridSkeleton /> : null}
       {query.isError ? <ErrorBlock error={query.error} onRetry={() => void query.refetch()} /> : null}
       {query.data && items.length === 0 ? (

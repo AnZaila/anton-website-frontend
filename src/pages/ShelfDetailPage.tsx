@@ -28,12 +28,13 @@ export function ShelfDetailPage({ kind }: { kind: "game" | "anime" }) {
   const item = query.data;
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2.5}>
       <Button
         component={Link}
         to={path(meta.api)}
         startIcon={<ArrowBackIcon />}
-        sx={{ alignSelf: "flex-start" }}
+        color="inherit"
+        sx={{ alignSelf: "flex-start", color: "text.secondary", "&:hover": { color: "text.primary" } }}
       >
         {t.backTo(meta.title)}
       </Button>

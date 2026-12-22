@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { Document, Page, pdfjs } from 'react-pdf';
@@ -33,45 +37,86 @@ export function PdfPreview({ url, title }: { url: string; title: string }) {
     return () => observer.disconnect();
   }, []);
 
+  if (failed) {
+    return (
+      <Box sx={{ width: '100%' }}>
+        <ErrorBlock error={new Error(t.pdfFail)} />
+      </Box>
+    );
+  }
+
   return (
-    <Stack spacing={1.5} sx={{ width: '100%', minWidth: 0 }} aria-label={title}>
-      {failed ? (
-        <Box sx={{ width: '100%' }}>
-          <ErrorBlock error={new Error(t.pdfFail)} />
-        </Box>
-      ) : (
-        <Box ref={frame} sx={{ width: '100%', minWidth: 0 }}>
-          {width > 0 ? (
-            <Document
-              file={url}
-              loading={<PdfSkeleton />}
-              onLoadSuccess={({ numPages }) => {
-                setPages(numPages);
-                setPage(1);
-                setFailed(false);
-              }}
-              onLoadError={() => setFailed(true)}
-            >
-              <Page pageNumber={page} width={width} loading={<PdfSkeleton />} />
-            </Document>
-          ) : (
-            <PdfSkeleton />
-          )}
-        </Box>
-      )}
-      {pages > 1 ? (
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', alignSelf: 'center' }}>
-          <Button variant="outlined" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>
-            {t.prev}
-          </Button>
-          <Typography color="text.secondary">
-            {page} / {pages}
+    <Card variant="outlined" sx={{ overflow: 'hidden', width: '100%' }} aria-label={title}>
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          px: 2,
+          py: 1.15,
+          borderBottom: 1,
+          borderColor: 'divider',
+          bgcolor: 'action.hover',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
+          <DescriptionOutlinedIcon sx={{ fontSize: 18, color: 'text.secondary', flexShrink: 0 }} />
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          >
+            {title}
           </Typography>
-          <Button variant="outlined" disabled={page >= pages} onClick={() => setPage((current) => current + 1)}>
-            {t.next}
-          </Button>
         </Stack>
-      ) : null}
-    </Stack>
+        {pages > 1 ? (
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+            <IconButton
+              size="small"
+              aria-label={t.prev}
+              disabled={page <= 1}
+              onClick={() => setPage((current) => current - 1)}
+            >
+              <ChevronLeftRoundedIcon fontSize="small" />
+            </IconButton>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ fontFamily: 'var(--font-mono)', fontWeight: 600, minWidth: 42, textAlign: 'center' }}
+            >
+              {page} / {pages}
+            </Typography>
+            <IconButton
+              size="small"
+              aria-label={t.next}
+              disabled={page >= pages}
+              onClick={() => setPage((current) => current + 1)}
+            >
+              <ChevronRightRoundedIcon fontSize="small" />
+            </IconButton>
+          </Stack>
+        ) : null}
+      </Stack>
+
+      <Box ref={frame} sx={{ width: '100%', minWidth: 0, bgcolor: 'background.paper' }}>
+        {width > 0 ? (
+          <Document
+            file={url}
+            loading={<PdfSkeleton />}
+            onLoadSuccess={({ numPages }) => {
+              setPages(numPages);
+              setPage(1);
+              setFailed(false);
+            }}
+            onLoadError={() => setFailed(true)}
+          >
+            <Page pageNumber={page} width={width} loading={<PdfSkeleton />} />
+          </Document>
+        ) : (
+          <PdfSkeleton />
+        )}
+      </Box>
+    </Card>
   );
 }
