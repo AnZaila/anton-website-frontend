@@ -229,6 +229,52 @@ const theme = createTheme({
         },
       },
     },
+    MuiAlert: {
+      styleOverrides: {
+        root: {
+          borderRadius: 10,
+          alignItems: 'center',
+        },
+      },
+    },
+    MuiPaginationItem: {
+      styleOverrides: {
+        root: {
+          borderRadius: 8,
+          fontFamily: 'var(--font-mono)',
+          fontWeight: 500,
+        },
+      },
+    },
+    MuiToggleButtonGroup: {
+      styleOverrides: {
+        root: {
+          gap: 2,
+        },
+        grouped: {
+          borderRadius: '8px !important',
+          border: '1px solid var(--mui-palette-divider) !important',
+        },
+      },
+    },
+    MuiToggleButton: {
+      styleOverrides: {
+        root: {
+          textTransform: 'none',
+          fontWeight: 600,
+          paddingInline: 12,
+          transition: 'background-color 180ms ease, color 180ms ease, border-color 180ms ease',
+        },
+      },
+    },
+    MuiSnackbarContent: {
+      styleOverrides: {
+        root: {
+          borderRadius: 12,
+          fontWeight: 500,
+        },
+      },
+    },
   },
 });
 

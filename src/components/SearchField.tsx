@@ -1,4 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import IconButton from '@mui/material/IconButton';
+import InputAdornment from '@mui/material/InputAdornment';
 import TextField from '@mui/material/TextField';
 
 export function SearchField({
@@ -29,10 +33,42 @@ export function SearchField({
   return (
     <TextField
       size="small"
-      label={label}
+      placeholder={label}
       value={text}
       onChange={(event) => setText(event.target.value)}
-      sx={{ width: { xs: '100%', sm: 280 } }}
+      slotProps={{
+        htmlInput: { 'aria-label': label },
+        input: {
+          startAdornment: (
+            <InputAdornment position="start">
+              <SearchRoundedIcon sx={{ fontSize: 18, color: 'text.disabled' }} />
+            </InputAdornment>
+          ),
+          endAdornment: text ? (
+            <InputAdornment position="end">
+              <IconButton
+                size="small"
+                edge="end"
+                aria-label="Clear"
+                onClick={() => {
+                  setText('');
+                  if (value !== '') onChange('');
+                }}
+              >
+                <CloseRoundedIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            </InputAdornment>
+          ) : null,
+        },
+      }}
+      sx={{
+        width: { xs: '100%', sm: 256 },
+        flexShrink: 0,
+        '& .MuiOutlinedInput-root': {
+          bgcolor: 'background.paper',
+          transition: 'border-color 180ms ease, box-shadow 180ms ease',
+        },
+      }}
     />
   );
 }
