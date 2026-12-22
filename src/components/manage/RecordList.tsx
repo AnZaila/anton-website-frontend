@@ -5,10 +5,10 @@ import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
 
 import { mediaSrc } from '../../api/client';
 import { Can } from '../Can';
+import { EmptyBlock } from '../StateView';
 import { lineClamp } from '../../utils/lineClamp';
 import { Pager } from '../Pager';
 
@@ -55,15 +55,24 @@ export function RecordList({
       </Stack>
       {filters}
       {items.length === 0 ? (
-        <Typography color="text.secondary">{empty}</Typography>
+        <EmptyBlock>{empty}</EmptyBlock>
       ) : (
-        <List sx={{ border: 1, borderColor: 'divider', borderRadius: 1, py: 0 }}>
+        <List
+          sx={{
+            border: 1,
+            borderColor: 'divider',
+            borderRadius: 3,
+            bgcolor: 'background.paper',
+            overflow: 'hidden',
+            py: 0,
+          }}
+        >
           {items.map((item, index) => (
             <ListItemButton
               key={item.id}
               divider={index < items.length - 1}
               onClick={() => onOpen(item.id)}
-              sx={{ gap: 1.5, alignItems: 'center' }}
+              sx={{ gap: 1.5, py: 1.25, px: 2, alignItems: 'center' }}
             >
               {item.image ? (
                 <Box
@@ -74,7 +83,7 @@ export function RecordList({
                     width: item.ratio === '3 / 4' ? 48 : 84,
                     aspectRatio: item.ratio ?? '4 / 3',
                     objectFit: 'cover',
-                    borderRadius: 1,
+                    borderRadius: 1.5,
                     flexShrink: 0,
                   }}
                 />

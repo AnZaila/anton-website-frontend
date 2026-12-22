@@ -20,14 +20,39 @@ export function EntryList({
   onSelect: (id: string) => void;
 }) {
   return (
-    <List dense aria-label={createLabel} sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
+    <List
+      dense
+      aria-label={createLabel}
+      sx={{
+        border: 1,
+        borderColor: 'divider',
+        borderRadius: 3,
+        bgcolor: 'background.paper',
+        overflow: 'hidden',
+        py: 0,
+      }}
+    >
       <Can permission={permission}>
-        <ListItemButton selected={activeId === null} onClick={onCreate}>
-          <ListItemText primary={createLabel} />
+        <ListItemButton
+          divider={items.length > 0}
+          selected={activeId === null}
+          onClick={onCreate}
+          sx={{ py: 1, px: 1.75 }}
+        >
+          <ListItemText
+            primary={createLabel}
+            slotProps={{ primary: { sx: { fontWeight: 600, color: 'primary.main' } } }}
+          />
         </ListItemButton>
       </Can>
-      {items.map((item) => (
-        <ListItemButton key={item.id} selected={activeId === item.id} onClick={() => onSelect(item.id)}>
+      {items.map((item, index) => (
+        <ListItemButton
+          key={item.id}
+          divider={index < items.length - 1}
+          selected={activeId === item.id}
+          onClick={() => onSelect(item.id)}
+          sx={{ py: 1, px: 1.75 }}
+        >
           <ListItemText primary={item.label} />
         </ListItemButton>
       ))}

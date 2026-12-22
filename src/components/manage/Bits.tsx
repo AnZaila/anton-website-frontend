@@ -53,11 +53,11 @@ export function ConfirmAction({
     <Dialog open={open} onClose={pending ? undefined : onClose}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>{body}</DialogContent>
-      <DialogActions>
+      <DialogActions sx={{ px: 3, pb: 2.25 }}>
         <Button onClick={onClose} disabled={pending}>
           {t.cancel}
         </Button>
-        <Button color="error" disabled={pending} onClick={onConfirm}>
+        <Button variant="contained" color="error" disabled={pending} onClick={onConfirm}>
           {confirmLabel}
         </Button>
       </DialogActions>
@@ -151,7 +151,7 @@ export function ImageField({
             maxWidth: '100%',
             aspectRatio: ratio === '1:1' ? '1 / 1' : ratio === '16:9' ? '16 / 9' : ratio === '3:4' ? '3 / 4' : '4 / 3',
             objectFit: 'cover',
-            borderRadius: 4,
+            borderRadius: 8,
             backgroundColor: '#fff',
             backgroundImage:
               'linear-gradient(45deg, #d0d0d0 25%, transparent 25%), linear-gradient(-45deg, #d0d0d0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #d0d0d0 75%), linear-gradient(-45deg, transparent 75%, #d0d0d0 75%)',
