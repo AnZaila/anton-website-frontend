@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import BoltRoundedIcon from '@mui/icons-material/BoltRounded';
 import BubbleChartRoundedIcon from '@mui/icons-material/BubbleChartRounded';
+import DirectionsCarFilledRoundedIcon from '@mui/icons-material/DirectionsCarFilledRounded';
 import ExtensionRoundedIcon from '@mui/icons-material/ExtensionRounded';
 import FlagRoundedIcon from '@mui/icons-material/FlagRounded';
 import FlightRoundedIcon from '@mui/icons-material/FlightRounded';
@@ -26,6 +27,7 @@ import { PageHeader } from '../components/PageHeader';
 import { SOKOBAN_LEVELS } from '../components/arcade/games/sokobanLevels';
 import { useI18n } from '../i18n';
 import { useArcadeStore, type ArcadeGameId } from '../store/arcade';
+import { formatLapTime, readDawnBayBestLap } from '../utils/dawnBay';
 import { useTitle } from '../utils/format';
 import { handleSpotlightMove } from '../utils/spotlight';
 
@@ -55,8 +57,18 @@ export function ArcadePage() {
   const fewestMoves = [bestMemoryMoves['4x4'], bestMemoryMoves['6x4']].find(
     (item): item is number => typeof item === 'number' && item > 0,
   );
+  const dawnBayBest = readDawnBayBestLap();
 
   const games: GameMeta[] = [
+    {
+      id: 'dawn-bay',
+      title: t.arcadeDawnBayTitle,
+      desc: t.arcadeDawnBayDesc,
+      genre: t.arcadeGenreRacing,
+      accent: '#EA580C',
+      icon: <DirectionsCarFilledRoundedIcon sx={{ fontSize: 26 }} />,
+      record: dawnBayBest != null ? t.arcadeBestFastBadge(formatLapTime(dawnBayBest)) : null,
+    },
     {
       id: '2048',
       title: t.arcade2048Title,

@@ -7,7 +7,7 @@
 
   <p>
     <strong>A refined, living personal digital garden &amp; creative workspace</strong><br />
-    Bringing together writing, projects, games &amp; anime shelves, an interactive travel map, online resume, a 12-game built-in arcade, and an RBAC CMS
+    Bringing together writing, projects, games &amp; anime shelves, an interactive travel map, online resume, a 13-game built-in arcade, and an RBAC CMS
   </p>
 
   <p>
@@ -56,14 +56,15 @@ A built-in **Appearance Popover** in the top bar persists visitor preferences in
 ### 🗺️ Interactive Footprints Map (`/places`)
 - Hand-written inertial pan & zoom tile map featuring adaptive dark-mode tile filtering, photo markers, smooth fly-to camera transitions, and place detail drawers.
 
-### 🕹️ Built-in 12-Game Lazy-Loaded Arcade (`/arcade`)
+### 🕹️ Built-in 13-Game Lazy-Loaded Arcade (`/arcade`)
 Every game is code-split and loaded on demand, complete with **Web Audio API synthesized sound effects**, `canvas-confetti` celebrations, and local best score tracking:
 
 <details>
-<summary><strong>Expand full list of all 12 built-in games</strong></summary>
+<summary><strong>Expand full list of all 13 built-in games</strong></summary>
 
 | Game | Genre | Technical Highlights |
 | :--- | :--- | :--- |
+| **Dawn Bay · Coastal Rush** | 3D Racing | WebGPU/WebGL + Rapier physics, 5 tracks / 8 modes / 12-stage campaign, KTX2 textures & decoupled static hosting |
 | **2048** | Puzzle | Smooth tile merging, touch gestures & best-score persistence |
 | **Neon Snake** | Classic Arcade | Glowing trail Canvas 2D rendering with progressive speed |
 | **Minesweeper** | Logic | Multi-difficulty presets, safe first-click & flag counter |
@@ -147,12 +148,15 @@ Open `http://localhost:5173` in your browser.
 
 ```env
 API_PROXY_TARGET=http://127.0.0.1:3000
+# Optional: local directory of the Dawn Bay static bundle (defaults to ../破晓海湾-部署包)
+DAWN_BAY_DIR=D:/Study/FrontEndStudy/破晓海湾-部署包
 ```
 
-| Proxy Path | Default Target | Purpose |
+| Route | Default Target | Purpose |
 | :--- | :--- | :--- |
 | `/api` | `http://127.0.0.1:3000` | Backend REST API endpoints |
 | `/uploads` | `http://127.0.0.1:3000` | Uploaded images, covers & PDF assets |
+| `/games/dawn-bay/` | `../破晓海湾-部署包` *(dev only)* | Zero-copy local mount for the 3D racing bundle (excluded from Git & `dist/`) |
 
 ### Scripts
 
@@ -187,6 +191,19 @@ server {
 
     location /uploads/ {
         proxy_pass http://127.0.0.1:3000;
+    }
+
+    # Decoupled hosting for the 3D racing bundle (avoids re-uploading on every frontend deploy)
+    location ^~ /games/dawn-bay/ {
+        root /var/anton-website-frontend;
+        index index.html;
+        try_files $uri $uri/ =404;
+
+        location ~* \.wasm$ { types { application/wasm wasm; } expires 30d; }
+        location ~* \.ktx2$ { types { image/ktx2 ktx2; } expires 30d; }
+        location ~* \.glb$  { types { model/gltf-binary glb; } expires 30d; }
+        location ~* \.gltf$ { types { model/gltf+json gltf; } expires 30d; }
+        location ~* \.(js|css|png|jpg|bin)$ { expires 7d; }
     }
 
     location / {

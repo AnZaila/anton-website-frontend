@@ -12,7 +12,8 @@ export type ArcadeGameId =
   | 'gomoku'
   | 'flappy'
   | 'sokoban'
-  | 'invaders';
+  | 'invaders'
+  | 'dawn-bay';
 
 export type ScoreGameId = '2048' | 'snake' | 'suika' | 'tetris' | 'breakout' | 'flappy' | 'invaders';
 export type MinesweeperLevel = 'easy' | 'medium' | 'hard';
@@ -66,6 +67,7 @@ const VALID_GAMES: ReadonlySet<string> = new Set<ArcadeGameId>([
   'flappy',
   'sokoban',
   'invaders',
+  'dawn-bay',
 ]);
 
 function readNumber(value: unknown, fallback = 0): number {

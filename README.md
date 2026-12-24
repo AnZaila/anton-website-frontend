@@ -7,7 +7,7 @@
 
   <p>
     <strong>一座克制、细腻、持续生长的个人数字花园与内容空间</strong><br />
-    集博客随笔、项目作品、游戏番剧书架、旅行足迹地图、在线简历、12 款内置街机小游戏与全功能 RBAC 后台于一体
+    集博客随笔、项目作品、游戏番剧书架、旅行足迹地图、在线简历、13 款内置街机小游戏与全功能 RBAC 后台于一体
   </p>
 
   <p>
@@ -56,14 +56,15 @@
 ### 🗺️ 交互式旅行足迹地图（`/places`）
 - 手写惯性拖拽与缩放瓦片地图，支持暗黑模式自适应滤镜、坐标照片聚合标记、平滑飞镜定位与地点详情抽屉。
 
-### 🕹️ 内置 12 款轻量化街机小游戏（`/arcade`）
+### 🕹️ 内置 13 款轻量化街机与 3D 小游戏（`/arcade`）
 全部游戏均按路由懒加载，配备 **Web Audio API 实时合成音效**、`canvas-confetti` 胜利彩带与本地最佳成绩记录：
 
 <details>
-<summary><strong>点击展开全部 12 款内置游戏清单</strong></summary>
+<summary><strong>点击展开全部 13 款内置游戏清单</strong></summary>
 
 | 游戏 | 类型 | 亮点实现 |
 | :--- | :--- | :--- |
+| **破晓海湾 · 极速跨海 (Dawn Bay)** | 3D 竞速 | WebGPU/WebGL 双渲染 + Rapier 物理、5 赛道 / 8 模式 / 12 关战役、KTX2 贴图与独立资产托管 |
 | **2048** | 益智合成 | 流畅滑块合并、触控手势与最高分记录 |
 | **霓虹贪吃蛇 (Neon Snake)** | 经典街机 | 霓虹拖尾 Canvas 渲染、速度递进 |
 | **经典扫雷 (Minesweeper)** | 逻辑推理 | 多难度切换、首击保护、旗标计数 |
@@ -147,12 +148,15 @@ pnpm dev
 
 ```env
 API_PROXY_TARGET=http://127.0.0.1:3000
+# 可选：指定本地「破晓海湾」部署包目录（默认自动寻找 ../破晓海湾-部署包）
+DAWN_BAY_DIR=D:/Study/FrontEndStudy/破晓海湾-部署包
 ```
 
-| 代理路径 | 默认目标 | 用途 |
+| 代理 / 挂载路径 | 默认目标 | 用途 |
 | :--- | :--- | :--- |
 | `/api` | `http://127.0.0.1:3000` | 后端 REST API 接口 |
 | `/uploads` | `http://127.0.0.1:3000` | 上传的图片、封面与 PDF 静态资源 |
+| `/games/dawn-bay/` | `../破晓海湾-部署包`（仅开发态） | 本地零拷贝挂载 3D 赛车静态部署包（不进入 Git 与 `dist/`） |
 
 ### 常用命令
 
@@ -187,6 +191,19 @@ server {
 
     location /uploads/ {
         proxy_pass http://127.0.0.1:3000;
+    }
+
+    # 独立托管 3D 赛车静态资产（与前端发布目录解耦，避免每次发版重传）
+    location ^~ /games/dawn-bay/ {
+        root /var/anton-website-frontend;
+        index index.html;
+        try_files $uri $uri/ =404;
+
+        location ~* \.wasm$ { types { application/wasm wasm; } expires 30d; }
+        location ~* \.ktx2$ { types { image/ktx2 ktx2; } expires 30d; }
+        location ~* \.glb$  { types { model/gltf-binary glb; } expires 30d; }
+        location ~* \.gltf$ { types { model/gltf+json gltf; } expires 30d; }
+        location ~* \.(js|css|png|jpg|bin)$ { expires 7d; }
     }
 
     location / {

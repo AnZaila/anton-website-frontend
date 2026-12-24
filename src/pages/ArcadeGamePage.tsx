@@ -19,6 +19,7 @@ const GomokuGame = lazy(() => import('../components/arcade/games/GomokuGame'));
 const FlappyGame = lazy(() => import('../components/arcade/games/FlappyGame'));
 const SokobanGame = lazy(() => import('../components/arcade/games/SokobanGame'));
 const InvadersGame = lazy(() => import('../components/arcade/games/InvadersGame'));
+const DawnBayGame = lazy(() => import('../components/arcade/games/DawnBayGame'));
 
 function ArcadeLoading() {
   return (
@@ -46,6 +47,7 @@ export function ArcadeGamePage() {
     flappy: t.arcadeFlappyTitle,
     sokoban: t.arcadeSokobanTitle,
     invaders: t.arcadeInvadersTitle,
+    'dawn-bay': t.arcadeDawnBayTitle,
   };
   const pageTitle = titles[slug];
   useTitle(pageTitle ? `${pageTitle} · ${t.arcade}` : t.arcade);
@@ -67,6 +69,7 @@ export function ArcadeGamePage() {
         {slug === 'flappy' ? <FlappyGame /> : null}
         {slug === 'sokoban' ? <SokobanGame /> : null}
         {slug === 'invaders' ? <InvadersGame /> : null}
+        {slug === 'dawn-bay' ? <DawnBayGame /> : null}
       </Suspense>
     </Box>
   );
