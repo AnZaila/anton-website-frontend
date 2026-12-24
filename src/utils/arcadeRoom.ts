@@ -81,8 +81,17 @@ export class ArcadeRoomClient {
       const ws = new WebSocket(arcadeWsUrl());
       this.ws = ws;
       let settled = false;
+      const timer = window.setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try { ws.close(); } catch { /* ignore */ }
+          reject(new Error('WS_TIMEOUT'));
+          this.onError();
+        }
+      }, 6000);
 
       ws.onopen = () => {
+        window.clearTimeout(timer);
         settled = true;
         resolve(ws);
       };
@@ -95,6 +104,7 @@ export class ArcadeRoomClient {
         }
       };
       ws.onerror = () => {
+        window.clearTimeout(timer);
         if (!settled) {
           settled = true;
           reject(new Error('WS_CONNECT_FAILED'));
@@ -102,6 +112,7 @@ export class ArcadeRoomClient {
         this.onError();
       };
       ws.onclose = () => {
+        window.clearTimeout(timer);
         if (this.ws === ws) this.ws = null;
         if (!settled) {
           settled = true;
