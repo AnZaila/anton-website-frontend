@@ -1,20 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
+import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
+import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded';
+import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
+import { useSearchParams } from 'react-router';
 
 import { useI18n } from '../../../i18n';
 import { useArcadeStore, type GomokuDifficulty } from '../../../store/arcade';
 import { playArcadeSound } from '../../../utils/arcadeAudio';
+import {
+  ArcadeRoomClient,
+  type ArcadeServerMessage,
+  type RoomState,
+} from '../../../utils/arcadeRoom';
 import { fireCelebration } from '../../../utils/confetti';
 import { GameStage } from '../GameStage';
 
-type Stone = 0 | 1 | 2; // 1 = Player (Black), 2 = AI (White)
+type PlayMode = 'ai' | 'online';
+type Stone = 0 | 1 | 2; // 1 = Black, 2 = White
 type Move = { r: number; c: number; stone: 1 | 2 };
 
 const N = 15;
@@ -256,10 +272,18 @@ export default function GomokuGame() {
   const { t } = useI18n();
   const theme = useTheme();
   const dark = theme.palette.mode === 'dark';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialRoomParam = (searchParams.get('room') ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 8);
+
   const wins = useArcadeStore((state) => state.gomokuWins);
   const recordGomokuWin = useArcadeStore((state) => state.recordGomokuWin);
   const markPlayed = useArcadeStore((state) => state.markPlayed);
 
+  const [playMode, setPlayMode] = useState<PlayMode>(() => (initialRoomParam ? 'online' : 'ai'));
   const [difficulty, setDifficulty] = useState<GomokuDifficulty>('medium');
   const [board, setBoard] = useState<Stone[][]>(() => emptyBoard());
   const [history, setHistory] = useState<Move[]>([]);
@@ -268,15 +292,39 @@ export default function GomokuGame() {
   const [winner, setWinner] = useState<0 | 1 | 2 | 'draw'>(0);
   const [winLine, setWinLine] = useState<[number, number][]>([]);
 
+  // Online room state
+  const [room, setRoom] = useState<RoomState | null>(null);
+  const [roomCodeInput, setRoomCodeInput] = useState(initialRoomParam);
+  const [onlineBlackSlot, setOnlineBlackSlot] = useState(0);
+  const [onlineBusy, setOnlineBusy] = useState(false);
+  const [onlineError, setOnlineError] = useState<string | null>(null);
+  const [onlineNotice, setOnlineNotice] = useState<string | null>(null);
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
+
   const aiTimerRef = useRef<number | null>(null);
+  const clientRef = useRef<ArcadeRoomClient | null>(null);
+  const boardRef = useRef<Stone[][]>(board);
+  const historyRef = useRef<Move[]>(history);
+  const roomRef = useRef<RoomState | null>(room);
+  const blackSlotRef = useRef(onlineBlackSlot);
+  const autoJoinedRef = useRef(false);
 
   useEffect(() => {
     markPlayed('gomoku');
   }, [markPlayed]);
 
   useEffect(() => {
+    boardRef.current = board;
+    historyRef.current = history;
+    roomRef.current = room;
+    blackSlotRef.current = onlineBlackSlot;
+  }, [board, history, room, onlineBlackSlot]);
+
+  useEffect(() => {
     return () => {
       if (aiTimerRef.current !== null) window.clearTimeout(aiTimerRef.current);
+      clientRef.current?.close();
+      clientRef.current = null;
     };
   }, []);
 
@@ -287,41 +335,340 @@ export default function GomokuGame() {
     }
   }, []);
 
+  const resetBoardLocal = useCallback(() => {
+    clearAiTimer();
+    const fresh = emptyBoard();
+    boardRef.current = fresh;
+    historyRef.current = [];
+    setBoard(fresh);
+    setHistory([]);
+    setAiThinking(false);
+    setWinner(0);
+    setWinLine([]);
+  }, [clearAiTimer]);
+
+  const mySlot = room?.players.find((p) => p.id === room.selfId)?.slot ?? 0;
+  const myStone: 1 | 2 = playMode === 'online' ? (mySlot === onlineBlackSlot ? 1 : 2) : 1;
+  const currentTurn: 1 | 2 = history.length % 2 === 0 ? 1 : 2;
+  const opponentReady = Boolean(room && room.players.length >= 2);
+
+  const handleServerMessage = useCallback(
+    (msg: ArcadeServerMessage) => {
+      if (msg.type === 'joined') {
+        setOnlineBusy(false);
+        setOnlineError(null);
+        setOnlineNotice(null);
+        const nextRoom: RoomState = {
+          code: msg.code,
+          game: msg.game,
+          selfId: msg.selfId,
+          hostId: msg.hostId,
+          players: msg.players,
+          meta: msg.meta,
+        };
+        roomRef.current = nextRoom;
+        setRoom(nextRoom);
+        const metaBlack = typeof msg.meta.blackSlot === 'number' ? msg.meta.blackSlot : 0;
+        blackSlotRef.current = metaBlack;
+        setOnlineBlackSlot(metaBlack);
+        resetBoardLocal();
+        setSearchParams({ room: msg.code }, { replace: true });
+        return;
+      }
+
+      if (msg.type === 'room_update') {
+        setOnlineNotice(null);
+        setRoom((prev) => {
+          if (!prev) return prev;
+          const updated: RoomState = {
+            ...prev,
+            hostId: msg.hostId,
+            players: msg.players,
+            meta: msg.meta,
+          };
+          roomRef.current = updated;
+          return updated;
+        });
+        return;
+      }
+
+      if (msg.type === 'player_left') {
+        setOnlineNotice(t.arcadeOnlineOpponentLeft);
+        setRoom((prev) => {
+          if (!prev) return prev;
+          const updated: RoomState = {
+            ...prev,
+            hostId: msg.hostId,
+            players: msg.players,
+            meta: msg.meta,
+          };
+          roomRef.current = updated;
+          return updated;
+        });
+        return;
+      }
+
+      if (msg.type === 'left') {
+        roomRef.current = null;
+        setRoom(null);
+        setOnlineNotice(null);
+        return;
+      }
+
+      if (msg.type === 'error') {
+        setOnlineBusy(false);
+        if (msg.code === 'ROOM_NOT_FOUND') setOnlineError(t.arcadeOnlineErrNotFound);
+        else if (msg.code === 'ROOM_FULL') setOnlineError(t.arcadeOnlineErrFull);
+        else if (msg.code === 'INVALID_CODE') setOnlineError(t.arcadeOnlineErrCode);
+        else setOnlineError(msg.message);
+        return;
+      }
+
+      if (msg.type === 'relay' || msg.type === 'broadcast') {
+        const payload = msg.payload as Record<string, unknown> | null;
+        if (!payload || typeof payload !== 'object') return;
+
+        if (payload.kind === 'move') {
+          const r = Number(payload.r);
+          const c = Number(payload.c);
+          const stone = payload.stone === 1 ? 1 : payload.stone === 2 ? 2 : null;
+          if (!stone || !Number.isInteger(r) || !Number.isInteger(c) || !inBounds(r, c)) return;
+          const curBoard = boardRef.current;
+          if (curBoard[r][c] !== 0) return;
+
+          const nextBoard = curBoard.map((row) => [...row]);
+          nextBoard[r][c] = stone;
+          const nextHistory: Move[] = [...historyRef.current, { r, c, stone }];
+          boardRef.current = nextBoard;
+          historyRef.current = nextHistory;
+          setBoard(nextBoard);
+          setHistory(nextHistory);
+          playArcadeSound('click');
+
+          const line = findWinLine(nextBoard, r, c, stone);
+          if (line) {
+            setWinner(stone);
+            setWinLine(line);
+            const curRoom = roomRef.current;
+            const slot = curRoom?.players.find((p) => p.id === curRoom.selfId)?.slot ?? 0;
+            const ownStone = slot === blackSlotRef.current ? 1 : 2;
+            if (stone === ownStone) {
+              recordGomokuWin();
+              playArcadeSound('win');
+              void fireCelebration();
+            } else {
+              playArcadeSound('lose');
+            }
+          } else if (nextHistory.length >= N * N) {
+            setWinner('draw');
+          }
+          return;
+        }
+
+        if (payload.kind === 'rematch') {
+          const nextBlack = payload.blackSlot === 1 ? 1 : 0;
+          blackSlotRef.current = nextBlack;
+          setOnlineBlackSlot(nextBlack);
+          setOnlineNotice(null);
+          resetBoardLocal();
+          playArcadeSound('click');
+        }
+      }
+    },
+    [
+      recordGomokuWin,
+      resetBoardLocal,
+      setSearchParams,
+      t.arcadeOnlineErrCode,
+      t.arcadeOnlineErrFull,
+      t.arcadeOnlineErrNotFound,
+      t.arcadeOnlineOpponentLeft,
+    ],
+  );
+
+  const ensureClient = useCallback(() => {
+    if (!clientRef.current) {
+      clientRef.current = new ArcadeRoomClient({
+        onMessage: handleServerMessage,
+        onClose: () => {
+          setOnlineBusy(false);
+        },
+        onError: () => {
+          setOnlineBusy(false);
+          setOnlineError(t.arcadeOnlineErrConnect);
+        },
+      });
+    }
+    return clientRef.current;
+  }, [handleServerMessage, t.arcadeOnlineErrConnect]);
+
+  const createOnlineRoom = useCallback(async () => {
+    setOnlineBusy(true);
+    setOnlineError(null);
+    setOnlineNotice(null);
+    try {
+      await ensureClient().send({
+        type: 'create',
+        game: 'gomoku',
+        meta: { blackSlot: 0 },
+      });
+    } catch {
+      setOnlineBusy(false);
+      setOnlineError(t.arcadeOnlineErrConnect);
+    }
+  }, [ensureClient, t.arcadeOnlineErrConnect]);
+
+  const joinOnlineRoom = useCallback(
+    async (rawCode?: string) => {
+      const code = (rawCode ?? roomCodeInput).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (code.length < 4) {
+        setOnlineError(t.arcadeOnlineErrCode);
+        return;
+      }
+      setOnlineBusy(true);
+      setOnlineError(null);
+      setOnlineNotice(null);
+      try {
+        await ensureClient().send({
+          type: 'join',
+          game: 'gomoku',
+          code,
+        });
+      } catch {
+        setOnlineBusy(false);
+        setOnlineError(t.arcadeOnlineErrConnect);
+      }
+    },
+    [ensureClient, roomCodeInput, t.arcadeOnlineErrCode, t.arcadeOnlineErrConnect],
+  );
+
+  const leaveOnlineRoom = useCallback(() => {
+    clientRef.current?.sendFast({ type: 'leave' });
+    clientRef.current?.close();
+    clientRef.current = null;
+    roomRef.current = null;
+    setRoom(null);
+    setOnlineBusy(false);
+    setOnlineError(null);
+    setOnlineNotice(null);
+    resetBoardLocal();
+    if (searchParams.has('room')) {
+      setSearchParams({}, { replace: true });
+    }
+  }, [resetBoardLocal, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (!initialRoomParam || autoJoinedRef.current) return;
+    autoJoinedRef.current = true;
+    const timer = window.setTimeout(() => {
+      void joinOnlineRoom(initialRoomParam);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialRoomParam, joinOnlineRoom]);
+
+  const switchMode = useCallback(
+    (nextMode: PlayMode) => {
+      if (nextMode === playMode) return;
+      if (playMode === 'online') {
+        leaveOnlineRoom();
+      } else {
+        resetBoardLocal();
+      }
+      setPlayMode(nextMode);
+    },
+    [leaveOnlineRoom, playMode, resetBoardLocal],
+  );
+
   const restart = useCallback(
     (nextDiff?: GomokuDifficulty) => {
+      if (playMode === 'online') {
+        if (!room || !opponentReady) return;
+        const nextBlack = onlineBlackSlot === 0 ? 1 : 0;
+        clientRef.current?.sendFast({
+          type: 'broadcast',
+          payload: { kind: 'rematch', blackSlot: nextBlack },
+        });
+        return;
+      }
       clearAiTimer();
       playArcadeSound('click');
       if (nextDiff) setDifficulty(nextDiff);
-      setBoard(emptyBoard());
-      setHistory([]);
-      setAiThinking(false);
-      setWinner(0);
-      setWinLine([]);
+      resetBoardLocal();
     },
-    [clearAiTimer],
+    [clearAiTimer, onlineBlackSlot, opponentReady, playMode, resetBoardLocal, room],
   );
 
   const undo = useCallback(() => {
-    if (history.length === 0) return;
+    if (playMode === 'online' || history.length === 0) return;
     clearAiTimer();
     playArcadeSound('click');
     const popCount = aiThinking || winner === 1 ? 1 : Math.min(2, history.length);
     const nextHistory = history.slice(0, history.length - popCount);
     const rebuilt = emptyBoard();
     for (const m of nextHistory) rebuilt[m.r][m.c] = m.stone;
+    boardRef.current = rebuilt;
+    historyRef.current = nextHistory;
     setBoard(rebuilt);
     setHistory(nextHistory);
     setAiThinking(false);
     setWinner(0);
     setWinLine([]);
-  }, [aiThinking, clearAiTimer, history, winner]);
+  }, [aiThinking, clearAiTimer, history, playMode, winner]);
+
+  async function copyRoomValue(kind: 'code' | 'link') {
+    if (!room) return;
+    const text =
+      kind === 'code'
+        ? room.code
+        : `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(room.code)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(kind);
+      window.setTimeout(() => setCopied((prev) => (prev === kind ? null : prev)), 1800);
+    } catch {
+      /* ignore clipboard denial */
+    }
+  }
 
   function placePlayerStone(r: number, c: number) {
-    if (winner !== 0 || aiThinking || board[r][c] !== 0) return;
+    if (winner !== 0 || board[r][c] !== 0) return;
+
+    if (playMode === 'online') {
+      if (!room || !opponentReady || currentTurn !== myStone) return;
+      const nextBoard = board.map((row) => [...row]);
+      nextBoard[r][c] = myStone;
+      const nextHistory: Move[] = [...history, { r, c, stone: myStone }];
+      boardRef.current = nextBoard;
+      historyRef.current = nextHistory;
+      setBoard(nextBoard);
+      setHistory(nextHistory);
+      playArcadeSound('drop');
+
+      clientRef.current?.sendFast({
+        type: 'relay',
+        payload: { kind: 'move', r, c, stone: myStone },
+      });
+
+      const line = findWinLine(nextBoard, r, c, myStone);
+      if (line) {
+        setWinner(myStone);
+        setWinLine(line);
+        recordGomokuWin();
+        playArcadeSound('win');
+        void fireCelebration();
+      } else if (nextHistory.length >= N * N) {
+        setWinner('draw');
+      }
+      return;
+    }
+
+    if (aiThinking) return;
 
     const nextBoard = board.map((row) => [...row]);
     nextBoard[r][c] = 1;
     const nextHistory: Move[] = [...history, { r, c, stone: 1 }];
+    boardRef.current = nextBoard;
+    historyRef.current = nextHistory;
     setBoard(nextBoard);
     setHistory(nextHistory);
     playArcadeSound('drop');
@@ -354,6 +701,8 @@ export default function GomokuGame() {
       const [ar, ac] = move;
       aiBoard[ar][ac] = 2;
       const updatedHistory: Move[] = [...nextHistory, { r: ar, c: ac, stone: 2 }];
+      boardRef.current = aiBoard;
+      historyRef.current = updatedHistory;
       setBoard(aiBoard);
       setHistory(updatedHistory);
       setAiThinking(false);
@@ -372,55 +721,230 @@ export default function GomokuGame() {
 
   const lastMove = history[history.length - 1] ?? null;
   const winSet = new Set(winLine.map(([r, c]) => `${r},${c}`));
+  const canInteract =
+    winner === 0 && (playMode === 'ai' ? !aiThinking : Boolean(room && opponentReady && currentTurn === myStone));
 
   const statusText =
-    winner === 1
-      ? t.arcadeGomokuYouWin
-      : winner === 2
-        ? t.arcadeGomokuAiWin
-        : winner === 'draw'
-          ? t.arcadeGomokuDraw
-          : aiThinking
-            ? t.arcadeGomokuAiTurn
-            : t.arcadeGomokuYourTurn;
+    playMode === 'online'
+      ? !room
+        ? t.arcadeGomokuModeOnline
+        : !opponentReady
+          ? t.arcadeOnlineWaiting
+          : winner === 'draw'
+            ? t.arcadeGomokuDraw
+            : winner === myStone
+              ? t.arcadeGomokuYouWin
+              : winner !== 0
+                ? t.arcadeOnlineOpponentWin
+                : currentTurn === myStone
+                  ? myStone === 1
+                    ? t.arcadeOnlineYouBlack
+                    : t.arcadeOnlineYouWhite
+                  : t.arcadeOnlineOpponentTurn
+      : winner === 1
+        ? t.arcadeGomokuYouWin
+        : winner === 2
+          ? t.arcadeGomokuAiWin
+          : winner === 'draw'
+            ? t.arcadeGomokuDraw
+            : aiThinking
+              ? t.arcadeGomokuAiTurn
+              : t.arcadeGomokuYourTurn;
 
   return (
     <GameStage
       title={t.arcadeGomokuTitle}
       tag={t.arcadeGenreBoard}
       stats={[
-        { label: t.arcadeGomokuTurn, value: statusText, highlight: winner === 1 },
+        {
+          label: t.arcadeGomokuTurn,
+          value: statusText,
+          highlight: winner === myStone || (playMode === 'online' && opponentReady && currentTurn === myStone && winner === 0),
+        },
         { label: t.arcadeGomokuWins, value: wins },
       ]}
       hint={t.arcadeGomokuHint}
       onRestart={() => restart()}
       controls={
-        <Stack
-          direction="row"
-          spacing={1}
-          sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
-        >
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={difficulty}
-            onChange={(_event, next: GomokuDifficulty | null) => {
-              if (next) restart(next);
-            }}
+        <Stack spacing={1.5}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
           >
-            <ToggleButton value="easy">{t.arcadeGomokuEasy}</ToggleButton>
-            <ToggleButton value="medium">{t.arcadeGomokuMedium}</ToggleButton>
-            <ToggleButton value="hard">{t.arcadeGomokuHard}</ToggleButton>
-          </ToggleButtonGroup>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<UndoRoundedIcon fontSize="small" />}
-            disabled={history.length === 0}
-            onClick={undo}
-          >
-            {t.arcadeUndo}
-          </Button>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={playMode}
+              onChange={(_event, next: PlayMode | null) => {
+                if (next) switchMode(next);
+              }}
+            >
+              <ToggleButton value="ai" sx={{ gap: 0.75 }}>
+                <SmartToyOutlinedIcon sx={{ fontSize: 16 }} />
+                {t.arcadeGomokuModeAi}
+              </ToggleButton>
+              <ToggleButton value="online" sx={{ gap: 0.75 }}>
+                <PeopleOutlineRoundedIcon sx={{ fontSize: 16 }} />
+                {t.arcadeGomokuModeOnline}
+              </ToggleButton>
+            </ToggleButtonGroup>
+
+            {playMode === 'ai' ? (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <ToggleButtonGroup
+                  size="small"
+                  exclusive
+                  value={difficulty}
+                  onChange={(_event, next: GomokuDifficulty | null) => {
+                    if (next) restart(next);
+                  }}
+                >
+                  <ToggleButton value="easy">{t.arcadeGomokuEasy}</ToggleButton>
+                  <ToggleButton value="medium">{t.arcadeGomokuMedium}</ToggleButton>
+                  <ToggleButton value="hard">{t.arcadeGomokuHard}</ToggleButton>
+                </ToggleButtonGroup>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<UndoRoundedIcon fontSize="small" />}
+                  disabled={history.length === 0}
+                  onClick={undo}
+                >
+                  {t.arcadeUndo}
+                </Button>
+              </Stack>
+            ) : null}
+          </Stack>
+
+          {playMode === 'online' ? (
+            <Box
+              sx={{
+                p: 1.5,
+                borderRadius: 2.5,
+                border: 1,
+                borderColor: 'divider',
+                bgcolor: 'action.hover',
+              }}
+            >
+              {!room ? (
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' } }}>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    disabled={onlineBusy}
+                    onClick={() => void createOnlineRoom()}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    {onlineBusy ? t.arcadeOnlineConnecting : t.arcadeOnlineCreate}
+                  </Button>
+                  <Stack direction="row" spacing={1} sx={{ flex: 1, minWidth: 0 }}>
+                    <TextField
+                      size="small"
+                      value={roomCodeInput}
+                      onChange={(event) =>
+                        setRoomCodeInput(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void joinOnlineRoom();
+                      }}
+                      placeholder={t.arcadeOnlineCodePlaceholder}
+                      slotProps={{
+                        htmlInput: {
+                          style: {
+                            fontFamily: 'var(--font-mono)',
+                            letterSpacing: '0.16em',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                          },
+                        },
+                      }}
+                      sx={{ flex: 1, '& .MuiOutlinedInput-root': { bgcolor: 'background.paper' } }}
+                    />
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={onlineBusy || roomCodeInput.length < 4}
+                      onClick={() => void joinOnlineRoom()}
+                      sx={{ flexShrink: 0 }}
+                    >
+                      {t.arcadeOnlineJoin}
+                    </Button>
+                  </Stack>
+                </Stack>
+              ) : (
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1.25}
+                  sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+                >
+                  <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                      {t.arcadeOnlineRoomLabel}
+                    </Typography>
+                    <Chip
+                      size="small"
+                      label={room.code}
+                      color="primary"
+                      sx={{
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 800,
+                        letterSpacing: '0.16em',
+                        fontSize: '0.82rem',
+                      }}
+                    />
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      color={opponentReady ? 'success' : 'default'}
+                      label={
+                        opponentReady
+                          ? `${t.arcadeOnlineConnected} · ${myStone === 1 ? t.arcadeOnlineYouBlack : t.arcadeOnlineYouWhite}`
+                          : t.arcadeOnlineWaiting
+                      }
+                    />
+                  </Stack>
+
+                  <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={copied === 'code' ? <CheckRoundedIcon fontSize="small" /> : <ContentCopyRoundedIcon fontSize="small" />}
+                      onClick={() => void copyRoomValue('code')}
+                    >
+                      {copied === 'code' ? t.arcadeOnlineCopied : t.arcadeOnlineCopyCode}
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={copied === 'link' ? <CheckRoundedIcon fontSize="small" /> : <LinkRoundedIcon fontSize="small" />}
+                      onClick={() => void copyRoomValue('link')}
+                    >
+                      {copied === 'link' ? t.arcadeOnlineCopied : t.arcadeOnlineCopyLink}
+                    </Button>
+                    <Button
+                      size="small"
+                      color="inherit"
+                      startIcon={<LogoutRoundedIcon fontSize="small" />}
+                      onClick={leaveOnlineRoom}
+                    >
+                      {t.arcadeOnlineLeave}
+                    </Button>
+                  </Stack>
+                </Stack>
+              )}
+              {onlineError ? (
+                <Alert severity="error" variant="outlined" sx={{ mt: 1, py: 0.25 }}>
+                  {onlineError}
+                </Alert>
+              ) : null}
+              {onlineNotice ? (
+                <Alert severity="info" variant="outlined" sx={{ mt: 1, py: 0.25 }}>
+                  {onlineNotice}
+                </Alert>
+              ) : null}
+            </Box>
+          ) : null}
         </Stack>
       }
     >
@@ -482,7 +1006,7 @@ export default function GomokuGame() {
             row.map((cell, c) => {
               const isLast = lastMove?.r === r && lastMove?.c === c;
               const isWin = winSet.has(`${r},${c}`);
-              const isHover = hover?.[0] === r && hover?.[1] === c && cell === 0 && winner === 0 && !aiThinking;
+              const isHover = hover?.[0] === r && hover?.[1] === c && cell === 0 && canInteract;
 
               return (
                 <Box
@@ -499,7 +1023,7 @@ export default function GomokuGame() {
                     bgcolor: 'transparent',
                     display: 'grid',
                     placeItems: 'center',
-                    cursor: cell === 0 && winner === 0 && !aiThinking ? 'pointer' : 'default',
+                    cursor: cell === 0 && canInteract ? 'pointer' : 'default',
                   }}
                 >
                   {isHover ? (
@@ -508,7 +1032,12 @@ export default function GomokuGame() {
                         width: '78%',
                         height: '78%',
                         borderRadius: '50%',
-                        bgcolor: dark ? 'rgba(24, 24, 27, 0.5)' : 'rgba(24, 24, 27, 0.25)',
+                        bgcolor:
+                          myStone === 1
+                            ? dark
+                              ? 'rgba(24, 24, 27, 0.55)'
+                              : 'rgba(24, 24, 27, 0.25)'
+                            : 'rgba(255, 255, 255, 0.55)',
                         border: '1px dashed',
                         borderColor: 'primary.main',
                       }}
@@ -576,8 +1105,13 @@ export default function GomokuGame() {
             <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
               {statusText}
             </Typography>
-            <Button size="small" variant="contained" onClick={() => restart()}>
-              {t.arcadeRestart}
+            <Button
+              size="small"
+              variant="contained"
+              disabled={playMode === 'online' && !opponentReady}
+              onClick={() => restart()}
+            >
+              {playMode === 'online' ? t.arcadeOnlineRematch : t.arcadeRestart}
             </Button>
           </Stack>
         ) : null}
