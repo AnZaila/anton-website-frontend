@@ -29,7 +29,7 @@ import {
   WHOLE_SYLLABLES,
   type PinyinSymbol,
 } from '../../utils/pinyin/data';
-import { combineSyllable } from '../../utils/pinyin/rules';
+import { applyTone, combineSyllable } from '../../utils/pinyin/rules';
 
 type ChartTab = 'initials' | 'finals' | 'whole' | 'tones';
 
@@ -389,22 +389,35 @@ export function PinyinChartPage() {
 
                 <Stack spacing={1}>
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                    {isEn ? '3. Tone' : '3. 声调'}
+                    {isEn ? '3. Tone' : '3. 声调（点击即试听该声调）'}
                   </Typography>
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                    {([1, 2, 3, 4] as const).map((t) => (
-                      <Chip
-                        key={t}
-                        clickable
-                        variant={labTone === t ? 'filled' : 'outlined'}
-                        color={labTone === t ? 'primary' : 'default'}
-                        label={`${t} · ${TONES[t - 1].mark}`}
-                        onClick={() => {
-                          setLabTone(t);
-                          playToneContour(t);
-                        }}
-                      />
-                    ))}
+                    {([1, 2, 3, 4] as const).map((t) => {
+                      const toneChar = combined.valid ? combined.toneSamples[t - 1] : '';
+                      const toneMarked = combined.valid ? applyTone(combined.base, t) : TONES[t - 1].mark;
+                      return (
+                        <Chip
+                          key={t}
+                          clickable
+                          variant={labTone === t ? 'filled' : 'outlined'}
+                          color={labTone === t ? 'primary' : 'default'}
+                          label={
+                            toneChar
+                              ? `${t}声 · ${toneMarked} (${toneChar})`
+                              : `${t}声 · ${toneMarked}`
+                          }
+                          onClick={() => {
+                            setLabTone(t);
+                            const nextRes = combineSyllable(labInitial, labFinal, t);
+                            if (nextRes.valid && nextRes.sampleHanzi) {
+                              speakMandarin(nextRes.sampleHanzi, false);
+                            } else {
+                              playToneContour(t);
+                            }
+                          }}
+                        />
+                      );
+                    })}
                   </Box>
                 </Stack>
               </Stack>
@@ -426,7 +439,11 @@ export function PinyinChartPage() {
                             <Typography variant="h6" sx={{ fontWeight: 700 }}>
                               {isEn ? `e.g. ${combined.sampleHanzi}` : `例字：${combined.sampleHanzi}`}
                             </Typography>
-                          ) : null}
+                          ) : (
+                            <Typography variant="caption" color="text.secondary">
+                              {isEn ? 'No common char for this tone' : '该声调无常用字'}
+                            </Typography>
+                          )}
                         </Stack>
 
                         <Box sx={{ color: 'primary.main' }}>
@@ -447,13 +464,20 @@ export function PinyinChartPage() {
                           variant="contained"
                           startIcon={<VolumeUpOutlinedIcon fontSize="small" />}
                           onClick={() => {
-                            playToneContour(labTone);
                             if (combined.sampleHanzi) {
-                              setTimeout(() => speakMandarin(combined.sampleHanzi, false), 180);
+                              speakMandarin(combined.sampleHanzi, false);
+                            } else {
+                              playToneContour(labTone);
                             }
                           }}
                         >
-                          {isEn ? 'Play Pronunciation' : '试听组合读音'}
+                          {combined.sampleHanzi
+                            ? isEn
+                              ? `Play "${combined.sampleHanzi}" (${combined.marked})`
+                              : `试听第 ${labTone} 声：${combined.marked}（${combined.sampleHanzi}）`
+                            : isEn
+                              ? `Play Tone ${labTone} Pitch Contour`
+                              : `试听第 ${labTone} 声音高曲线`}
                         </Button>
                       </>
                     ) : (

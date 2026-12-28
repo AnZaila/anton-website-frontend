@@ -1,3 +1,5 @@
+import { getAllToneSamples, getToneSample } from './toneSamples';
+
 const TONE_MARKS: Record<string, [string, string, string, string]> = {
   a: ['ā', 'á', 'ǎ', 'à'],
   o: ['ō', 'ó', 'ǒ', 'ò'],
@@ -106,39 +108,13 @@ const VALID_SYLLABLES = new Set<string>([
   'wu', 'wa', 'wo', 'wai', 'wei', 'wan', 'wen', 'wang', 'weng',
 ]);
 
-// Common Hanzi sample per syllable so the Combiner Lab speaks & illustrates real words
-const SYLLABLE_SAMPLES: Record<string, string> = {
-  ba: '爸', bo: '波', bi: '笔', bu: '不', bai: '白', bei: '杯', bao: '包', ban: '班', ben: '本', bang: '帮', beng: '蹦', bie: '别', biao: '表', bian: '变', bin: '宾', bing: '冰',
-  pa: '怕', po: '破', pi: '皮', pu: '普', pai: '拍', pei: '配', pao: '跑', pan: '盘', pen: '盆', pang: '旁', peng: '朋', pie: '撇', piao: '票', pian: '片', pin: '拼', ping: '平',
-  ma: '妈', mo: '摸', me: '么', mi: '米', mu: '木', mai: '买', mei: '美', mao: '猫', man: '慢', men: '门', mang: '忙', meng: '梦', mie: '灭', miao: '秒', mian: '面', min: '民', ming: '明',
-  fa: '发', fo: '佛', fu: '服', fei: '飞', fou: '否', fan: '饭', fen: '分', fang: '方', feng: '风',
-  da: '大', de: '的', di: '地', du: '读', dai: '带', dao: '到', dou: '都', dan: '单', dang: '当', deng: '等', dong: '东', die: '叠', diao: '调', diu: '丢', dian: '点', ding: '定', duo: '多', dui: '对', duan: '短', dun: '顿',
-  ta: '他', te: '特', ti: '提', tu: '图', tai: '太', tao: '套', tou: '头', tan: '谈', tang: '糖', teng: '疼', tong: '同', tie: '铁', tiao: '条', tian: '天', ting: '听', tuo: '托', tui: '推', tuan: '团', tun: '吞',
-  na: '那', ne: '呢', ni: '你', nu: '努', nv: '女', nai: '奶', nei: '内', nao: '脑', nan: '南', nen: '嫩', nang: '囊', neng: '能', nong: '农', nie: '捏', niao: '鸟', niu: '牛', nian: '年', nin: '您', niang: '娘', ning: '宁', nuo: '诺', nuan: '暖', nve: '虐',
-  la: '拉', le: '乐', li: '里', lu: '路', lv: '绿', lai: '来', lei: '累', lao: '老', lou: '楼', lan: '蓝', lang: '浪', leng: '冷', long: '龙', lia: '俩', lie: '列', liao: '聊', liu: '留', lian: '练', lin: '林', liang: '亮', ling: '零', luo: '落', luan: '乱', lun: '论', lve: '略',
-  ga: '嘎', ge: '哥', gu: '古', gai: '改', gei: '给', gao: '高', gou: '够', gan: '感', gen: '跟', gang: '刚', geng: '更', gong: '工', gua: '瓜', guo: '国', guai: '怪', gui: '贵', guan: '关', gun: '滚', guang: '光',
-  ka: '卡', ke: '课', ku: '酷', kai: '开', kao: '考', kou: '口', kan: '看', ken: '肯', kang: '康', keng: '坑', kong: '空', kua: '夸', kuo: '扩', kuai: '快', kui: '亏', kuan: '宽', kun: '困', kuang: '框',
-  ha: '哈', he: '喝', hu: '护', hai: '海', hei: '黑', hao: '好', hou: '后', han: '汉', hen: '很', hang: '行', heng: '横', hong: '红', hua: '花', huo: '活', huai: '怀', hui: '会', huan: '欢', hun: '婚', huang: '黄',
-  ji: '机', ju: '句', jia: '家', jie: '接', jiao: '教', jiu: '九', jian: '见', jin: '今', jiang: '讲', jing: '京', jiong: '窘', jue: '觉', juan: '卷', jun: '军',
-  qi: '起', qu: '去', qia: '恰', qie: '切', qiao: '桥', qiu: '秋', qian: '前', qin: '亲', qiang: '强', qing: '请', qiong: '穷', que: '确', quan: '全', qun: '群',
-  xi: '西', xu: '需', xia: '下', xie: '谢', xiao: '小', xiu: '休', xian: '先', xin: '新', xiang: '想', xing: '行', xiong: '胸', xue: '学', xuan: '选', xun: '训',
-  zha: '扎', zhe: '这', zhi: '知', zhu: '主', zhai: '摘', zhao: '找', zhou: '周', zhan: '站', zhen: '真', zhang: '张', zheng: '正', zhong: '中', zhua: '抓', zhuo: '桌', zhui: '追', zhuan: '专', zhun: '准', zhuang: '装',
-  cha: '茶', che: '车', chi: '吃', chu: '出', chai: '拆', chao: '超', chou: '抽', chan: '产', chen: '晨', chang: '长', cheng: '成', chong: '充', chuo: '戳', chui: '吹', chuan: '传', chun: '春', chuang: '窗',
-  sha: '沙', she: '设', shi: '时', shu: '书', shai: '晒', shao: '少', shou: '手', shan: '山', shen: '深', shang: '上', sheng: '生', shua: '刷', shuo: '说', shuai: '帅', shui: '水', shuan: '栓', shun: '顺', shuang: '双',
-  re: '热', ri: '日', ru: '如', rao: '绕', rou: '肉', ran: '然', ren: '人', rang: '让', reng: '仍', rong: '容', ruo: '若', rui: '锐', ruan: '软', run: '润',
-  za: '杂', ze: '则', zi: '字', zu: '组', zai: '在', zei: '贼', zao: '早', zou: '走', zan: '赞', zen: '怎', zang: '脏', zeng: '增', zong: '总', zuo: '做', zui: '最', zuan: '钻', zun: '尊',
-  ca: '擦', ce: '测', ci: '词', cu: '粗', cai: '才', cao: '草', cou: '凑', can: '参', cen: '岑', cang: '藏', ceng: '层', cong: '从', cuo: '错', cui: '脆', cuan: '窜', cun: '存',
-  sa: '撒', se: '色', si: '思', su: '速', sai: '赛', sao: '扫', sou: '搜', san: '三', sen: '森', sang: '桑', seng: '僧', song: '送', suo: '所', sui: '随', suan: '算', sun: '损',
-  yi: '一', ya: '呀', ye: '也', yao: '要', you: '有', yan: '言', yin: '音', yang: '样', ying: '英', yong: '用', yu: '鱼', yue: '月', yuan: '远', yun: '云',
-  wu: '五', wa: '瓦', wo: '我', wai: '外', wei: '为', wan: '完', wen: '问', wang: '网', weng: '翁',
-  a: '啊', o: '哦', e: '鹅', ai: '爱', ei: '诶', ao: '奥', ou: '欧', an: '安', en: '恩', ang: '昂', er: '二',
-};
-
 export type CombineResult = {
   valid: boolean;
   base: string;
   marked: string;
   sampleHanzi: string;
+  /** All 4 tones [1, 2, 3, 4] for side-by-side comparison */
+  toneSamples: [string, string, string, string];
   ruleZh: string;
   ruleEn: string;
 };
@@ -202,6 +178,7 @@ export function combineSyllable(initial: string, final: string, tone: 1 | 2 | 3 
       base,
       marked: base.replace(/v/g, 'ü'),
       sampleHanzi: '',
+      toneSamples: ['', '', '', ''],
       ruleZh: `普通话里没有「${initial || '零声母'} + ${final}」这个合法音节，试试换一个韵母或声母。`,
       ruleEn: `"${initial || 'zero'} + ${final}" is not a valid Mandarin syllable. Try another pairing.`,
     };
@@ -211,7 +188,8 @@ export function combineSyllable(initial: string, final: string, tone: 1 | 2 | 3 
     valid: true,
     base,
     marked: applyTone(base, tone),
-    sampleHanzi: SYLLABLE_SAMPLES[base] || '',
+    sampleHanzi: getToneSample(base, tone),
+    toneSamples: getAllToneSamples(base),
     ruleZh,
     ruleEn,
   };
