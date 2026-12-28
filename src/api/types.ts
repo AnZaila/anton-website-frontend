@@ -9,9 +9,36 @@ export type Role = {
 
 export type MenuKind = 'directory' | 'menu' | 'button';
 
+export type AuthUser = {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+  roleCode: string;
+};
+
 export type Session = {
+  user: AuthUser | null;
   roles: string[];
   permissions: string[];
+  registrationEnabled: boolean;
+};
+
+export type AuthResponse = Session & {
+  token: string;
+};
+
+export type AdminUserRow = {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+  roleCode: string;
+  active: boolean;
+  createdAt: string;
+  pinyinXp: number;
+  pinyinLessons: number;
+  pinyinBestWpm: number;
 };
 
 export type MenuItem = {

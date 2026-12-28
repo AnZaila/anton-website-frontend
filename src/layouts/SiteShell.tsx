@@ -27,6 +27,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { getJson, mediaSrc } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
+import { AccountMenu } from '../components/AccountMenu';
 import { AppearancePopover } from '../components/AppearancePopover';
 import { BackgroundStage } from '../components/background/BackgroundStage';
 import { ImageLightbox } from '../components/ImageLightbox';
@@ -34,9 +35,12 @@ import { MenuGlyph } from '../components/MenuGlyph';
 import { NavigationProgress } from '../components/NavigationProgress';
 import { PageAccess } from '../components/PageAccess';
 import { NavSkeleton } from '../components/Skeletons';
+import { NoticeBar } from '../components/manage/Bits';
+import { useSession } from '../hooks/usePermission';
 import { useWeather } from '../hooks/useWeather';
 import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
 import { isReducedMotion, useAppearanceStore } from '../store/appearance';
+import { syncPinyinWithCloud } from '../store/pinyin';
 import { childMenus, currentItem, navMenus, sameBranch } from '../utils/menus';
 import { cacheSunTimes, isSolarDaytime } from '../utils/weather';
 
@@ -146,7 +150,7 @@ function NavBranch({
         {label}
       </Button>
       <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)} disableScrollLock>
-        {item.path ? (
+        {item.path && !children.some((child) => child.path === item.path) ? (
           <NavMenuItem {...linkProps(item.path, locale)} onClick={() => setAnchor(null)} sx={{ borderRadius: 1.5, mx: 0.5 }}>
             {label}
           </NavMenuItem>
@@ -235,6 +239,17 @@ export function SiteShell() {
     queryKey: ['menus'],
     queryFn: () => getJson<{ items: MenuItem[] }>('/menus'),
   });
+  const session = useSession();
+  const syncedUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    const uid = session.data?.user?.id ?? null;
+    if (uid && syncedUserRef.current !== uid) {
+      syncedUserRef.current = uid;
+      void syncPinyinWithCloud();
+    } else if (!uid) {
+      syncedUserRef.current = null;
+    }
+  }, [session.data?.user?.id]);
   const name = profile.data?.name || t.siteName;
   const logo = siteLogo(profile.data);
   const items = navMenus(menus.data?.items ?? []);
@@ -384,6 +399,7 @@ export function SiteShell() {
       )}
       <NavigationProgress />
       <ImageLightbox />
+      <NoticeBar />
       <a className="skip-link" href="#content">
         {t.skip}
       </a>
@@ -531,6 +547,7 @@ export function SiteShell() {
                 <GitHubIcon fontSize="small" />
               </IconButton>
             ) : null}
+            <AccountMenu />
             <IconButton
               color="inherit"
               aria-label={t.openMenu}

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
-const STORAGE = 'anton-admin-token';
+const STORAGE = 'anton-auth-token';
+const LEGACY_STORAGE = 'anton-admin-token';
 
 type AuthState = {
   token: string | null;
@@ -8,14 +9,31 @@ type AuthState = {
 };
 
 function storedToken(): string | null {
-  return sessionStorage.getItem(STORAGE);
+  try {
+    const token = localStorage.getItem(STORAGE);
+    if (token) return token;
+    const legacy = sessionStorage.getItem(LEGACY_STORAGE);
+    if (legacy) {
+      localStorage.setItem(STORAGE, legacy);
+      sessionStorage.removeItem(LEGACY_STORAGE);
+      return legacy;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
   token: storedToken(),
   setToken: (token) => {
-    if (token) sessionStorage.setItem(STORAGE, token);
-    else sessionStorage.removeItem(STORAGE);
+    try {
+      if (token) localStorage.setItem(STORAGE, token);
+      else localStorage.removeItem(STORAGE);
+      sessionStorage.removeItem(LEGACY_STORAGE);
+    } catch {
+      // ignore storage errors
+    }
     set({ token });
   },
 }));
@@ -34,10 +52,18 @@ window.addEventListener('focus', () => {
   publishStoredToken();
 });
 
+window.addEventListener('storage', (event) => {
+  if (event.key === STORAGE || event.key === null) publishStoredToken();
+});
+
 export function setToken(token: string | null): void {
   useAuthStore.getState().setToken(token);
 }
 
-export function useAdminToken(): string | null {
+export function useAuthToken(): string | null {
   return useAuthStore((state) => state.token);
+}
+
+export function useAdminToken(): string | null {
+  return useAuthToken();
 }

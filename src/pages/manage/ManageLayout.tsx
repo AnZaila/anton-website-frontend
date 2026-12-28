@@ -17,29 +17,43 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation } from 'react-router';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { MenuItem } from '../../api/types';
+import type { AuthResponse, MenuItem } from '../../api/types';
 import { MenuGlyph } from '../../components/MenuGlyph';
 import { PageHeader } from '../../components/PageHeader';
-import { ConfirmAction, NoticeBar } from '../../components/manage/Bits';
+import { ConfirmAction } from '../../components/manage/Bits';
+import { useSession } from '../../hooks/usePermission';
 import { barePath, menuLabel, useI18n } from '../../i18n';
-import { setToken, useAdminToken } from '../../store/auth';
+import { setToken, useAuthToken } from '../../store/auth';
 import { showNotice } from '../../store/notice';
+import { syncPinyinWithCloud } from '../../store/pinyin';
 import { useTitle } from '../../utils/format';
 import { navMenus, tabOf } from '../../utils/menus';
 
 function LoginGate() {
-  const { t } = useI18n();
+  const { locale, t, path } = useI18n();
+  const isEn = locale === 'en';
   const client = useQueryClient();
-  const [key, setKey] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  const config = useQuery({
+    queryKey: ['auth-config'],
+    queryFn: () => getJson<{ registrationEnabled: boolean }>('/auth/config'),
+  });
+
   const login = useMutation({
     mutationFn: async () => {
-      const { data } = await api.post<{ token: string }>('/auth/login', { key });
-      return data.token;
+      const { data } = await api.post<AuthResponse>('/auth/login', {
+        username: username.trim(),
+        password,
+      });
+      return data;
     },
-    onSuccess: (token) => {
+    onSuccess: async (data) => {
       setError(null);
-      setToken(token);
+      setToken(data.token);
+      await syncPinyinWithCloud();
       void client.invalidateQueries({ queryKey: ['menus'] });
       void client.invalidateQueries({ queryKey: ['session'] });
     },
@@ -50,18 +64,18 @@ function LoginGate() {
     <Card
       variant="outlined"
       className="reveal-up"
-      sx={{ maxWidth: 420, mx: 'auto', my: { xs: 4, sm: 8 } }}
+      sx={{ maxWidth: 420, mx: 'auto', my: { xs: 4, sm: 8 }, borderRadius: 3 }}
     >
       <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
         <Stack
           component="form"
-          spacing={2.5}
+          spacing={2.25}
           onSubmit={(event) => {
             event.preventDefault();
             login.mutate();
           }}
         >
-          <Stack spacing={1.25} sx={{ alignItems: 'center', textAlign: 'center' }}>
+          <Stack spacing={1} sx={{ alignItems: 'center', textAlign: 'center' }}>
             <Box
               sx={(theme) => ({
                 width: 48,
@@ -75,23 +89,45 @@ function LoginGate() {
             >
               <LockOutlinedIcon />
             </Box>
-            <Typography variant="h5" component="h1">
-              {t.admin}
+            <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
+              {isEn ? 'Admin Sign In' : '管理员登录'}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {isEn ? 'Sign in with your account username and password.' : '使用管理员账号与密码进入后台'}
             </Typography>
           </Stack>
           <TextField
             fullWidth
             size="small"
-            label={t.adminKey}
+            label={isEn ? 'Username' : '用户名'}
+            placeholder="admin"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            autoComplete="username"
+          />
+          <TextField
+            fullWidth
+            size="small"
+            label={isEn ? 'Password' : '密码'}
             type="password"
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
             autoComplete="current-password"
           />
           {error ? <Alert severity="error">{error}</Alert> : null}
-          <Button type="submit" variant="contained" fullWidth disabled={login.isPending || key.length === 0}>
+          <Button
+            type="submit"
+            variant="contained"
+            fullWidth
+            disabled={login.isPending || !username.trim() || !password}
+          >
             {t.enter}
           </Button>
+          {config.data?.registrationEnabled ? (
+            <Button component={Link} to={path('/register')} size="small" color="inherit">
+              {isEn ? 'Need a learner account? Register' : '普通用户？前往注册账号'}
+            </Button>
+          ) : null}
         </Stack>
       </CardContent>
     </Card>
@@ -100,9 +136,11 @@ function LoginGate() {
 
 export function ManageLayout() {
   const client = useQueryClient();
-  const token = useAdminToken();
+  const token = useAuthToken();
+  const session = useSession();
   const location = useLocation();
   const { locale, t, path } = useI18n();
+  const isEn = locale === 'en';
   const [confirmLogout, setConfirmLogout] = useState(false);
   useTitle(t.admin);
   const menus = useQuery({
@@ -118,54 +156,84 @@ export function ManageLayout() {
         .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id))
     : [];
   const current = manageDir ? tabOf(barePath(location.pathname), items, manageDir.id) : undefined;
+  const signedInNoManage = Boolean(token) && !menus.isPending && tabs.length === 0;
 
   return (
     <>
-    {token ? (
-    <Stack spacing={2.5}>
-      <PageHeader
-        title={t.admin}
-        action={
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<LogoutOutlinedIcon fontSize="small" />}
-            onClick={() => setConfirmLogout(true)}
-          >
-            {t.logout}
-          </Button>
-        }
-      />
-      {menus.isPending ? <Skeleton variant="rounded" height={48} /> : null}
-      {tabs.length > 0 ? (
-        <Tabs
-          value={current && tabs.some((item) => item.id === current.id) ? current.id : false}
-          aria-label={t.sections}
-          variant="scrollable"
-          scrollButtons="auto"
-          sx={{ borderBottom: 1, borderColor: 'divider' }}
-        >
-          {tabs.map((item) => {
-            const internal = item.path.startsWith('/');
-            const external = /^https?:\/\/\S+$/.test(item.path);
-            return (
-              <Tab
-                key={item.id}
-                value={item.id}
-                label={menuLabel(locale, item)}
-                icon={<MenuGlyph name={item.icon} />}
-                iconPosition="start"
-                {...(internal
-                  ? { component: Link, to: path(item.path) }
-                  : external
-                    ? { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' }
-                    : {})}
-              />
-            );
-          })}
-        </Tabs>
-      ) : null}
-      <Outlet />
+      {token ? (
+        signedInNoManage ? (
+          <Card variant="outlined" sx={{ maxWidth: 460, mx: 'auto', my: { xs: 4, sm: 8 } }}>
+            <CardContent sx={{ p: 4, textAlign: 'center' }}>
+              <Stack spacing={2} sx={{ alignItems: 'center' }}>
+                <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                  {isEn ? 'Admin Access Required' : '当前账号暂无后台管理权限'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {isEn
+                    ? `Signed in as @${session.data?.user?.username ?? ''}. Switch to an administrator account to manage this site.`
+                    : `当前已登录 @${session.data?.user?.username ?? ''}，如需进入管理后台请切换管理员账号。`}
+                </Typography>
+                <Stack direction="row" spacing={1.5}>
+                  <Button component={Link} to={path('/pinyin')} variant="contained">
+                    {isEn ? 'Go to Pinyin' : '前往拼音学习'}
+                  </Button>
+                  <Button variant="outlined" onClick={() => setConfirmLogout(true)}>
+                    {isEn ? 'Switch Account' : '切换账号'}
+                  </Button>
+                </Stack>
+              </Stack>
+            </CardContent>
+          </Card>
+        ) : (
+          <Stack spacing={2.5}>
+            <PageHeader
+              title={t.admin}
+              action={
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<LogoutOutlinedIcon fontSize="small" />}
+                  onClick={() => setConfirmLogout(true)}
+                >
+                  {t.logout}
+                </Button>
+              }
+            />
+            {menus.isPending ? <Skeleton variant="rounded" height={48} /> : null}
+            {tabs.length > 0 ? (
+              <Tabs
+                value={current && tabs.some((item) => item.id === current.id) ? current.id : false}
+                aria-label={t.sections}
+                variant="scrollable"
+                scrollButtons="auto"
+                sx={{ borderBottom: 1, borderColor: 'divider' }}
+              >
+                {tabs.map((item) => {
+                  const internal = item.path.startsWith('/');
+                  const external = /^https?:\/\/\S+$/.test(item.path);
+                  return (
+                    <Tab
+                      key={item.id}
+                      value={item.id}
+                      label={menuLabel(locale, item)}
+                      icon={<MenuGlyph name={item.icon} />}
+                      iconPosition="start"
+                      {...(internal
+                        ? { component: Link, to: path(item.path) }
+                        : external
+                          ? { component: 'a', href: item.path, target: '_blank', rel: 'noreferrer' }
+                          : {})}
+                    />
+                  );
+                })}
+              </Tabs>
+            ) : null}
+            <Outlet />
+          </Stack>
+        )
+      ) : (
+        <LoginGate />
+      )}
       <ConfirmAction
         open={confirmLogout}
         title={t.logoutTitle}
@@ -180,11 +248,6 @@ export function ManageLayout() {
           showNotice(t.loggedOut);
         }}
       />
-    </Stack>
-    ) : (
-      <LoginGate />
-    )}
-    <NoticeBar />
     </>
   );
 }

@@ -6,7 +6,13 @@ export const menuEn: Record<string, string> = {
   '/anime': 'Anime',
   '/resume': 'Resume',
   '/places': 'Places',
+  '/pinyin': 'Pinyin',
+  '/pinyin/chart': 'Pinyin Chart',
+  '/pinyin/listen': 'Listen & Write',
+  '/pinyin/typing': 'Pinyin Typing',
+  '/pinyin/mistakes': 'Mistake Review',
   '/manage': 'Admin',
+  '/manage/users': 'Users',
   '/manage/roles': 'Roles',
   '/manage/menus': 'Menus',
   '/manage/profile': 'Profile',
@@ -22,5 +28,6 @@ export const menuEn: Record<string, string> = {
 
 export const roleEn: Record<string, string> = {
   guest: 'Guest',
+  user: 'Member',
   admin: 'Admin',
 };
