@@ -4,6 +4,7 @@ import { Navigate, createBrowserRouter, RouterProvider } from 'react-router';
 import { SiteShell } from '../layouts/SiteShell';
 import { ArcadeGamePage } from '../pages/ArcadeGamePage';
 import { ArcadePage } from '../pages/ArcadePage';
+import { AuthPage } from '../pages/AuthPage';
 import { ForbiddenPage } from '../pages/ForbiddenPage';
 import { HomePage } from '../pages/HomePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
@@ -26,6 +27,14 @@ import { ResumePanel } from '../pages/manage/ResumePanel';
 import { RolesPanel } from '../pages/manage/RolesPanel';
 import { ShelfPanel } from '../pages/manage/ShelfPanel';
 import { SkillsPanel } from '../pages/manage/SkillsPanel';
+import { UsersPanel } from '../pages/manage/UsersPanel';
+import { PinyinChartPage } from '../pages/pinyin/PinyinChartPage';
+import { PinyinHomePage } from '../pages/pinyin/PinyinHomePage';
+import { PinyinLayout } from '../pages/pinyin/PinyinLayout';
+import { PinyinLessonPage } from '../pages/pinyin/PinyinLessonPage';
+import { PinyinListenPage } from '../pages/pinyin/PinyinListenPage';
+import { PinyinMistakesPage } from '../pages/pinyin/PinyinMistakesPage';
+import { PinyinTypingPage } from '../pages/pinyin/PinyinTypingPage';
 
 function page(path: string, element: ReactElement, permission: string | string[]) {
   return { path, element, handle: { permission } };
@@ -37,6 +46,7 @@ function manageRoute() {
     element: <ManageLayout />,
     children: [
       { index: true, element: <Navigate to="profile" replace /> },
+      page('users', <UsersPanel />, ['users:view', 'users:write']),
       page('roles', <RolesPanel />, 'roles:view'),
       page('menus', <MenusPanel />, 'menus:view'),
       page('profile', <ProfilePanel />, 'profile:view'),
@@ -48,6 +58,22 @@ function manageRoute() {
       page('places', <PlacesPanel />, 'places:view'),
       page('marquee', <MarqueePanel />, 'marquee:view'),
       page('resume', <ResumePanel />, 'resume:view'),
+    ],
+  };
+}
+
+function pinyinRoute() {
+  return {
+    path: 'pinyin',
+    element: <PinyinLayout />,
+    handle: { permission: ['pinyin:view'] },
+    children: [
+      { index: true, element: <PinyinHomePage /> },
+      { path: 'chart', element: <PinyinChartPage /> },
+      { path: 'lesson/:lessonId', element: <PinyinLessonPage /> },
+      { path: 'listen', element: <PinyinListenPage /> },
+      { path: 'typing', element: <PinyinTypingPage /> },
+      { path: 'mistakes', element: <PinyinMistakesPage /> },
     ],
   };
 }
@@ -65,6 +91,9 @@ function publicPages() {
     page('anime/:id', <ShelfDetailPage kind="anime" />, ['anime:view', 'anime:write']),
     page('places', <PlacesPage />, ['places:view', 'places:write']),
     page('resume', <ResumePage />, ['resume:view', 'resume:write']),
+    pinyinRoute(),
+    { path: 'login', element: <AuthPage defaultMode="login" /> },
+    { path: 'register', element: <AuthPage defaultMode="register" /> },
     { path: 'arcade', element: <ArcadePage /> },
     { path: 'arcade/:slug', element: <ArcadeGamePage /> },
     { path: '403', element: <ForbiddenPage /> },
