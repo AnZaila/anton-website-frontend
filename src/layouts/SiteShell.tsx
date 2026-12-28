@@ -234,10 +234,12 @@ export function SiteShell() {
   const profile = useQuery({
     queryKey: ['profile'],
     queryFn: () => getJson<Profile>('/profile'),
+    staleTime: 10 * 60 * 1000,
   });
   const menus = useQuery({
     queryKey: ['menus'],
     queryFn: () => getJson<{ items: MenuItem[] }>('/menus'),
+    staleTime: 5 * 60 * 1000,
   });
   const session = useSession();
   const syncedUserRef = useRef<string | null>(null);

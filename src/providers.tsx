@@ -6,7 +6,7 @@ import { AppRouter } from './router';
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: false },
+    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 60_000 },
   },
 });
 

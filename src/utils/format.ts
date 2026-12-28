@@ -44,6 +44,8 @@ export function useTitle(page = ''): void {
   const profile = useQuery({
     queryKey: ['profile'],
     queryFn: () => getJson<Profile>('/profile'),
+    staleTime: Infinity,
+    refetchOnMount: false,
   });
   const site = profile.data?.name?.trim() || t.siteName;
   useEffect(() => {
