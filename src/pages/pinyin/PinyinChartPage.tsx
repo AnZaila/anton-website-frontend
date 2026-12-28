@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import CheckCircleOutlinedIcon from '@mui/icons-material/CheckCircleOutlined';
+import CompareArrowsOutlinedIcon from '@mui/icons-material/CompareArrowsOutlined';
 import RadioButtonUncheckedOutlinedIcon from '@mui/icons-material/RadioButtonUncheckedOutlined';
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
 import SlowMotionVideoOutlinedIcon from '@mui/icons-material/SlowMotionVideoOutlined';
@@ -32,11 +33,19 @@ import {
 import { applyTone, combineSyllable } from '../../utils/pinyin/rules';
 
 type ChartTab = 'initials' | 'finals' | 'whole' | 'tones';
+type ContrastTab = 'retroflex' | 'nasal' | 'nl' | 'aspiration';
 
 const COMBINER_INITIALS = [
   '', 'b', 'p', 'm', 'f', 'd', 't', 'n', 'l',
   'g', 'k', 'h', 'j', 'q', 'x',
   'zh', 'ch', 'sh', 'r', 'z', 'c', 's',
+];
+
+const COMBINER_MEDIALS: { value: '' | 'i' | 'u' | 'ü'; zh: string; en: string }[] = [
+  { value: '', zh: '无介母（两拼）', en: 'None (2-part)' },
+  { value: 'i', zh: '介母 i', en: 'Medial i' },
+  { value: 'u', zh: '介母 u', en: 'Medial u' },
+  { value: 'ü', zh: '介母 ü', en: 'Medial ü' },
 ];
 
 const COMBINER_FINALS = [
@@ -45,6 +54,59 @@ const COMBINER_FINALS = [
   'an', 'en', 'in', 'un', 'ün',
   'ang', 'eng', 'ing', 'ong',
 ];
+
+const LAB_PRESETS: {
+  label: string;
+  initial: string;
+  medial: '' | 'i' | 'u' | 'ü';
+  final: string;
+  tone: 1 | 2 | 3 | 4;
+}[] = [
+  { label: 'q + ü → qù (去)', initial: 'q', medial: '', final: 'ü', tone: 4 },
+  { label: 'j + i + a → jiā (家)', initial: 'j', medial: 'i', final: 'a', tone: 1 },
+  { label: 'g + u + ang → guāng (光)', initial: 'g', medial: 'u', final: 'ang', tone: 1 },
+  { label: 'sh + u + ang → shuāng (双)', initial: 'sh', medial: 'u', final: 'ang', tone: 1 },
+  { label: 'q + ü + an → quán (全)', initial: 'q', medial: 'ü', final: 'an', tone: 2 },
+  { label: 'l + ü → lǜ (绿)', initial: 'l', medial: '', final: 'ü', tone: 4 },
+];
+
+const CONTRAST_PAIRS: Record<
+  ContrastTab,
+  { left: { py: string; hz: string }; right: { py: string; hz: string }; noteZh: string; noteEn: string }[]
+> = {
+  retroflex: [
+    { left: { py: 'sì', hz: '四' }, right: { py: 'shí', hz: '十' }, noteZh: '平舌 s vs 翘舌 sh', noteEn: 'flat s vs retroflex sh' },
+    { left: { py: 'zǎo', hz: '早' }, right: { py: 'zhǎo', hz: '找' }, noteZh: '平舌 z vs 翘舌 zh', noteEn: 'flat z vs retroflex zh' },
+    { left: { py: 'cí', hz: '词' }, right: { py: 'chī', hz: '吃' }, noteZh: '平舌 c vs 翘舌 ch', noteEn: 'flat c vs retroflex ch' },
+    { left: { py: 'sān', hz: '三' }, right: { py: 'shān', hz: '山' }, noteZh: '数字三 vs 高山', noteEn: 'three vs mountain' },
+    { left: { py: 'zì', hz: '字' }, right: { py: 'zhī', hz: '知' }, noteZh: '汉字 vs 知道', noteEn: 'char vs know' },
+    { left: { py: 'cān', hz: '参' }, right: { py: 'chǎn', hz: '产' }, noteZh: '参加 vs 产品', noteEn: 'join vs produce' },
+  ],
+  nasal: [
+    { left: { py: 'jīn', hz: '今' }, right: { py: 'jīng', hz: '京' }, noteZh: '今天 vs 北京', noteEn: 'today vs capital' },
+    { left: { py: 'xīn', hz: '新' }, right: { py: 'xīng', hz: '星' }, noteZh: '新闻 vs 星期', noteEn: 'new vs star' },
+    { left: { py: 'fēn', hz: '分' }, right: { py: 'fēng', hz: '风' }, noteZh: '分钟 vs 风景', noteEn: 'minute vs wind' },
+    { left: { py: 'fàn', hz: '饭' }, right: { py: 'fàng', hz: '放' }, noteZh: '吃饭 vs 放假', noteEn: 'meal vs put' },
+    { left: { py: 'bān', hz: '班' }, right: { py: 'bāng', hz: '帮' }, noteZh: '上班 vs 帮忙', noteEn: 'shift vs help' },
+    { left: { py: 'zhēn', hz: '真' }, right: { py: 'zhèng', hz: '正' }, noteZh: '真实 vs 正常', noteEn: 'true vs upright' },
+  ],
+  nl: [
+    { left: { py: 'nán', hz: '南' }, right: { py: 'lán', hz: '蓝' }, noteZh: '南方 vs 蓝色', noteEn: 'south vs blue' },
+    { left: { py: 'nǐ', hz: '你' }, right: { py: 'lǐ', hz: '理' }, noteZh: '你好 vs 理解', noteEn: 'you vs reason' },
+    { left: { py: 'niú', hz: '牛' }, right: { py: 'liú', hz: '留' }, noteZh: '牛肉 vs 留言', noteEn: 'cow vs stay' },
+    { left: { py: 'nǚ', hz: '女' }, right: { py: 'lǚ', hz: '旅' }, noteZh: '女生 vs 旅游', noteEn: 'female vs travel' },
+    { left: { py: 'nián', hz: '年' }, right: { py: 'lián', hz: '连' }, noteZh: '今年 vs 连接', noteEn: 'year vs connect' },
+    { left: { py: 'nǎo', hz: '脑' }, right: { py: 'lǎo', hz: '老' }, noteZh: '电脑 vs 老师', noteEn: 'brain vs old' },
+  ],
+  aspiration: [
+    { left: { py: 'bā', hz: '八' }, right: { py: 'pā', hz: '趴' }, noteZh: 'b 轻 · p 强送气', noteEn: 'b soft vs p puff' },
+    { left: { py: 'dà', hz: '大' }, right: { py: 'tā', hz: '他' }, noteZh: 'd 轻 · t 强送气', noteEn: 'd soft vs t puff' },
+    { left: { py: 'gē', hz: '哥' }, right: { py: 'kē', hz: '科' }, noteZh: 'g 轻 · k 强送气', noteEn: 'g soft vs k puff' },
+    { left: { py: 'jī', hz: '机' }, right: { py: 'qī', hz: '七' }, noteZh: 'j 轻 · q 强送气', noteEn: 'j soft vs q puff' },
+    { left: { py: 'zhī', hz: '知' }, right: { py: 'chī', hz: '吃' }, noteZh: 'zh 轻 · ch 强送气', noteEn: 'zh soft vs ch puff' },
+    { left: { py: 'zǎo', hz: '早' }, right: { py: 'cǎo', hz: '草' }, noteZh: 'z 轻 · c 强送气', noteEn: 'z soft vs c puff' },
+  ],
+};
 
 export function PinyinChartPage() {
   const { locale } = useI18n();
@@ -58,8 +120,11 @@ export function PinyinChartPage() {
   const [selected, setSelected] = useState<PinyinSymbol>(INITIALS[0]);
 
   const [labInitial, setLabInitial] = useState('q');
+  const [labMedial, setLabMedial] = useState<'' | 'i' | 'u' | 'ü'>('');
   const [labFinal, setLabFinal] = useState('ü');
   const [labTone, setLabTone] = useState<1 | 2 | 3 | 4>(4);
+
+  const [contrastTab, setContrastTab] = useState<ContrastTab>('retroflex');
 
   const activeList = useMemo(() => {
     if (tab === 'initials') return INITIALS;
@@ -69,8 +134,8 @@ export function PinyinChartPage() {
   }, [tab]);
 
   const combined = useMemo(
-    () => combineSyllable(labInitial, labFinal, labTone),
-    [labInitial, labFinal, labTone],
+    () => combineSyllable(labInitial, labFinal, labTone, labMedial),
+    [labInitial, labFinal, labTone, labMedial],
   );
   const toneInfo = TONES.find((t) => t.tone === labTone) ?? TONES[0];
   const isMastered = masteredSymbols.includes(selected.id);
@@ -96,8 +161,8 @@ export function PinyinChartPage() {
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                   {isEn
-                    ? 'Click any symbol to hear standard Mandarin and inspect articulation notes.'
-                    : '点击任意字母听普通话示范并查看口型要领，右上绿点表示已掌握。'}
+                    ? 'Click any symbol to hear Neural Mandarin voice pack and inspect articulation notes.'
+                    : '点击任意字母听广播级普通话语音包示范并查看口型要领，右上绿点表示已掌握。'}
                 </Typography>
               </div>
 
@@ -135,10 +200,7 @@ export function PinyinChartPage() {
                 {TONES.map((t) => (
                   <Card key={t.tone} variant="outlined">
                     <CardActionArea
-                      onClick={() => {
-                        playToneContour(t.tone);
-                        setTimeout(() => speakMandarin(t.sampleHanzi, false), 220);
-                      }}
+                      onClick={() => speakMandarin(t.sampleHanzi, false)}
                       sx={{ height: '100%' }}
                     >
                       <CardContent sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -321,22 +383,52 @@ export function PinyinChartPage() {
         </CardContent>
       </Card>
 
+      {/* Syllable Combiner Lab with full 3-part medial support */}
       <Card variant="outlined">
         <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
           <Stack spacing={2.5}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <ScienceOutlinedIcon color="primary" />
-              <div>
-                <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
-                  {isEn ? 'Syllable Combiner Lab' : '互动拼读实验室'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {isEn
-                    ? 'Combine any initial, final, and tone to inspect Mandarin spelling rules live.'
-                    : '自由组合声母、韵母与声调，实时查看拼写规则（如 j/q/x + ü 自动去两点）并试听。'}
-                </Typography>
-              </div>
+            <Stack
+              direction={{ xs: 'column', md: 'row' }}
+              spacing={1.5}
+              sx={{ alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between' }}
+            >
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <ScienceOutlinedIcon color="primary" />
+                <div>
+                  <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
+                    {isEn ? 'Syllable Combiner Lab (2-Part & 3-Part)' : '互动拼读实验室（支持两拼与三拼音节）'}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {isEn
+                      ? 'Combine initial + optional medial (i/u/ü) + final + tone to hear exact 4-tone Mandarin.'
+                      : '支持声母 + 介母（i/u/ü）+ 韵母 + 四声自由组合，点击不同声调精准朗读对应声调标准音。'}
+                  </Typography>
+                </div>
+              </Stack>
             </Stack>
+
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, mr: 0.5 }}>
+                {isEn ? 'Quick presets:' : '经典组合直达：'}
+              </Typography>
+              {LAB_PRESETS.map((p) => (
+                <Chip
+                  key={p.label}
+                  size="small"
+                  clickable
+                  variant="outlined"
+                  label={p.label}
+                  onClick={() => {
+                    setLabInitial(p.initial);
+                    setLabMedial(p.medial);
+                    setLabFinal(p.final);
+                    setLabTone(p.tone);
+                    const next = combineSyllable(p.initial, p.final, p.tone, p.medial);
+                    if (next.valid && next.sampleHanzi) speakMandarin(next.sampleHanzi, false);
+                  }}
+                />
+              ))}
+            </Box>
 
             <Box
               sx={{
@@ -369,7 +461,26 @@ export function PinyinChartPage() {
 
                 <Stack spacing={1}>
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                    {isEn ? '2. Final' : '2. 韵母'}
+                    {isEn ? '2. Medial (for 3-part syllables)' : '2. 介母（三拼音节可选 i / u / ü）'}
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                    {COMBINER_MEDIALS.map((m) => (
+                      <Chip
+                        key={m.value || 'none'}
+                        size="small"
+                        clickable
+                        variant={labMedial === m.value ? 'filled' : 'outlined'}
+                        color={labMedial === m.value ? 'primary' : 'default'}
+                        label={isEn ? m.en : m.zh}
+                        onClick={() => setLabMedial(m.value)}
+                      />
+                    ))}
+                  </Box>
+                </Stack>
+
+                <Stack spacing={1}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                    {isEn ? '3. Final' : '3. 韵母'}
                   </Typography>
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
                     {COMBINER_FINALS.map((fin) => (
@@ -389,7 +500,7 @@ export function PinyinChartPage() {
 
                 <Stack spacing={1}>
                   <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                    {isEn ? '3. Tone' : '3. 声调（点击即试听该声调）'}
+                    {isEn ? '4. Tone (tap to hear)' : '4. 声调（点击即试听该声调）'}
                   </Typography>
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                     {([1, 2, 3, 4] as const).map((t) => {
@@ -408,7 +519,7 @@ export function PinyinChartPage() {
                           }
                           onClick={() => {
                             setLabTone(t);
-                            const nextRes = combineSyllable(labInitial, labFinal, t);
+                            const nextRes = combineSyllable(labInitial, labFinal, t, labMedial);
                             if (nextRes.valid && nextRes.sampleHanzi) {
                               speakMandarin(nextRes.sampleHanzi, false);
                             } else {
@@ -426,7 +537,8 @@ export function PinyinChartPage() {
                 <CardContent sx={{ p: 2.5 }}>
                   <Stack spacing={1.75}>
                     <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
-                      {labInitial || (isEn ? '∅' : '零声母')} + {labFinal} + {isEn ? `Tone ${labTone}` : `第 ${labTone} 声`}
+                      {[labInitial || (isEn ? '∅' : '零声母'), labMedial, labFinal].filter(Boolean).join(' + ')} +{' '}
+                      {isEn ? `Tone ${labTone}` : `第 ${labTone} 声`}
                     </Typography>
 
                     {combined.valid ? (
@@ -493,6 +605,96 @@ export function PinyinChartPage() {
                   </Stack>
                 </CardContent>
               </Card>
+            </Box>
+          </Stack>
+        </CardContent>
+      </Card>
+
+      {/* Confusable Minimal-Pair Contrast Trainer */}
+      <Card variant="outlined">
+        <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+          <Stack spacing={2.25}>
+            <Stack
+              direction={{ xs: 'column', md: 'row' }}
+              spacing={1.5}
+              sx={{ alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between' }}
+            >
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <CompareArrowsOutlinedIcon color="primary" />
+                <div>
+                  <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
+                    {isEn ? 'Confusable Sound Contrast Pairs' : '成人高频易混音两两对照'}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {isEn
+                      ? 'Tap either side individually or hit "Compare" to hear the exact minimal pair back-to-back.'
+                      : '单点听单个字，或点击「连听对比」连续听两个易混字，快速拉开听感差距。'}
+                  </Typography>
+                </div>
+              </Stack>
+
+              <Tabs
+                value={contrastTab}
+                variant="scrollable"
+                scrollButtons="auto"
+                onChange={(_e, next: ContrastTab) => setContrastTab(next)}
+                sx={{ borderBottom: 1, borderColor: 'divider' }}
+              >
+                <Tab value="retroflex" label={isEn ? 'z/zh · c/ch · s/sh' : '平翘舌'} />
+                <Tab value="nasal" label={isEn ? '-n vs -ng' : '前后鼻音'} />
+                <Tab value="nl" label={isEn ? 'n vs l' : '鼻边音 n/l'} />
+                <Tab value="aspiration" label={isEn ? 'b/p · d/t · g/k' : '送气对比'} />
+              </Tabs>
+            </Stack>
+
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' },
+                gap: 1.5,
+              }}
+            >
+              {CONTRAST_PAIRS[contrastTab].map((pair) => (
+                <Card key={pair.left.hz + pair.right.hz} variant="outlined">
+                  <CardContent sx={{ p: 2 }}>
+                    <Stack spacing={1.25}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                        <Button
+                          fullWidth
+                          size="small"
+                          variant="outlined"
+                          onClick={() => speakMandarin(pair.left.hz, false)}
+                        >
+                          {pair.left.hz} · {pair.left.py}
+                        </Button>
+                        <Typography variant="caption" color="text.disabled">
+                          vs
+                        </Typography>
+                        <Button
+                          fullWidth
+                          size="small"
+                          variant="outlined"
+                          onClick={() => speakMandarin(pair.right.hz, false)}
+                        >
+                          {pair.right.hz} · {pair.right.py}
+                        </Button>
+                      </Stack>
+                      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Typography variant="caption" color="text.secondary">
+                          {isEn ? pair.noteEn : pair.noteZh}
+                        </Typography>
+                        <Button
+                          size="small"
+                          startIcon={<VolumeUpOutlinedIcon fontSize="small" />}
+                          onClick={() => speakMandarin(`${pair.left.hz}，${pair.right.hz}`, false)}
+                        >
+                          {isEn ? 'Compare' : '连听对比'}
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  </CardContent>
+                </Card>
+              ))}
             </Box>
           </Stack>
         </CardContent>

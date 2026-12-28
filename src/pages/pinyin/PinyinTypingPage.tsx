@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
+import ShuffleRoundedIcon from '@mui/icons-material/ShuffleRounded';
+import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -27,13 +30,26 @@ import {
   lookupCandidates,
   TYPING_SETS,
   type TypingMode,
+  type TypingTarget,
 } from '../../utils/pinyin/typingDict';
 
 const MODE_TABS: { id: TypingMode; zh: string; en: string }[] = [
-  { id: 'keys', zh: '键位与 ü→v 专项', en: 'Keys & ü→v' },
-  { id: 'words', zh: '高频职场生活词', en: 'Daily Words' },
-  { id: 'sentences', zh: '实用短句实战', en: 'Sentences' },
+  { id: 'keys', zh: '键位与 ü→v', en: 'Keys & ü→v' },
+  { id: 'daily', zh: '日常社交', en: 'Daily' },
+  { id: 'work', zh: '职场办公', en: 'Workplace' },
+  { id: 'travel', zh: '出行点餐', en: 'Travel & Food' },
+  { id: 'traps', zh: '易错魔鬼词', en: 'Trap Words' },
+  { id: 'sentences', zh: '实用短句', en: 'Sentences' },
 ];
+
+function shuffleList<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
 export function PinyinTypingPage() {
   const { locale } = useI18n();
@@ -44,7 +60,9 @@ export function PinyinTypingPage() {
   const bestWpm = usePinyinStore((s) => s.typingBestWpm);
   const bestAcc = usePinyinStore((s) => s.typingBestAcc);
 
-  const [mode, setMode] = useState<TypingMode>('words');
+  const [mode, setMode] = useState<TypingMode>('daily');
+  const [blindMode, setBlindMode] = useState(false);
+  const [items, setItems] = useState<TypingTarget[]>(() => TYPING_SETS.daily);
   const [index, setIndex] = useState(0);
   const [buffer, setBuffer] = useState('');
   const [startedAt, setStartedAt] = useState<number | null>(null);
@@ -55,13 +73,14 @@ export function PinyinTypingPage() {
   const [lastResult, setLastResult] = useState<{ wpm: number; acc: number } | null>(null);
   const [shakeError, setShakeError] = useState(false);
 
-  const items = TYPING_SETS[mode];
   const target = items[index] ?? items[0];
   const candidates = useMemo(() => lookupCandidates(buffer, target), [buffer, target]);
   const bufferMatchesExact = buffer === target.pinyin;
 
-  const resetSession = useCallback((nextMode: TypingMode) => {
+  const resetSession = useCallback((nextMode: TypingMode, shuffle = false) => {
     setMode(nextMode);
+    const list = TYPING_SETS[nextMode];
+    setItems(shuffle ? shuffleList(list) : list);
     setIndex(0);
     setBuffer('');
     setStartedAt(null);
@@ -95,7 +114,8 @@ export function PinyinTypingPage() {
         const acc = totalKeys > 0 ? Math.max(0, Math.round(((totalKeys - errorKeys) / totalKeys) * 100)) : 100;
         setLastResult({ wpm, acc });
         setFinished(true);
-        recordTypingSession(wpm, acc, mode === 'sentences' ? 40 : 25);
+        const xpBonus = (mode === 'sentences' ? 40 : 25) + (blindMode ? 15 : 0);
+        recordTypingSession(wpm, acc, xpBonus);
         playFeedbackChime('complete');
         try {
           void confetti({ particleCount: 65, spread: 64, origin: { y: 0.65 } });
@@ -106,7 +126,7 @@ export function PinyinTypingPage() {
         setIndex((i) => i + 1);
       }
     },
-    [finished, target, committedChars, index, items.length, startedAt, totalKeys, errorKeys, recordTypingSession, mode],
+    [finished, target, committedChars, index, items.length, startedAt, totalKeys, errorKeys, recordTypingSession, mode, blindMode],
   );
 
   const handleVirtualKey = useCallback(
@@ -157,11 +177,11 @@ export function PinyinTypingPage() {
   }, [handleVirtualKey]);
 
   const nextKey = useMemo(() => {
-    if (finished) return '';
+    if (finished || blindMode) return '';
     if (bufferMatchesExact) return ' ';
     if (target.pinyin.startsWith(buffer)) return target.pinyin[buffer.length] ?? '';
     return 'Backspace';
-  }, [finished, bufferMatchesExact, target.pinyin, buffer]);
+  }, [finished, blindMode, bufferMatchesExact, target.pinyin, buffer]);
 
   const fingerHint = nextKey && FINGER_HINTS[nextKey] ? FINGER_HINTS[nextKey] : null;
   const liveAcc = totalKeys > 0 ? Math.max(0, Math.round(((totalKeys - errorKeys) / totalKeys) * 100)) : 100;
@@ -170,27 +190,36 @@ export function PinyinTypingPage() {
   return (
     <Stack spacing={2.5} sx={{ width: '100%' }}>
       <Stack
-        direction={{ xs: 'column', sm: 'row' }}
+        direction={{ xs: 'column', md: 'row' }}
         spacing={1.5}
-        sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
+        sx={{ alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between' }}
       >
         <Tabs
           value={mode}
           variant="scrollable"
           scrollButtons="auto"
           onChange={(_e, next: TypingMode) => resetSession(next)}
-          sx={{ borderBottom: 1, borderColor: 'divider' }}
+          sx={{ borderBottom: 1, borderColor: 'divider', maxWidth: '100%' }}
         >
           {MODE_TABS.map((m) => (
             <Tab key={m.id} value={m.id} label={isEn ? m.en : m.zh} />
           ))}
         </Tabs>
 
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
+          <Chip
+            size="small"
+            clickable
+            variant={blindMode ? 'filled' : 'outlined'}
+            color={blindMode ? 'primary' : 'default'}
+            icon={blindMode ? <VisibilityOffOutlinedIcon fontSize="small" /> : <VisibilityOutlinedIcon fontSize="small" />}
+            label={blindMode ? (isEn ? 'Blind ON' : '盲打已开') : isEn ? 'Blind Mode' : '盲打无提示'}
+            onClick={() => setBlindMode((v) => !v)}
+          />
           <Chip size="small" variant="outlined" label={isEn ? `Best ${bestWpm} cpm` : `最高 ${bestWpm} 字/分`} sx={{ fontFamily: 'var(--font-mono)' }} />
           <Chip size="small" variant="outlined" label={isEn ? `Acc ${bestAcc}%` : `最佳 ${bestAcc}%`} sx={{ fontFamily: 'var(--font-mono)' }} />
-          <Button size="small" variant="outlined" startIcon={<ReplayRoundedIcon fontSize="small" />} onClick={() => resetSession(mode)}>
-            {isEn ? 'Reset' : '重开'}
+          <Button size="small" variant="outlined" startIcon={<ShuffleRoundedIcon fontSize="small" />} onClick={() => resetSession(mode, true)}>
+            {isEn ? 'Shuffle' : '乱序重练'}
           </Button>
         </Stack>
       </Stack>
@@ -206,14 +235,21 @@ export function PinyinTypingPage() {
               <Stack direction="row" spacing={1.5}>
                 <Chip color="primary" variant="outlined" label={`${lastResult.wpm} ${isEn ? 'chars/min' : '字/分'}`} sx={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }} />
                 <Chip color="success" variant="outlined" label={`${isEn ? 'Accuracy' : '准确率'} ${lastResult.acc}%`} sx={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }} />
+                {blindMode ? <Chip color="warning" variant="outlined" label={isEn ? 'Blind Bonus +15 XP' : '盲打加成 +15 XP'} /> : null}
               </Stack>
               <Stack direction="row" spacing={1.25}>
-                <Button variant="contained" startIcon={<ReplayRoundedIcon />} onClick={() => resetSession(mode)}>
-                  {isEn ? 'Practice Again' : '再来一轮'}
+                <Button variant="contained" startIcon={<ReplayRoundedIcon />} onClick={() => resetSession(mode, true)}>
+                  {isEn ? 'Shuffle & Again' : '乱序再来一轮'}
                 </Button>
-                {mode !== 'sentences' ? (
-                  <Button variant="outlined" onClick={() => resetSession(mode === 'keys' ? 'words' : 'sentences')}>
-                    {isEn ? 'Next Difficulty' : '下一难度'} →
+                {!blindMode ? (
+                  <Button
+                    variant="outlined"
+                    onClick={() => {
+                      setBlindMode(true);
+                      resetSession(mode, true);
+                    }}
+                  >
+                    {isEn ? 'Try Blind Mode' : '挑战盲打模式'}
                   </Button>
                 ) : null}
               </Stack>
@@ -261,57 +297,67 @@ export function PinyinTypingPage() {
                     </IconButton>
                   </Stack>
 
-                  <Typography variant="body2" color="text.secondary">
-                    {target.displayPinyin} · {isEn ? target.glossEn : target.glossZh}
-                  </Typography>
+                  {blindMode ? (
+                    <Typography variant="caption" color="text.secondary">
+                      {isEn
+                        ? 'Blind mode active — type from memory (tap speaker to hear)'
+                        : '盲打模式已开启：隐藏拼音提示，直接凭记忆盲打（可点喇叭听音）'}
+                    </Typography>
+                  ) : (
+                    <>
+                      <Typography variant="body2" color="text.secondary">
+                        {target.displayPinyin} · {isEn ? target.glossEn : target.glossZh}
+                      </Typography>
 
-                  <Box
-                    sx={{
-                      display: 'inline-flex',
-                      flexWrap: 'wrap',
-                      justifyContent: 'center',
-                      gap: 0.4,
-                      pt: 0.5,
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: '1.35rem',
-                      fontWeight: 700,
-                    }}
-                  >
-                    {target.pinyin.split('').map((ch, idx) => {
-                      const typed = buffer[idx];
-                      const isCurrent = idx === buffer.length;
-                      return (
-                        <Box
-                          key={`${idx}-${ch}`}
-                          component="span"
-                          sx={(theme) => ({
-                            px: 0.65,
-                            py: 0.15,
-                            borderRadius: 1,
-                            color:
-                              typed !== undefined
-                                ? typed === ch
-                                  ? 'success.main'
-                                  : 'error.main'
-                                : isCurrent
-                                  ? 'primary.main'
-                                  : 'text.disabled',
-                            bgcolor: isCurrent
-                              ? alpha(theme.palette.primary.main, 0.12)
-                              : 'transparent',
-                            borderBottom: '2px solid',
-                            borderColor: isCurrent ? 'primary.main' : 'transparent',
-                          })}
-                        >
-                          {ch}
-                        </Box>
-                      );
-                    })}
-                  </Box>
+                      <Box
+                        sx={{
+                          display: 'inline-flex',
+                          flexWrap: 'wrap',
+                          justifyContent: 'center',
+                          gap: 0.4,
+                          pt: 0.5,
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '1.35rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {target.pinyin.split('').map((ch, idx) => {
+                          const typed = buffer[idx];
+                          const isCurrent = idx === buffer.length;
+                          return (
+                            <Box
+                              key={`${idx}-${ch}`}
+                              component="span"
+                              sx={(theme) => ({
+                                px: 0.65,
+                                py: 0.15,
+                                borderRadius: 1,
+                                color:
+                                  typed !== undefined
+                                    ? typed === ch
+                                      ? 'success.main'
+                                      : 'error.main'
+                                    : isCurrent
+                                      ? 'primary.main'
+                                      : 'text.disabled',
+                                bgcolor: isCurrent
+                                  ? alpha(theme.palette.primary.main, 0.12)
+                                  : 'transparent',
+                                borderBottom: '2px solid',
+                                borderColor: isCurrent ? 'primary.main' : 'transparent',
+                              })}
+                            >
+                              {ch}
+                            </Box>
+                          );
+                        })}
+                      </Box>
 
-                  {(target.tipZh || target.tipEn) ? (
-                    <Chip size="small" color="warning" variant="outlined" label={isEn ? target.tipEn : target.tipZh} />
-                  ) : null}
+                      {(target.tipZh || target.tipEn) ? (
+                        <Chip size="small" color="warning" variant="outlined" label={isEn ? target.tipEn : target.tipZh} />
+                      ) : null}
+                    </>
+                  )}
                 </Stack>
               </Box>
 
@@ -370,23 +416,25 @@ export function PinyinTypingPage() {
 
               {/* Minimalist Virtual Keyboard */}
               <Stack spacing={1.25} sx={{ alignItems: 'center' }}>
-                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
-                  {nextKey === 'Backspace'
-                    ? isEn
-                      ? 'Press Backspace to fix'
-                      : '拼写有误，请按 Backspace 退格'
-                    : fingerHint
+                {!blindMode ? (
+                  <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
+                    {nextKey === 'Backspace'
                       ? isEn
-                        ? `Next: [${nextKey === ' ' ? 'SPACE' : nextKey.toUpperCase()}] · ${fingerHint.en}`
-                        : `下一个键：[${nextKey === ' ' ? '空格上屏' : nextKey.toUpperCase()}] · ${fingerHint.zh}`
-                      : ''}
-                </Typography>
+                        ? 'Press Backspace to fix'
+                        : '拼写有误，请按 Backspace 退格'
+                      : fingerHint
+                        ? isEn
+                          ? `Next: [${nextKey === ' ' ? 'SPACE' : nextKey.toUpperCase()}] · ${fingerHint.en}`
+                          : `下一个键：[${nextKey === ' ' ? '空格上屏' : nextKey.toUpperCase()}] · ${fingerHint.zh}`
+                        : ''}
+                  </Typography>
+                ) : null}
 
                 <Stack spacing={0.75} sx={{ width: '100%', maxWidth: 640, userSelect: 'none' }}>
                   {KEYBOARD_ROWS.map((row, rIdx) => (
                     <Stack key={rIdx} direction="row" spacing={0.65} sx={{ justifyContent: 'center' }}>
                       {row.map((k) => {
-                        const isNext = nextKey === k;
+                        const isNext = !blindMode && nextKey === k;
                         return (
                           <Box
                             key={k}
@@ -444,9 +492,9 @@ export function PinyinTypingPage() {
                             height: { xs: 36, sm: 44 },
                             borderRadius: 1.75,
                             border: '1px solid',
-                            borderColor: nextKey === 'Backspace' ? 'error.main' : 'divider',
-                            bgcolor: nextKey === 'Backspace' ? 'error.main' : 'background.paper',
-                            color: nextKey === 'Backspace' ? 'error.contrastText' : 'text.primary',
+                            borderColor: !blindMode && nextKey === 'Backspace' ? 'error.main' : 'divider',
+                            bgcolor: !blindMode && nextKey === 'Backspace' ? 'error.main' : 'background.paper',
+                            color: !blindMode && nextKey === 'Backspace' ? 'error.contrastText' : 'text.primary',
                             fontSize: '0.82rem',
                             cursor: 'pointer',
                           }}
@@ -467,9 +515,9 @@ export function PinyinTypingPage() {
                         height: { xs: 36, sm: 40 },
                         borderRadius: 1.75,
                         border: '1px solid',
-                        borderColor: nextKey === ' ' ? 'primary.main' : 'divider',
-                        bgcolor: nextKey === ' ' ? 'primary.main' : 'background.paper',
-                        color: nextKey === ' ' ? 'primary.contrastText' : 'text.secondary',
+                        borderColor: !blindMode && nextKey === ' ' ? 'primary.main' : 'divider',
+                        bgcolor: !blindMode && nextKey === ' ' ? 'primary.main' : 'background.paper',
+                        color: !blindMode && nextKey === ' ' ? 'primary.contrastText' : 'text.secondary',
                         fontSize: '0.82rem',
                         fontWeight: 600,
                         cursor: 'pointer',

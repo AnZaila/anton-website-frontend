@@ -20,8 +20,13 @@ import { useI18n } from '../../i18n';
 import { usePinyinStore, type MistakeRecord } from '../../store/pinyin';
 import { useTitle } from '../../utils/format';
 import { playFeedbackChime, speakMandarin } from '../../utils/pinyin/audio';
-import { LISTEN_BANK, TONES, type ListenItem } from '../../utils/pinyin/data';
-import { diagnoseListenAnswer, parsePinyinInput } from '../../utils/pinyin/rules';
+import { LISTEN_BANK, TONES, WORD_LISTEN_BANK } from '../../utils/pinyin/data';
+import {
+  diagnoseListenAnswer,
+  diagnoseWordListenAnswer,
+  parsePinyinInput,
+  splitPinyinTokens,
+} from '../../utils/pinyin/rules';
 
 const CATEGORY_LABELS: Record<string, { zh: string; en: string }> = {
   tone: { zh: '声调辨别', en: 'Tones' },
@@ -32,20 +37,33 @@ const CATEGORY_LABELS: Record<string, { zh: string; en: string }> = {
   spelling: { zh: '字母拼写', en: 'Spelling' },
 };
 
-function toListenItem(m: MistakeRecord): ListenItem {
+function diagnoseMistake(rawInput: string, m: MistakeRecord) {
+  const fromWord = WORD_LISTEN_BANK.find((item) => item.canonical === m.key);
+  if (fromWord) {
+    return diagnoseWordListenAnswer(rawInput, fromWord.syllables);
+  }
+  const tokens = splitPinyinTokens(m.key);
+  if (tokens.length > 1) {
+    const syllables = tokens.map((tok) => {
+      const p = parsePinyinInput(tok);
+      return {
+        base: p.base,
+        tone: (p.tone && p.tone <= 4 ? p.tone : 1) as 1 | 2 | 3 | 4,
+        marked: p.marked,
+      };
+    });
+    return diagnoseWordListenAnswer(rawInput, syllables);
+  }
   const fromBank = LISTEN_BANK.find((item) => item.canonical === m.key);
-  if (fromBank) return fromBank;
+  if (fromBank) {
+    return diagnoseListenAnswer(rawInput, fromBank);
+  }
   const parsed = parsePinyinInput(m.key);
-  return {
-    id: m.key,
-    hanzi: m.hanzi || m.expected,
-    marked: m.expected,
-    canonical: m.key,
+  return diagnoseListenAnswer(rawInput, {
     base: parsed.base,
     tone: (parsed.tone && parsed.tone <= 4 ? parsed.tone : 1) as 1 | 2 | 3 | 4,
-    gloss: '',
-    tags: ['basic'],
-  };
+    marked: m.expected,
+  });
 }
 
 export function PinyinMistakesPage() {
@@ -105,8 +123,7 @@ export function PinyinMistakesPage() {
       return;
     }
     if (!input.trim()) return;
-    const targetItem = toListenItem(activeMistake);
-    const diag = diagnoseListenAnswer(input, targetItem);
+    const diag = diagnoseMistake(input, activeMistake);
     recordListenResult({
       key: activeMistake.key,
       expected: activeMistake.expected,

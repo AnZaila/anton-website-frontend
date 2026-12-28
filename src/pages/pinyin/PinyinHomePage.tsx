@@ -109,12 +109,12 @@ export function PinyinHomePage() {
           >
             <Stack spacing={1}>
               <Typography variant="h5" component="h2">
-                {isEn ? 'From Zero to Fluent Listening & Typing' : '8 节微课，打通拼读、听写与打字'}
+                {isEn ? '12 Micro-Lessons + Neural Voice Pack' : '12 节系统微课，打通拼读、听写与盲打'}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
                 {isEn
-                  ? 'Learn all 4 Mandarin tones, initials, finals, ü rules, and simulated Chinese IME typing at your own pace. Progress syncs automatically when signed in.'
-                  : '按声调 → 单韵母 → 高频声母与 ü 规则 → 平翘舌与前后鼻音的顺序编排，每课约 5 分钟，配套普通话发音与模拟输入法练习。'}
+                  ? 'Learn tones, initials, finals, 3-part medials, ü rules, tone sandhi, and simulated Chinese IME typing with studio Mandarin audio.'
+                  : '完整覆盖四声、声韵母、三拼音节、平翘舌、前后鼻音、零声母隔音与实战变调；配套神经普通话女/男声语音包、双音节听写与盲打训练。'}
               </Typography>
             </Stack>
 
@@ -162,6 +162,14 @@ export function PinyinHomePage() {
                   startIcon={<KeyboardOutlinedIcon />}
                 >
                   {isEn ? 'Typing Practice' : '直接练打字'}
+                </Button>
+                <Button
+                  component={Link}
+                  to={path('/pinyin/listen')}
+                  variant="outlined"
+                  startIcon={<HearingOutlinedIcon />}
+                >
+                  {isEn ? 'Dictation' : '听音写词'}
                 </Button>
               </Box>
             </Stack>

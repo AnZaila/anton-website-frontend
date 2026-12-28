@@ -253,3 +253,47 @@ export const LISTEN_BANK: ListenItem[] = [
   { id: 'yu2', hanzi: '鱼', marked: 'yú', canonical: 'yu2', base: 'yu', tone: 2, gloss: 'fish', tags: ['u_dots'] },
   { id: 'yue4', hanzi: '月', marked: 'yuè', canonical: 'yue4', base: 'yue', tone: 4, gloss: 'month / moon', tags: ['u_dots'] },
 ];
+
+export type WordListenItem = {
+  id: string;
+  hanzi: string;
+  marked: string;
+  canonical: string;
+  gloss: string;
+  syllables: { base: string; tone: 1 | 2 | 3 | 4; marked: string }[];
+};
+
+export const WORD_LISTEN_BANK: WordListenItem[] = [
+  { id: 'w-lvyou', hanzi: '旅游', marked: 'lǚ yóu', canonical: 'lv3 you2', gloss: 'travel', syllables: [{ base: 'lv', tone: 3, marked: 'lǚ' }, { base: 'you', tone: 2, marked: 'yóu' }] },
+  { id: 'w-lvcha', hanzi: '绿茶', marked: 'lǜ chá', canonical: 'lv4 cha2', gloss: 'green tea', syllables: [{ base: 'lv', tone: 4, marked: 'lǜ' }, { base: 'cha', tone: 2, marked: 'chá' }] },
+  { id: 'w-nvsheng', hanzi: '女生', marked: 'nǚ shēng', canonical: 'nv3 sheng1', gloss: 'woman / girl', syllables: [{ base: 'nv', tone: 3, marked: 'nǚ' }, { base: 'sheng', tone: 1, marked: 'shēng' }] },
+  { id: 'w-lvshi', hanzi: '律师', marked: 'lǜ shī', canonical: 'lv4 shi1', gloss: 'lawyer', syllables: [{ base: 'lv', tone: 4, marked: 'lǜ' }, { base: 'shi', tone: 1, marked: 'shī' }] },
+  { id: 'w-beijing', hanzi: '北京', marked: 'běi jīng', canonical: 'bei3 jing1', gloss: 'Beijing', syllables: [{ base: 'bei', tone: 3, marked: 'běi' }, { base: 'jing', tone: 1, marked: 'jīng' }] },
+  { id: 'w-xinwen', hanzi: '新闻', marked: 'xīn wén', canonical: 'xin1 wen2', gloss: 'news', syllables: [{ base: 'xin', tone: 1, marked: 'xīn' }, { base: 'wen', tone: 2, marked: 'wén' }] },
+  { id: 'w-kaihui', hanzi: '开会', marked: 'kāi huì', canonical: 'kai1 hui4', gloss: 'meeting', syllables: [{ base: 'kai', tone: 1, marked: 'kāi' }, { base: 'hui', tone: 4, marked: 'huì' }] },
+  { id: 'w-gongzuo', hanzi: '工作', marked: 'gōng zuò', canonical: 'gong1 zuo4', gloss: 'work', syllables: [{ base: 'gong', tone: 1, marked: 'gōng' }, { base: 'zuo', tone: 4, marked: 'zuò' }] },
+  { id: 'w-gongsi', hanzi: '公司', marked: 'gōng sī', canonical: 'gong1 si1', gloss: 'company', syllables: [{ base: 'gong', tone: 1, marked: 'gōng' }, { base: 'si', tone: 1, marked: 'sī' }] },
+  { id: 'w-shijian', hanzi: '时间', marked: 'shí jiān', canonical: 'shi2 jian1', gloss: 'time', syllables: [{ base: 'shi', tone: 2, marked: 'shí' }, { base: 'jian', tone: 1, marked: 'jiān' }] },
+  { id: 'w-bangmang', hanzi: '帮忙', marked: 'bāng máng', canonical: 'bang1 mang2', gloss: 'help', syllables: [{ base: 'bang', tone: 1, marked: 'bāng' }, { base: 'mang', tone: 2, marked: 'máng' }] },
+  { id: 'w-fengjing', hanzi: '风景', marked: 'fēng jǐng', canonical: 'feng1 jing3', gloss: 'scenery', syllables: [{ base: 'feng', tone: 1, marked: 'fēng' }, { base: 'jing', tone: 3, marked: 'jǐng' }] },
+  { id: 'w-fenzhong', hanzi: '分钟', marked: 'fēn zhōng', canonical: 'fen1 zhong1', gloss: 'minute', syllables: [{ base: 'fen', tone: 1, marked: 'fēn' }, { base: 'zhong', tone: 1, marked: 'zhōng' }] },
+  { id: 'w-xuanze', hanzi: '选择', marked: 'xuǎn zé', canonical: 'xuan3 ze2', gloss: 'choose', syllables: [{ base: 'xuan', tone: 3, marked: 'xuǎn' }, { base: 'ze', tone: 2, marked: 'zé' }] },
+  { id: 'w-guojia', hanzi: '国家', marked: 'guó jiā', canonical: 'guo2 jia1', gloss: 'country', syllables: [{ base: 'guo', tone: 2, marked: 'guó' }, { base: 'jia', tone: 1, marked: 'jiā' }] },
+  { id: 'w-diannao', hanzi: '电脑', marked: 'diàn nǎo', canonical: 'dian4 nao3', gloss: 'computer', syllables: [{ base: 'dian', tone: 4, marked: 'diàn' }, { base: 'nao', tone: 3, marked: 'nǎo' }] },
+  { id: 'w-shouji', hanzi: '手机', marked: 'shǒu jī', canonical: 'shou3 ji1', gloss: 'phone', syllables: [{ base: 'shou', tone: 3, marked: 'shǒu' }, { base: 'ji', tone: 1, marked: 'jī' }] },
+  { id: 'w-nanfang', hanzi: '南方', marked: 'nán fāng', canonical: 'nan2 fang1', gloss: 'south', syllables: [{ base: 'nan', tone: 2, marked: 'nán' }, { base: 'fang', tone: 1, marked: 'fāng' }] },
+  { id: 'w-lantian', hanzi: '蓝天', marked: 'lán tiān', canonical: 'lan2 tian1', gloss: 'blue sky', syllables: [{ base: 'lan', tone: 2, marked: 'lán' }, { base: 'tian', tone: 1, marked: 'tiān' }] },
+  { id: 'w-xuexi', hanzi: '学习', marked: 'xué xí', canonical: 'xue2 xi2', gloss: 'study', syllables: [{ base: 'xue', tone: 2, marked: 'xué' }, { base: 'xi', tone: 2, marked: 'xí' }] },
+  { id: 'w-lianxi', hanzi: '练习', marked: 'liàn xí', canonical: 'lian4 xi2', gloss: 'practice', syllables: [{ base: 'lian', tone: 4, marked: 'liàn' }, { base: 'xi', tone: 2, marked: 'xí' }] },
+  { id: 'w-pinyin', hanzi: '拼音', marked: 'pīn yīn', canonical: 'pin1 yin1', gloss: 'Pinyin', syllables: [{ base: 'pin', tone: 1, marked: 'pīn' }, { base: 'yin', tone: 1, marked: 'yīn' }] },
+  { id: 'w-dazi', hanzi: '打字', marked: 'dǎ zì', canonical: 'da3 zi4', gloss: 'typing', syllables: [{ base: 'da', tone: 3, marked: 'dǎ' }, { base: 'zi', tone: 4, marked: 'zì' }] },
+  { id: 'w-tianqi', hanzi: '天气', marked: 'tiān qì', canonical: 'tian1 qi4', gloss: 'weather', syllables: [{ base: 'tian', tone: 1, marked: 'tiān' }, { base: 'qi', tone: 4, marked: 'qì' }] },
+  { id: 'w-zhoumo', hanzi: '周末', marked: 'zhōu mò', canonical: 'zhou1 mo4', gloss: 'weekend', syllables: [{ base: 'zhou', tone: 1, marked: 'zhōu' }, { base: 'mo', tone: 4, marked: 'mò' }] },
+  { id: 'w-kafei', hanzi: '咖啡', marked: 'kā fēi', canonical: 'ka1 fei1', gloss: 'coffee', syllables: [{ base: 'ka', tone: 1, marked: 'kā' }, { base: 'fei', tone: 1, marked: 'fēi' }] },
+  { id: 'w-feiji', hanzi: '飞机', marked: 'fēi jī', canonical: 'fei1 ji1', gloss: 'airplane', syllables: [{ base: 'fei', tone: 1, marked: 'fēi' }, { base: 'ji', tone: 1, marked: 'jī' }] },
+  { id: 'w-ditie', hanzi: '地铁', marked: 'dì tiě', canonical: 'di4 tie3', gloss: 'subway', syllables: [{ base: 'di', tone: 4, marked: 'dì' }, { base: 'tie', tone: 3, marked: 'tiě' }] },
+  { id: 'w-jiudian', hanzi: '酒店', marked: 'jiǔ diàn', canonical: 'jiu3 dian4', gloss: 'hotel', syllables: [{ base: 'jiu', tone: 3, marked: 'jiǔ' }, { base: 'dian', tone: 4, marked: 'diàn' }] },
+  { id: 'w-canting', hanzi: '餐厅', marked: 'cān tīng', canonical: 'can1 ting1', gloss: 'restaurant', syllables: [{ base: 'can', tone: 1, marked: 'cān' }, { base: 'ting', tone: 1, marked: 'tīng' }] },
+  { id: 'w-tongzhi', hanzi: '通知', marked: 'tōng zhī', canonical: 'tong1 zhi1', gloss: 'notice', syllables: [{ base: 'tong', tone: 1, marked: 'tōng' }, { base: 'zhi', tone: 1, marked: 'zhī' }] },
+  { id: 'w-jihua', hanzi: '计划', marked: 'jì huà', canonical: 'ji4 hua4', gloss: 'plan', syllables: [{ base: 'ji', tone: 4, marked: 'jì' }, { base: 'hua', tone: 4, marked: 'huà' }] },
+];

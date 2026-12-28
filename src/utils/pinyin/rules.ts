@@ -119,68 +119,92 @@ export type CombineResult = {
   ruleEn: string;
 };
 
-export function combineSyllable(initial: string, final: string, tone: 1 | 2 | 3 | 4): CombineResult {
+export function combineSyllable(
+  initial: string,
+  final: string,
+  tone: 1 | 2 | 3 | 4,
+  medial: '' | 'i' | 'u' | 'ü' = '',
+): CombineResult {
   const fNorm = final.replace(/ü/g, 'v');
+  const mNorm = medial.replace(/ü/g, 'v');
+  const rhyme = mNorm ? `${mNorm}${fNorm}` : fNorm;
   let base = '';
-  let ruleZh = '常规两拼音节：前音轻短后音重，两音相连猛一碰。';
-  let ruleEn = 'Standard combination: quick initial blended smoothly into the final.';
+  let ruleZh = mNorm
+    ? `三拼音节（声轻介快韵母响）：${initial || '零声母'} + 介母 ${medial} + ${final} 快速连读。`
+    : '常规两拼音节：前音轻短后音重，两音相连猛一碰。';
+  let ruleEn = mNorm
+    ? `Three-part syllable: quick initial + medial ${medial} + main final ${final}.`
+    : 'Standard combination: quick initial blended smoothly into the final.';
 
   if (!initial) {
-    if (fNorm === 'i') base = 'yi';
-    else if (fNorm === 'u') base = 'wu';
-    else if (fNorm === 'v') {
+    if (rhyme === 'i') base = 'yi';
+    else if (rhyme === 'u') base = 'wu';
+    else if (rhyme === 'v') {
       base = 'yu';
       ruleZh = 'ü 自成音节：前面加 y 并去掉两点，写作 yu。';
       ruleEn = 'Standalone ü takes y and drops both dots -> yu.';
-    } else if (fNorm === 'ie') base = 'ye';
-    else if (fNorm === 've') {
+    } else if (rhyme === 'ie') base = 'ye';
+    else if (rhyme === 've') {
       base = 'yue';
       ruleZh = 'üe 自成音节：前面加 y 并去掉两点，写作 yue。';
       ruleEn = 'Standalone üe takes y and drops both dots -> yue.';
-    } else if (fNorm === 'in') base = 'yin';
-    else if (fNorm === 'ing') base = 'ying';
-    else if (fNorm === 'vn') {
+    } else if (rhyme === 'van') {
+      base = 'yuan';
+      ruleZh = 'üan 自成音节：前面加 y 并去掉两点，写作 yuan。';
+      ruleEn = 'Standalone üan takes y and drops both dots -> yuan.';
+    } else if (rhyme === 'in') base = 'yin';
+    else if (rhyme === 'ing') base = 'ying';
+    else if (rhyme === 'vn') {
       base = 'yun';
       ruleZh = 'ün 自成音节：前面加 y 并去掉两点，写作 yun。';
       ruleEn = 'Standalone ün takes y and drops both dots -> yun.';
+    } else if (mNorm === 'i' && fNorm) {
+      base = `y${fNorm}`;
+      ruleZh = `零声母隔音规则：i 开头韵母自成音节时，把 i 改写为 y（${base}）。`;
+      ruleEn = `Zero-initial rule: leading i becomes y -> ${base}.`;
+    } else if (mNorm === 'u' && fNorm) {
+      base = `w${fNorm}`;
+      ruleZh = `零声母隔音规则：u 开头韵母自成音节时，把 u 改写为 w（${base}）。`;
+      ruleEn = `Zero-initial rule: leading u becomes w -> ${base}.`;
     } else {
-      base = fNorm;
+      base = rhyme;
     }
-  } else if ((initial === 'j' || initial === 'q' || initial === 'x' || initial === 'y') && fNorm.startsWith('v')) {
-    base = initial + 'u' + fNorm.slice(1);
-    ruleZh = `核心规则：${initial} 遇到 ${final} 时去掉两点（写作 ${base}），但仍发 ü 音！`;
-    ruleEn = `Key rule: ${initial} + ${final} drops the two dots (${base}), yet still sounds like ü.`;
-  } else if (initial === 'y' && fNorm.startsWith('i')) {
-    base = 'y' + fNorm;
-    ruleZh = `零声母隔音规则：y + ${final} 写作 ${base}。`;
-    ruleEn = `Leading y spelling rule: y + ${final} -> ${base}.`;
-  } else if (initial === 'w' && fNorm === 'u') {
+  } else if ((initial === 'j' || initial === 'q' || initial === 'x' || initial === 'y') && rhyme.startsWith('v')) {
+    base = initial + 'u' + rhyme.slice(1);
+    ruleZh = `核心规则：${initial} 遇到 ${medial || final} 时去掉两点（写作 ${base}），但仍发 ü 音！`;
+    ruleEn = `Key rule: ${initial} + ${medial || final} drops the two dots (${base}), yet still sounds like ü.`;
+  } else if (initial === 'y' && rhyme.startsWith('i')) {
+    base = 'y' + rhyme;
+    ruleZh = `零声母隔音规则：y + ${rhyme} 写作 ${base}。`;
+    ruleEn = `Leading y spelling rule: y + ${rhyme} -> ${base}.`;
+  } else if (initial === 'w' && rhyme === 'u') {
     base = 'wu';
-  } else if (initial === 'w' && (fNorm === 'ui' || fNorm === 'un')) {
-    base = fNorm === 'ui' ? 'wei' : 'wen';
-    ruleZh = `还原规则：零声母时 ${final} 还原完整拼写 ${base}。`;
-    ruleEn = `Zero-initial restoration: ${final} expands to ${base}.`;
+  } else if (initial === 'w' && (rhyme === 'ui' || rhyme === 'un')) {
+    base = rhyme === 'ui' ? 'wei' : 'wen';
+    ruleZh = `还原规则：零声母时 ${rhyme} 还原完整拼写 ${base}。`;
+    ruleEn = `Zero-initial restoration: ${rhyme} expands to ${base}.`;
   } else {
-    base = initial + fNorm;
-    if (fNorm === 'ui' || fNorm === 'iu') {
+    base = initial + rhyme;
+    if (rhyme === 'ui' || rhyme === 'iu') {
       ruleZh = '标调口诀：i u 并列标在后，声调永远落在后一个元音上。';
       ruleEn = 'Tone rule: when i and u appear together, mark the second letter.';
-    } else if ((initial === 'n' || initial === 'l') && fNorm.startsWith('v')) {
-      ruleZh = `打字提示：${initial} 与 ${final} 相拼保留两点，电脑/手机输入法里用 v 代替 ü（如 ${base}）。`;
-      ruleEn = `Typing tip: ${initial} + ${final} keeps the dots; type "v" on a QWERTY keyboard (${base}).`;
+    } else if ((initial === 'n' || initial === 'l') && rhyme.startsWith('v')) {
+      ruleZh = `打字提示：${initial} 与 ${medial || final} 相拼保留两点，电脑/手机输入法里用 v 代替 ü（如 ${base}）。`;
+      ruleEn = `Typing tip: ${initial} + ${medial || final} keeps the dots; type "v" on a QWERTY keyboard (${base}).`;
     }
   }
 
   const valid = VALID_SYLLABLES.has(base);
   if (!valid) {
+    const comboLabel = [initial || '零声母', medial, final].filter(Boolean).join(' + ');
     return {
       valid: false,
       base,
       marked: base.replace(/v/g, 'ü'),
       sampleHanzi: '',
       toneSamples: ['', '', '', ''],
-      ruleZh: `普通话里没有「${initial || '零声母'} + ${final}」这个合法音节，试试换一个韵母或声母。`,
-      ruleEn: `"${initial || 'zero'} + ${final}" is not a valid Mandarin syllable. Try another pairing.`,
+      ruleZh: `普通话里没有「${comboLabel}」这个合法音节，试试调整声母、介母或韵母。`,
+      ruleEn: `"${comboLabel}" is not a valid Mandarin syllable. Try another pairing.`,
     };
   }
 
@@ -318,5 +342,67 @@ export function diagnoseListenAnswer(
     category: 'spelling',
     feedbackZh: `正确答案是 ${target.marked}（可输入 ${target.base}${target.tone}），建议再听一遍对比差异。`,
     feedbackEn: `Answer is ${target.marked} (type ${target.base}${target.tone}). Replay and compare.`,
+  };
+}
+
+/**
+ * Splits a multi-syllable user input like "lv3 you2", "lv3you2", or "lǚ yóu"
+ * into individual syllable tokens for word-level dictation diagnosis.
+ */
+export function splitPinyinTokens(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (/\s+/.test(trimmed)) {
+    return trimmed.split(/\s+/).filter(Boolean);
+  }
+  // Support compact numbered input like "lv3you2" or "bei3jing1"
+  const numbered = trimmed.match(/[a-zA-ZüÜāáǎàōóǒòēéěèīíǐìūúǔùǖǘǚǜ]+[1-5]/g);
+  if (numbered && numbered.length > 1) return numbered;
+  return [trimmed];
+}
+
+export function previewMultiPinyin(raw: string): string {
+  const parts = splitPinyinTokens(raw);
+  if (parts.length === 0) return '';
+  return parts.map((p) => parsePinyinInput(p).marked).join(' ');
+}
+
+export function diagnoseWordListenAnswer(
+  rawInput: string,
+  syllables: { base: string; tone: 1 | 2 | 3 | 4; marked: string }[],
+): Diagnosis {
+  if (syllables.length === 1) {
+    return diagnoseListenAnswer(rawInput, syllables[0]);
+  }
+  const tokens = splitPinyinTokens(rawInput);
+  const fullMarked = syllables.map((s) => s.marked).join(' ');
+  const fullCode = syllables.map((s) => `${s.base}${s.tone}`).join(' ');
+
+  if (tokens.length !== syllables.length) {
+    return {
+      correct: false,
+      category: 'spelling',
+      feedbackZh: `这个词有 ${syllables.length} 个音节，请用空格或声调数字隔开输入（例如：${fullCode} → ${fullMarked}）。`,
+      feedbackEn: `This word has ${syllables.length} syllables. Separate with spaces or tone numbers (e.g. ${fullCode}).`,
+    };
+  }
+
+  for (let i = 0; i < syllables.length; i += 1) {
+    const sub = diagnoseListenAnswer(tokens[i], syllables[i]);
+    if (!sub.correct) {
+      return {
+        correct: false,
+        category: sub.category,
+        feedbackZh: `第 ${i + 1} 个字有误：${sub.feedbackZh}（完整答案：${fullMarked}）`,
+        feedbackEn: `Syllable ${i + 1}: ${sub.feedbackEn} (Full: ${fullMarked})`,
+      };
+    }
+  }
+
+  return {
+    correct: true,
+    category: 'ok',
+    feedbackZh: `全词完全正确！${fullMarked}`,
+    feedbackEn: `Perfect word! ${fullMarked}`,
   };
 }
