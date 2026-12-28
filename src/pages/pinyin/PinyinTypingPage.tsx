@@ -168,7 +168,7 @@ export function PinyinTypingPage() {
   const percent = Math.round(((index + (finished ? 1 : 0)) / items.length) * 100);
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 840, mx: 'auto', width: '100%' }}>
+    <Stack spacing={2.5} sx={{ width: '100%' }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         spacing={1.5}

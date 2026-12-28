@@ -73,7 +73,7 @@ export function PinyinLessonPage() {
 
   if (!lesson) {
     return (
-      <Card variant="outlined" sx={{ maxWidth: 520, mx: 'auto' }}>
+      <Card variant="outlined" sx={{ width: '100%' }}>
         <CardContent sx={{ p: 4, textAlign: 'center' }}>
           <Stack spacing={2} sx={{ alignItems: 'center' }}>
             <Typography variant="h6">{isEn ? 'Lesson not found' : '未找到该课程'}</Typography>
@@ -155,7 +155,7 @@ export function PinyinLessonPage() {
     const score = quizCount > 0 ? Math.round((quizCorrect / quizCount) * 100) : 100;
     const stars = score >= 95 ? 3 : score >= 75 ? 2 : 1;
     return (
-      <Card variant="outlined" sx={{ maxWidth: 560, mx: 'auto' }}>
+      <Card variant="outlined" sx={{ width: '100%' }}>
         <CardContent sx={{ p: { xs: 3, sm: 4 }, textAlign: 'center' }}>
           <Stack spacing={2.5} sx={{ alignItems: 'center' }}>
             <CheckCircleRoundedIcon sx={{ fontSize: 52, color: 'success.main' }} />
@@ -212,7 +212,7 @@ export function PinyinLessonPage() {
   const parsedPreview = typedInput ? parsePinyinInput(typedInput) : null;
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 760, mx: 'auto', width: '100%' }}>
+    <Stack spacing={2.5} sx={{ width: '100%' }}>
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
         <Button
           component={Link}

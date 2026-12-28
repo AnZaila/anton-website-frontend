@@ -103,7 +103,7 @@ export function PinyinListenPage() {
   const accuracy = listenTotal > 0 ? Math.round((listenCorrect / listenTotal) * 100) : 0;
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 780, mx: 'auto', width: '100%' }}>
+    <Stack spacing={2.5} sx={{ width: '100%' }}>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         spacing={1.5}

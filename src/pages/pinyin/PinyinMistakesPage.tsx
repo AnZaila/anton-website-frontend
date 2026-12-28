@@ -124,7 +124,7 @@ export function PinyinMistakesPage() {
 
   if (mistakes.length === 0) {
     return (
-      <Card variant="outlined" sx={{ maxWidth: 560, mx: 'auto' }}>
+      <Card variant="outlined" sx={{ width: '100%' }}>
         <CardContent sx={{ p: 4, textAlign: 'center' }}>
           <Stack spacing={2} sx={{ alignItems: 'center' }}>
             <CheckCircleOutlinedIcon sx={{ fontSize: 48, color: 'success.main' }} />
@@ -200,7 +200,7 @@ export function PinyinMistakesPage() {
       </Card>
 
       {reviewing && activeMistake ? (
-        <Card variant="outlined" sx={{ maxWidth: 680, width: '100%', mx: 'auto' }}>
+        <Card variant="outlined" sx={{ width: '100%' }}>
           <CardContent sx={{ p: { xs: 2.5, sm: 3.5 } }}>
             <Stack component="form" spacing={2.5} onSubmit={handleReviewSubmit}>
               <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
