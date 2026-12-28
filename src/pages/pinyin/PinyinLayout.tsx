@@ -2,6 +2,7 @@ import CloudDoneOutlinedIcon from '@mui/icons-material/CloudDoneOutlined';
 import CloudOffOutlinedIcon from '@mui/icons-material/CloudOffOutlined';
 import CloudSyncOutlinedIcon from '@mui/icons-material/CloudSyncOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
+import RecordVoiceOverOutlinedIcon from '@mui/icons-material/RecordVoiceOverOutlined';
 import StarOutlineOutlinedIcon from '@mui/icons-material/StarOutlineOutlined';
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
@@ -19,6 +20,7 @@ import { useSession } from '../../hooks/usePermission';
 import { barePath, menuLabel, useI18n } from '../../i18n';
 import { usePinyinStore } from '../../store/pinyin';
 import { navMenus } from '../../utils/menus';
+import { speakMandarin, usePinyinVoiceStore } from '../../utils/pinyin/audio';
 
 const FALLBACK_NAV = [
   { id: 'fb-home', label: '学习路径', path: '/pinyin', icon: 'route' },
@@ -37,6 +39,8 @@ export function PinyinLayout() {
   const streakDays = usePinyinStore((s) => s.streakDays);
   const mistakeCount = usePinyinStore((s) => s.mistakes.length);
   const syncStatus = usePinyinStore((s) => s.syncStatus);
+  const voice = usePinyinVoiceStore((s) => s.voice);
+  const setVoice = usePinyinVoiceStore((s) => s.setVoice);
 
   const menus = useQuery({
     queryKey: ['menus'],
@@ -127,6 +131,26 @@ export function PinyinLayout() {
         }
         action={
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Chip
+              size="small"
+              variant="outlined"
+              clickable
+              icon={<RecordVoiceOverOutlinedIcon fontSize="small" />}
+              label={
+                voice === 'xiaoxiao'
+                  ? isEn
+                    ? 'Voice: Xiaoxiao'
+                    : '女声 · 晓晓'
+                  : isEn
+                    ? 'Voice: Yunxi'
+                    : '男声 · 云希'
+              }
+              onClick={() => {
+                const next = voice === 'xiaoxiao' ? 'yunxi' : 'xiaoxiao';
+                setVoice(next);
+                speakMandarin('你好', { voice: next });
+              }}
+            />
             <Chip
               size="small"
               variant="outlined"

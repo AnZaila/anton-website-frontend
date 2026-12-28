@@ -1,5 +1,45 @@
-let cachedVoice: SpeechSynthesisVoice | null = null;
+import { create } from 'zustand';
+
+export type PinyinVoiceId = 'xiaoxiao' | 'yunxi';
+
+const VOICE_STORAGE_KEY = 'anton-pinyin-voice';
+const API_ORIGIN = import.meta.env.VITE_API_ORIGIN ?? '';
+
+function loadVoice(): PinyinVoiceId {
+  try {
+    const saved = localStorage.getItem(VOICE_STORAGE_KEY);
+    return saved === 'yunxi' ? 'yunxi' : 'xiaoxiao';
+  } catch {
+    return 'xiaoxiao';
+  }
+}
+
+export const usePinyinVoiceStore = create<{
+  voice: PinyinVoiceId;
+  setVoice: (voice: PinyinVoiceId) => void;
+}>((set) => ({
+  voice: loadVoice(),
+  setVoice: (voice) => {
+    try {
+      localStorage.setItem(VOICE_STORAGE_KEY, voice);
+    } catch {
+      // ignore storage quota errors
+    }
+    set({ voice });
+  },
+}));
+
+export function getPinyinVoice(): PinyinVoiceId {
+  return usePinyinVoiceStore.getState().voice;
+}
+
+let cachedSpeechVoice: SpeechSynthesisVoice | null = null;
 let audioCtx: AudioContext | null = null;
+let activeAudio: HTMLAudioElement | null = null;
+let playSeq = 0;
+
+const blobUrlCache = new Map<string, string>();
+const fetchInflight = new Map<string, Promise<string | null>>();
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -15,12 +55,11 @@ function getCtx(): AudioContext | null {
   return audioCtx;
 }
 
-function pickMandarinVoice(): SpeechSynthesisVoice | null {
+function pickMandarinSpeechVoice(): SpeechSynthesisVoice | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
   const voices = window.speechSynthesis.getVoices();
-  if (!voices.length) return cachedVoice;
+  if (!voices.length) return cachedSpeechVoice;
 
-  // Prefer natural Microsoft/Google/Apple zh-CN voices
   const zhCN = voices.filter((v) => /zh[-_]CN/i.test(v.lang));
   const preferred =
     zhCN.find((v) => /Xiaoxiao|Xiaoyi|Yunjian|Yunxi|Ting-?Ting|Google 普通话|Microsoft/i.test(v.name)) ||
@@ -28,32 +67,152 @@ function pickMandarinVoice(): SpeechSynthesisVoice | null {
     voices.find((v) => /^zh/i.test(v.lang)) ||
     null;
 
-  if (preferred) cachedVoice = preferred;
-  return cachedVoice;
+  if (preferred) cachedSpeechVoice = preferred;
+  return cachedSpeechVoice;
 }
 
 if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.onvoiceschanged = () => {
-    pickMandarinVoice();
+    pickMandarinSpeechVoice();
   };
 }
 
-export function speakMandarin(text: string, options?: boolean | { rate?: number }): void {
+function fallbackSpeechSynthesis(text: string, slow: boolean): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) return;
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = 'zh-CN';
-    const voice = pickMandarinVoice();
+    const voice = pickMandarinSpeechVoice();
     if (voice) utter.voice = voice;
-    const rate =
-      typeof options === 'boolean' ? (options ? 0.68 : 0.92) : (options?.rate ?? 0.92);
-    utter.rate = rate;
+    utter.rate = slow ? 0.68 : 0.92;
     utter.pitch = 1.0;
     utter.volume = 1.0;
     window.speechSynthesis.speak(utter);
   } catch {
     // ignore speech errors in headless environments
+  }
+}
+
+function stopCurrentPlayback() {
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.currentTime = 0;
+    } catch {
+      // ignore
+    }
+    activeAudio = null;
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function buildTtsUrl(text: string, voice: PinyinVoiceId, slow: boolean): string {
+  const base = API_ORIGIN ? `${API_ORIGIN}/api/pinyin/tts` : '/api/pinyin/tts';
+  const q = new URLSearchParams({
+    text,
+    voice,
+    slow: slow ? '1' : '0',
+  });
+  return `${base}?${q.toString()}`;
+}
+
+async function fetchVoicePackBlobUrl(
+  text: string,
+  voice: PinyinVoiceId,
+  slow: boolean,
+): Promise<string | null> {
+  const key = `${voice}|${slow ? '1' : '0'}|${text}`;
+  const hit = blobUrlCache.get(key);
+  if (hit) return hit;
+
+  let pending = fetchInflight.get(key);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const res = await fetch(buildTtsUrl(text, voice, slow));
+        if (!res.ok) return null;
+        const ctype = res.headers.get('content-type') || '';
+        if (!ctype.includes('audio')) return null;
+        const blob = await res.blob();
+        if (blob.size < 128) return null;
+        const url = URL.createObjectURL(blob);
+        // Keep cache bounded
+        if (blobUrlCache.size > 300) {
+          const oldest = blobUrlCache.keys().next().value;
+          if (oldest) {
+            const oldUrl = blobUrlCache.get(oldest);
+            if (oldUrl) URL.revokeObjectURL(oldUrl);
+            blobUrlCache.delete(oldest);
+          }
+        }
+        blobUrlCache.set(key, url);
+        return url;
+      } catch {
+        return null;
+      } finally {
+        fetchInflight.delete(key);
+      }
+    })();
+    fetchInflight.set(key, pending);
+  }
+  return pending;
+}
+
+/**
+ * Plays standard Mandarin audio via the server-cached Neural Voice Pack (/api/pinyin/tts),
+ * with instant in-memory Blob caching and graceful Web Speech API fallback when offline.
+ */
+export function speakMandarin(
+  text: string,
+  options?: boolean | { rate?: number; slow?: boolean; voice?: PinyinVoiceId },
+): void {
+  const clean = text.trim();
+  if (typeof window === 'undefined' || !clean) return;
+
+  const slow =
+    typeof options === 'boolean'
+      ? options
+      : Boolean(options?.slow || (options?.rate != null && options.rate < 0.8));
+  const voice = (typeof options === 'object' && options?.voice) || getPinyinVoice();
+
+  stopCurrentPlayback();
+  const seq = ++playSeq;
+
+  void fetchVoicePackBlobUrl(clean, voice, slow).then((blobUrl) => {
+    if (seq !== playSeq) return; // superseded by newer playback call
+    if (!blobUrl) {
+      fallbackSpeechSynthesis(clean, slow);
+      return;
+    }
+    const audio = new Audio(blobUrl);
+    activeAudio = audio;
+    audio.onended = () => {
+      if (activeAudio === audio) activeAudio = null;
+    };
+    audio.onerror = () => {
+      if (activeAudio === audio) activeAudio = null;
+      if (seq === playSeq) fallbackSpeechSynthesis(clean, slow);
+    };
+    void audio.play().catch(() => {
+      if (seq === playSeq) fallbackSpeechSynthesis(clean, slow);
+    });
+  });
+}
+
+/** Silently preloads upcoming audio clips into browser memory cache */
+export function preloadMandarin(texts: string[], slow = false): void {
+  if (typeof window === 'undefined') return;
+  const voice = getPinyinVoice();
+  for (const raw of texts.slice(0, 6)) {
+    const clean = raw.trim();
+    if (clean) void fetchVoicePackBlobUrl(clean, voice, slow);
   }
 }
 
@@ -100,7 +259,11 @@ export function playFeedbackChime(kind: 'ok' | 'wrong' | 'complete'): void {
   if (!ctx) return;
   const now = ctx.currentTime;
   const notes =
-    kind === 'ok' ? [523.25, 659.25] : kind === 'complete' ? [523.25, 659.25, 783.99, 1046.5] : [220, 185];
+    kind === 'ok'
+      ? [523.25, 659.25]
+      : kind === 'complete'
+        ? [523.25, 659.25, 783.99, 1046.5]
+        : [220, 185];
   notes.forEach((freq, i) => {
     const start = now + i * 0.075;
     const osc = ctx.createOscillator();
