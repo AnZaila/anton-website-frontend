@@ -3,11 +3,19 @@ import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import GridViewOutlinedIcon from '@mui/icons-material/GridViewOutlined';
 import HearingOutlinedIcon from '@mui/icons-material/HearingOutlined';
 import KeyboardOutlinedIcon from '@mui/icons-material/KeyboardOutlined';
+import NorthEastRoundedIcon from '@mui/icons-material/NorthEastRounded';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import StarRoundedIcon from '@mui/icons-material/StarRounded';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardActionArea from '@mui/material/CardActionArea';
+import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
+import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { alpha } from '@mui/material/styles';
 import { Link } from 'react-router';
 
 import { useI18n } from '../../i18n';
@@ -19,18 +27,19 @@ import {
   PINYIN_UNITS,
 } from '../../utils/pinyin/curriculum';
 import { ALL_SYMBOLS } from '../../utils/pinyin/data';
+import { handleSpotlightMove } from '../../utils/spotlight';
 
-const UNIT_COLOR_MAP = {
-  coral: { main: 'var(--py-coral)', soft: 'var(--py-coral-soft)' },
-  jade: { main: 'var(--py-jade)', soft: 'var(--py-jade-soft)' },
-  amber: { main: 'var(--py-amber)', soft: 'var(--py-amber-soft)' },
-  cobalt: { main: 'var(--py-cobalt)', soft: 'var(--py-cobalt-soft)' },
-} as const;
+const UNIT_ACCENT: Record<string, string> = {
+  coral: '#2563EB',
+  jade: '#059669',
+  amber: '#D97706',
+  cobalt: '#6366F1',
+};
 
 export function PinyinHomePage() {
   const { locale, path } = useI18n();
   const isEn = locale === 'en';
-  useTitle(isEn ? 'Pinyin Studio' : '成人拼音学习');
+  useTitle(isEn ? 'Pinyin' : '拼音');
 
   const completedLessons = usePinyinStore((s) => s.completedLessons);
   const masteredSymbols = usePinyinStore((s) => s.masteredSymbols);
@@ -42,52 +51,98 @@ export function PinyinHomePage() {
   const completedIds = completedLessons.map((l) => l.lessonId);
   const recordById = new Map(completedLessons.map((l) => [l.lessonId, l]));
   const nextLesson = getNextRecommendedLesson(completedIds);
-  const overallRatio = Math.min(1, completedIds.length / PINYIN_LESSONS.length);
+  const percent = Math.round((completedIds.length / PINYIN_LESSONS.length) * 100);
   const listenAcc = listenTotal > 0 ? Math.round((listenCorrect / listenTotal) * 100) : 0;
 
-  return (
-    <Stack spacing={3.5}>
-      <section className="pinyin-hero-grid">
-        <div className="pinyin-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 20 }}>
-          <Stack spacing={1.25}>
-            <Typography
-              component="h1"
-              sx={{
-                fontWeight: 800,
-                fontSize: 'clamp(1.65rem, 3.2vw, 2.25rem)',
-                lineHeight: 1.2,
-                letterSpacing: '-0.02em',
-                color: 'var(--py-ink)',
-              }}
-            >
-              {isEn
-                ? 'Master Mandarin Pinyin from Scratch'
-                : '从零听懂声调、拼读与顺畅打字'}
-            </Typography>
-            <Typography sx={{ color: 'var(--py-ink-muted)', fontSize: '0.96rem', lineHeight: 1.65 }}>
-              {isEn
-                ? 'Designed for adult beginners: skip childish drills and build practical listening, tone accuracy, and keyboard fluency in 8 focused micro-lessons.'
-                : '专为零基础成人设计的四阶段系统课程：每课 5 分钟，配套真人普通话示范、声调曲线、听音写拼音与模拟中文输入法打字训练。'}
-            </Typography>
-          </Stack>
+  const statCards = [
+    {
+      to: '/pinyin/chart',
+      icon: <GridViewOutlinedIcon fontSize="small" />,
+      accent: '#2563EB',
+      value: `${masteredSymbols.length}/${ALL_SYMBOLS.length}`,
+      label: isEn ? 'Symbols mastered' : '已掌握字母',
+    },
+    {
+      to: '/pinyin/listen',
+      icon: <HearingOutlinedIcon fontSize="small" />,
+      accent: '#059669',
+      value: listenTotal > 0 ? `${listenAcc}%` : '--',
+      label: isEn ? `Dictation (${listenTotal})` : `听写正确率（${listenTotal} 题）`,
+    },
+    {
+      to: '/pinyin/typing',
+      icon: <KeyboardOutlinedIcon fontSize="small" />,
+      accent: '#6366F1',
+      value: typingBestWpm > 0 ? `${typingBestWpm}` : '--',
+      label: isEn ? 'Best typing (cpm)' : '最佳打字（字/分）',
+    },
+    {
+      to: '/pinyin/mistakes',
+      icon: <FactCheckOutlinedIcon fontSize="small" />,
+      accent: '#D97706',
+      value: `${mistakes.length}`,
+      label: isEn ? 'Mistakes left' : '待消灭错题',
+    },
+  ];
 
-          <Stack spacing={1.5}>
-            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-              <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--py-ink-muted)' }}>
-                {isEn ? 'Course Progress' : '课程总进度'}
+  return (
+    <Stack spacing={4}>
+      <Box
+        className="reveal-up"
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.35fr) minmax(0, 1fr)' },
+          gap: 2.25,
+          alignItems: 'stretch',
+        }}
+      >
+        <Card variant="outlined" sx={{ display: 'flex', flexDirection: 'column' }}>
+          <CardContent
+            sx={{
+              p: { xs: 2.5, sm: 3 },
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: 2.5,
+            }}
+          >
+            <Stack spacing={1}>
+              <Typography variant="h5" component="h2">
+                {isEn ? 'From Zero to Fluent Listening & Typing' : '8 节微课，打通拼读、听写与打字'}
               </Typography>
-              <Typography sx={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--py-coral)' }}>
-                {completedIds.length} / {PINYIN_LESSONS.length} {isEn ? 'lessons' : '课已完成'}
+              <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
+                {isEn
+                  ? 'Learn all 4 Mandarin tones, initials, finals, ü rules, and simulated Chinese IME typing at your own pace. Progress syncs automatically when signed in.'
+                  : '按声调 → 单韵母 → 高频声母与 ü 规则 → 平翘舌与前后鼻音的顺序编排，每课约 5 分钟，配套普通话发音与模拟输入法练习。'}
               </Typography>
             </Stack>
-            <div className="pinyin-progress-track">
-              <div className="pinyin-progress-fill" style={{ transform: `scaleX(${Math.max(0.03, overallRatio)})` }} />
-            </div>
 
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, pt: 0.5 }}>
-              <Link to={path(`/pinyin/lesson/${nextLesson.id}`)} className="pinyin-btn pinyin-btn-primary">
-                <PlayArrowRoundedIcon fontSize="small" />
-                <span>
+            <Stack spacing={1.5}>
+              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                  {isEn ? 'Overall Progress' : '总体进度'}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  color="primary.main"
+                  sx={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}
+                >
+                  {completedIds.length} / {PINYIN_LESSONS.length} ({percent}%)
+                </Typography>
+              </Stack>
+              <LinearProgress
+                variant="determinate"
+                value={percent}
+                sx={{ height: 7, borderRadius: 999 }}
+              />
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, pt: 0.5 }}>
+                <Button
+                  component={Link}
+                  to={path(`/pinyin/lesson/${nextLesson.id}`)}
+                  variant="contained"
+                  startIcon={<PlayArrowRoundedIcon />}
+                >
                   {completedIds.length === 0
                     ? isEn
                       ? 'Start Lesson 1'
@@ -99,168 +154,191 @@ export function PinyinHomePage() {
                       : isEn
                         ? `Continue: ${nextLesson.titleEn}`
                         : `继续学习：${nextLesson.titleZh}`}
-                </span>
-              </Link>
-              <Link to={path('/pinyin/typing')} className="pinyin-btn pinyin-btn-outline">
-                <KeyboardOutlinedIcon fontSize="small" />
-                <span>{isEn ? 'Jump to Typing' : '直接练拼音打字'}</span>
-              </Link>
-            </Box>
-          </Stack>
-        </div>
+                </Button>
+                <Button
+                  component={Link}
+                  to={path('/pinyin/typing')}
+                  variant="outlined"
+                  startIcon={<KeyboardOutlinedIcon />}
+                >
+                  {isEn ? 'Typing Practice' : '直接练打字'}
+                </Button>
+              </Box>
+            </Stack>
+          </CardContent>
+        </Card>
 
-        <div className="pinyin-card" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-          <Link to={path('/pinyin/chart')} className="pinyin-card-soft" style={{ textDecoration: 'none', color: 'inherit' }}>
-            <GridViewOutlinedIcon sx={{ color: 'var(--py-cobalt)', mb: 1 }} />
-            <Typography sx={{ fontWeight: 800, fontSize: '1.35rem', color: 'var(--py-ink)' }}>
-              {masteredSymbols.length}/{ALL_SYMBOLS.length}
-            </Typography>
-            <Typography sx={{ fontSize: '0.82rem', color: 'var(--py-ink-muted)' }}>
-              {isEn ? 'Symbols mastered' : '已掌握拼音字母'}
-            </Typography>
-          </Link>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            gap: 1.5,
+          }}
+        >
+          {statCards.map((s) => (
+            <Card
+              key={s.to}
+              variant="outlined"
+              className="interactive-card"
+              onMouseMove={handleSpotlightMove}
+              sx={{ height: '100%' }}
+            >
+              <CardActionArea component={Link} to={path(s.to)} sx={{ height: '100%' }}>
+                <CardContent sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1.5 }}>
+                  <Box
+                    sx={(theme) => ({
+                      width: 36,
+                      height: 36,
+                      borderRadius: 2,
+                      display: 'grid',
+                      placeItems: 'center',
+                      color: s.accent,
+                      bgcolor: alpha(s.accent, theme.palette.mode === 'dark' ? 0.18 : 0.1),
+                    })}
+                  >
+                    {s.icon}
+                  </Box>
+                  <div>
+                    <Typography variant="h5" sx={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
+                      {s.value}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {s.label}
+                    </Typography>
+                  </div>
+                </CardContent>
+              </CardActionArea>
+            </Card>
+          ))}
+        </Box>
+      </Box>
 
-          <Link to={path('/pinyin/listen')} className="pinyin-card-soft" style={{ textDecoration: 'none', color: 'inherit' }}>
-            <HearingOutlinedIcon sx={{ color: 'var(--py-jade)', mb: 1 }} />
-            <Typography sx={{ fontWeight: 800, fontSize: '1.35rem', color: 'var(--py-ink)' }}>
-              {listenTotal > 0 ? `${listenAcc}%` : '--'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.82rem', color: 'var(--py-ink-muted)' }}>
-              {isEn ? `Listen accuracy (${listenTotal})` : `听音写拼音正确率（${listenTotal} 题）`}
-            </Typography>
-          </Link>
-
-          <Link to={path('/pinyin/typing')} className="pinyin-card-soft" style={{ textDecoration: 'none', color: 'inherit' }}>
-            <KeyboardOutlinedIcon sx={{ color: 'var(--py-coral)', mb: 1 }} />
-            <Typography sx={{ fontWeight: 800, fontSize: '1.35rem', color: 'var(--py-ink)' }}>
-              {typingBestWpm > 0 ? `${typingBestWpm}` : '--'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.82rem', color: 'var(--py-ink-muted)' }}>
-              {isEn ? 'Best typing (chars/min)' : '最佳打字速度（字/分）'}
-            </Typography>
-          </Link>
-
-          <Link to={path('/pinyin/mistakes')} className="pinyin-card-soft" style={{ textDecoration: 'none', color: 'inherit' }}>
-            <FactCheckOutlinedIcon sx={{ color: 'var(--py-amber)', mb: 1 }} />
-            <Typography sx={{ fontWeight: 800, fontSize: '1.35rem', color: 'var(--py-ink)' }}>
-              {mistakes.length}
-            </Typography>
-            <Typography sx={{ fontSize: '0.82rem', color: 'var(--py-ink-muted)' }}>
-              {isEn ? 'Mistakes to clear' : '待消灭错题'}
-            </Typography>
-          </Link>
-        </div>
-      </section>
-
-      <Stack spacing={3}>
+      <Stack spacing={3.5}>
         {PINYIN_UNITS.map((unit) => {
           const lessons = PINYIN_LESSONS.filter((l) => l.unitId === unit.id);
-          const tone = UNIT_COLOR_MAP[unit.accent];
+          const accent = UNIT_ACCENT[unit.accent] ?? '#2563EB';
           return (
-            <section key={unit.id}>
+            <Box key={unit.id} component="section">
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={1}
-                sx={{ alignItems: { xs: 'flex-start', sm: 'baseline' }, justifyContent: 'space-between', mb: 1.5 }}
+                sx={{ alignItems: { xs: 'flex-start', sm: 'baseline' }, justifyContent: 'space-between', mb: 1.75 }}
               >
-                <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
-                  <Box
-                    sx={{
-                      width: 10,
-                      height: 24,
-                      borderRadius: 999,
-                      bgcolor: tone.main,
-                      flexShrink: 0,
-                    }}
-                  />
-                  <Typography component="h2" sx={{ fontWeight: 800, fontSize: '1.15rem', color: 'var(--py-ink)' }}>
+                <Stack direction="row" spacing={1.25} sx={{ alignItems: 'baseline' }}>
+                  <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
                     {isEn ? unit.titleEn : unit.titleZh}
                   </Typography>
+                  <Typography
+                    variant="caption"
+                    color="text.disabled"
+                    sx={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}
+                  >
+                    {String(lessons.length).padStart(2, '0')}
+                  </Typography>
                 </Stack>
-                <Typography sx={{ fontSize: '0.85rem', color: 'var(--py-ink-muted)' }}>
+                <Typography variant="body2" color="text.secondary">
                   {isEn ? unit.descEn : unit.descZh}
                 </Typography>
               </Stack>
 
-              <div className="pinyin-unit-grid">
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' },
+                  gap: 2,
+                }}
+              >
                 {lessons.map((lesson) => {
                   const rec = recordById.get(lesson.id);
                   const isRecommended = nextLesson.id === lesson.id;
                   return (
-                    <Link
+                    <Card
                       key={lesson.id}
-                      to={path(`/pinyin/lesson/${lesson.id}`)}
-                      className={`pinyin-lesson-card${rec ? ' done' : ''}`}
+                      variant="outlined"
+                      className="interactive-card"
+                      onMouseMove={handleSpotlightMove}
+                      sx={{
+                        height: '100%',
+                        borderColor: rec ? 'success.main' : undefined,
+                      }}
                     >
-                      <Stack spacing={1}>
-                        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                          <Box
-                            component="span"
-                            sx={{
-                              px: 1.25,
-                              py: 0.35,
-                              borderRadius: 999,
-                              fontSize: '0.76rem',
-                              fontWeight: 800,
-                              bgcolor: tone.soft,
-                              color: tone.main,
-                            }}
-                          >
-                            {isEn ? `Lesson ${lesson.order} · ${lesson.minutes} min` : `第 ${lesson.order} 课 · ${lesson.minutes} 分钟`}
-                          </Box>
+                      <CardActionArea
+                        component={Link}
+                        to={path(`/pinyin/lesson/${lesson.id}`)}
+                        sx={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
+                      >
+                        <CardContent
+                          sx={{
+                            p: 2.5,
+                            flex: 1,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            gap: 1.5,
+                          }}
+                        >
+                          <Stack spacing={1}>
+                            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                              <Chip
+                                size="small"
+                                label={
+                                  isEn
+                                    ? `Lesson ${lesson.order} · ${lesson.minutes} min`
+                                    : `第 ${lesson.order} 课 · ${lesson.minutes} 分钟`
+                                }
+                                sx={(theme) => ({
+                                  height: 24,
+                                  fontSize: '0.75rem',
+                                  fontWeight: 600,
+                                  color: accent,
+                                  bgcolor: alpha(accent, theme.palette.mode === 'dark' ? 0.18 : 0.1),
+                                })}
+                              />
 
-                          {rec ? (
-                            <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', color: 'var(--py-amber)' }}>
-                              {[1, 2, 3].map((n) => (
-                                <StarRoundedIcon
-                                  key={n}
-                                  sx={{
-                                    fontSize: 18,
-                                    opacity: n <= rec.stars ? 1 : 0.22,
-                                  }}
-                                />
-                              ))}
-                              <CheckCircleOutlinedIcon sx={{ fontSize: 17, color: 'var(--py-jade)', ml: 0.5 }} />
+                              {rec ? (
+                                <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', color: 'warning.main' }}>
+                                  {[1, 2, 3].map((n) => (
+                                    <StarRoundedIcon
+                                      key={n}
+                                      sx={{ fontSize: 17, opacity: n <= rec.stars ? 1 : 0.22 }}
+                                    />
+                                  ))}
+                                  <CheckCircleOutlinedIcon sx={{ fontSize: 16, color: 'success.main', ml: 0.5 }} />
+                                </Stack>
+                              ) : isRecommended ? (
+                                <Chip size="small" color="primary" label={isEn ? 'Next' : '推荐'} sx={{ height: 22 }} />
+                              ) : (
+                                <NorthEastRoundedIcon sx={{ fontSize: 17, color: 'text.secondary' }} />
+                              )}
                             </Stack>
-                          ) : isRecommended ? (
-                            <Box
-                              component="span"
-                              sx={{
-                                px: 1.1,
-                                py: 0.25,
-                                borderRadius: 999,
-                                fontSize: '0.74rem',
-                                fontWeight: 700,
-                                bgcolor: 'var(--py-coral)',
-                                color: '#fff',
-                              }}
+
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                              {isEn ? lesson.titleEn : lesson.titleZh}
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>
+                              {isEn ? lesson.subtitleEn : lesson.subtitleZh}
+                            </Typography>
+                          </Stack>
+
+                          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', pt: 0.5 }}>
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              sx={{ fontFamily: 'var(--font-mono)' }}
                             >
-                              {isEn ? 'Next up' : '推荐学习'}
-                            </Box>
-                          ) : null}
-                        </Stack>
-
-                        <Typography sx={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--py-ink)' }}>
-                          {isEn ? lesson.titleEn : lesson.titleZh}
-                        </Typography>
-                        <Typography sx={{ fontSize: '0.86rem', color: 'var(--py-ink-muted)', lineHeight: 1.55 }}>
-                          {isEn ? lesson.subtitleEn : lesson.subtitleZh}
-                        </Typography>
-                      </Stack>
-
-                      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', pt: 0.5 }}>
-                        <Typography sx={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--py-ink-muted)' }}>
-                          +{lesson.xpReward} XP · {lesson.steps.length} {isEn ? 'steps' : '个互动步骤'}
-                        </Typography>
-                        <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: tone.main }}>
-                          {rec ? (isEn ? 'Review' : '再学一遍') : isEn ? 'Start' : '进入学习'} →
-                        </Typography>
-                      </Stack>
-                    </Link>
+                              +{lesson.xpReward} XP · {lesson.steps.length} {isEn ? 'steps' : '步'}
+                            </Typography>
+                            <Typography variant="caption" color="primary.main" sx={{ fontWeight: 600 }}>
+                              {rec ? (isEn ? 'Review' : '再学一遍') : isEn ? 'Start' : '进入学习'} →
+                            </Typography>
+                          </Stack>
+                        </CardContent>
+                      </CardActionArea>
+                    </Card>
                   );
                 })}
-              </div>
-            </section>
+              </Box>
+            </Box>
           );
         })}
       </Stack>

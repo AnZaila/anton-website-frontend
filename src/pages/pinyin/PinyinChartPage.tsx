@@ -4,9 +4,19 @@ import RadioButtonUncheckedOutlinedIcon from '@mui/icons-material/RadioButtonUnc
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
 import SlowMotionVideoOutlinedIcon from '@mui/icons-material/SlowMotionVideoOutlined';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardActionArea from '@mui/material/CardActionArea';
+import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import { alpha } from '@mui/material/styles';
 
 import { useI18n } from '../../i18n';
 import { usePinyinStore } from '../../store/pinyin';
@@ -39,7 +49,7 @@ const COMBINER_FINALS = [
 export function PinyinChartPage() {
   const { locale } = useI18n();
   const isEn = locale === 'en';
-  useTitle(isEn ? 'Pinyin Chart & Combiner' : '拼音表与拼读实验室');
+  useTitle(isEn ? 'Pinyin Chart' : '拼音表与拼读');
 
   const masteredSymbols = usePinyinStore((s) => s.masteredSymbols);
   const toggleMasteredSymbol = usePinyinStore((s) => s.toggleMasteredSymbol);
@@ -47,7 +57,6 @@ export function PinyinChartPage() {
   const [tab, setTab] = useState<ChartTab>('initials');
   const [selected, setSelected] = useState<PinyinSymbol>(INITIALS[0]);
 
-  // Syllable Combiner Lab state
   const [labInitial, setLabInitial] = useState('q');
   const [labFinal, setLabFinal] = useState('ü');
   const [labTone, setLabTone] = useState<1 | 2 | 3 | 4>(4);
@@ -73,350 +82,397 @@ export function PinyinChartPage() {
 
   return (
     <Stack spacing={3}>
-      <section className="pinyin-card">
-        <Stack spacing={2.5}>
-          <Stack
-            direction={{ xs: 'column', md: 'row' }}
-            spacing={1.5}
-            sx={{ alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between' }}
-          >
-            <div>
-              <Typography component="h1" sx={{ fontWeight: 800, fontSize: '1.35rem', color: 'var(--py-ink)' }}>
-                {isEn ? 'Interactive Pinyin Sound Chart' : '有声标准拼音表'}
-              </Typography>
-              <Typography sx={{ fontSize: '0.88rem', color: 'var(--py-ink-muted)' }}>
-                {isEn
-                  ? 'Tap any symbol to hear standard Mandarin articulation and inspect adult pronunciation tips.'
-                  : '点击任意字母立即听普通话标准发音，右侧查看成人口型要领，绿点表示已掌握。'}
-              </Typography>
-            </div>
-
-            <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
-              {(
-                [
-                  { id: 'initials', zh: '声母 (23)', en: 'Initials (23)' },
-                  { id: 'finals', zh: '韵母 (24)', en: 'Finals (24)' },
-                  { id: 'whole', zh: '整体认读 (16)', en: 'Whole (16)' },
-                  { id: 'tones', zh: '声调曲线', en: '4 Tones' },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`pinyin-tone-chip${tab === item.id ? ' active' : ''}`}
-                  onClick={() => {
-                    setTab(item.id);
-                    if (item.id === 'initials') setSelected(INITIALS[0]);
-                    if (item.id === 'finals') setSelected(FINALS[0]);
-                    if (item.id === 'whole') setSelected(WHOLE_SYLLABLES[0]);
-                  }}
-                >
-                  {isEn ? item.en : item.zh}
-                </button>
-              ))}
-            </Stack>
-          </Stack>
-
-          {tab === 'tones' ? (
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(5, minmax(0, 1fr))' },
-                gap: 1.5,
-              }}
+      <Card variant="outlined" className="reveal-up">
+        <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+          <Stack spacing={2.5}>
+            <Stack
+              direction={{ xs: 'column', md: 'row' }}
+              spacing={1.5}
+              sx={{ alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between' }}
             >
-              {TONES.map((t) => (
-                <button
-                  key={t.tone}
-                  type="button"
-                  onClick={() => {
-                    playToneContour(t.tone);
-                    setTimeout(() => speakMandarin(t.sampleHanzi, false), 220);
-                  }}
-                  className="pinyin-card-soft"
-                  style={{
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
+              <div>
+                <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
+                  {isEn ? 'Interactive Pinyin Chart' : '有声标准拼音表'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {isEn
+                    ? 'Click any symbol to hear standard Mandarin and inspect articulation notes.'
+                    : '点击任意字母听普通话示范并查看口型要领，右上绿点表示已掌握。'}
+                </Typography>
+              </div>
+
+              <Tabs
+                value={tab}
+                variant="scrollable"
+                scrollButtons="auto"
+                onChange={(_e, next: ChartTab) => {
+                  setTab(next);
+                  if (next === 'initials') setSelected(INITIALS[0]);
+                  if (next === 'finals') setSelected(FINALS[0]);
+                  if (next === 'whole') setSelected(WHOLE_SYLLABLES[0]);
+                }}
+                sx={{ borderBottom: 1, borderColor: 'divider' }}
+              >
+                <Tab value="initials" label={isEn ? 'Initials (23)' : '声母 (23)'} />
+                <Tab value="finals" label={isEn ? 'Finals (24)' : '韵母 (24)'} />
+                <Tab value="whole" label={isEn ? 'Whole (16)' : '整体认读 (16)'} />
+                <Tab value="tones" label={isEn ? '4 Tones' : '声调曲线'} />
+              </Tabs>
+            </Stack>
+
+            {tab === 'tones' ? (
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: 'minmax(0, 1fr)',
+                    sm: 'repeat(2, minmax(0, 1fr))',
+                    lg: 'repeat(5, minmax(0, 1fr))',
+                  },
+                  gap: 1.5,
+                }}
+              >
+                {TONES.map((t) => (
+                  <Card key={t.tone} variant="outlined">
+                    <CardActionArea
+                      onClick={() => {
+                        playToneContour(t.tone);
+                        setTimeout(() => speakMandarin(t.sampleHanzi, false), 220);
+                      }}
+                      sx={{ height: '100%' }}
+                    >
+                      <CardContent sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                          <Typography variant="caption" color="primary.main" sx={{ fontWeight: 700 }}>
+                            {isEn ? t.nameEn : t.nameZh}
+                          </Typography>
+                          <VolumeUpOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                        </Stack>
+
+                        <Box sx={{ color: 'primary.main' }}>
+                          <svg viewBox="0 0 120 56" width="100%" height="52" aria-hidden="true">
+                            <line x1="10" y1="14" x2="110" y2="14" stroke="currentColor" strokeOpacity="0.18" strokeDasharray="3 3" />
+                            <line x1="10" y1="46" x2="110" y2="46" stroke="currentColor" strokeOpacity="0.18" strokeDasharray="3 3" />
+                            <path d={t.svgPath} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+                          </svg>
+                        </Box>
+
+                        <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                          {t.samplePinyin} · {t.sampleHanzi}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.5 }}>
+                          {isEn ? t.tipEn : t.tipZh}
+                        </Typography>
+                      </CardContent>
+                    </CardActionArea>
+                  </Card>
+                ))}
+              </Box>
+            ) : (
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.45fr) minmax(0, 1fr)' },
+                  gap: 2.5,
+                  alignItems: 'start',
+                }}
+              >
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))',
+                    gap: 1,
                   }}
                 >
-                  <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Typography sx={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--py-coral)' }}>
-                      {isEn ? t.nameEn : t.nameZh}
-                    </Typography>
-                    <VolumeUpOutlinedIcon sx={{ fontSize: 18, color: 'var(--py-ink-muted)' }} />
-                  </Stack>
+                  {activeList.map((sym) => {
+                    const active = selected.id === sym.id;
+                    const mastered = masteredSymbols.includes(sym.id);
+                    return (
+                      <Box
+                        key={sym.id}
+                        component="button"
+                        type="button"
+                        onClick={() => pickSymbol(sym)}
+                        sx={(theme) => ({
+                          position: 'relative',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 0.25,
+                          minHeight: 64,
+                          p: 1,
+                          borderRadius: 2.5,
+                          border: '1px solid',
+                          borderColor: active ? 'primary.main' : 'divider',
+                          bgcolor: active
+                            ? alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.16 : 0.08)
+                            : 'background.paper',
+                          color: active ? 'primary.main' : 'text.primary',
+                          cursor: 'pointer',
+                          transition: 'border-color 160ms ease, background-color 160ms ease',
+                          '&:hover': {
+                            borderColor: 'primary.main',
+                            bgcolor: 'action.hover',
+                          },
+                        })}
+                      >
+                        {mastered ? (
+                          <Box
+                            sx={{
+                              position: 'absolute',
+                              top: 6,
+                              right: 6,
+                              width: 7,
+                              height: 7,
+                              borderRadius: 999,
+                              bgcolor: 'success.main',
+                            }}
+                          />
+                        ) : null}
+                        <Typography sx={{ fontSize: '1.15rem', fontWeight: 700, lineHeight: 1.15 }}>
+                          {sym.symbol}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
+                          {sym.exampleHanzi}
+                        </Typography>
+                      </Box>
+                    );
+                  })}
+                </Box>
 
-                  <svg viewBox="0 0 120 56" width="100%" height="56" aria-hidden="true">
-                    <line x1="10" y1="14" x2="110" y2="14" stroke="var(--py-border-strong)" strokeDasharray="3 3" />
-                    <line x1="10" y1="46" x2="110" y2="46" stroke="var(--py-border-strong)" strokeDasharray="3 3" />
-                    <path
-                      d={t.svgPath}
-                      fill="none"
-                      stroke="var(--py-coral)"
-                      strokeWidth="4.5"
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                <Card variant="outlined" sx={{ bgcolor: 'action.hover' }}>
+                  <CardContent sx={{ p: 2.5 }}>
+                    <Stack spacing={2}>
+                      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                        <div>
+                          <Typography variant="h3" color="primary.main" sx={{ fontWeight: 800, lineHeight: 1.05 }}>
+                            {selected.symbol}
+                          </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.5 }}>
+                            {selected.exampleHanzi} · {selected.examplePinyin} ({selected.exampleGloss})
+                          </Typography>
+                        </div>
+                        <Stack direction="row" spacing={1}>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            startIcon={<VolumeUpOutlinedIcon fontSize="small" />}
+                            onClick={() => speakMandarin(selected.speechChar, false)}
+                          >
+                            {isEn ? 'Play' : '读音'}
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<SlowMotionVideoOutlinedIcon fontSize="small" />}
+                            onClick={() => speakMandarin(selected.exampleHanzi, true)}
+                          >
+                            {isEn ? 'Slow' : '慢速'}
+                          </Button>
+                        </Stack>
+                      </Stack>
 
-                  <Typography sx={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--py-ink)' }}>
-                    {t.samplePinyin} · {t.sampleHanzi}
-                  </Typography>
-                  <Typography sx={{ fontSize: '0.8rem', color: 'var(--py-ink-muted)', lineHeight: 1.5 }}>
-                    {isEn ? t.tipEn : t.tipZh}
-                  </Typography>
-                </button>
-              ))}
-            </Box>
-          ) : (
+                      <Divider />
+
+                      <Stack spacing={0.5}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                          {isEn ? 'Articulation Guide' : '发音与口型要领'}
+                        </Typography>
+                        <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
+                          {isEn ? selected.tipEn : selected.tipZh}
+                        </Typography>
+                      </Stack>
+
+                      {selected.confusableWith ? (
+                        <Alert severity="info" sx={{ py: 0.5 }}>
+                          {isEn
+                            ? `Watch out for confusion with: ${selected.confusableWith}`
+                            : `易混对比：注意区分 ${selected.confusableWith}`}
+                        </Alert>
+                      ) : null}
+
+                      <Button
+                        variant={isMastered ? 'contained' : 'outlined'}
+                        color={isMastered ? 'success' : 'primary'}
+                        startIcon={
+                          isMastered ? (
+                            <CheckCircleOutlinedIcon fontSize="small" />
+                          ) : (
+                            <RadioButtonUncheckedOutlinedIcon fontSize="small" />
+                          )
+                        }
+                        onClick={() => toggleMasteredSymbol(selected.id)}
+                      >
+                        {isMastered
+                          ? isEn
+                            ? 'Marked as Mastered'
+                            : '已掌握（点击取消）'
+                          : isEn
+                            ? 'Mark as Mastered (+2 XP)'
+                            : '标记为已掌握 (+2 XP)'}
+                      </Button>
+                    </Stack>
+                  </CardContent>
+                </Card>
+              </Box>
+            )}
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Card variant="outlined">
+        <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+          <Stack spacing={2.5}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <ScienceOutlinedIcon color="primary" />
+              <div>
+                <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
+                  {isEn ? 'Syllable Combiner Lab' : '互动拼读实验室'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {isEn
+                    ? 'Combine any initial, final, and tone to inspect Mandarin spelling rules live.'
+                    : '自由组合声母、韵母与声调，实时查看拼写规则（如 j/q/x + ü 自动去两点）并试听。'}
+                </Typography>
+              </div>
+            </Stack>
+
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.45fr) minmax(0, 1fr)' },
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.35fr) minmax(0, 1fr)' },
                 gap: 2.5,
                 alignItems: 'start',
               }}
             >
-              <div className="pinyin-chart-grid">
-                {activeList.map((sym) => (
-                  <button
-                    key={sym.id}
-                    type="button"
-                    className={`pinyin-tile${selected.id === sym.id ? ' selected' : ''}${
-                      masteredSymbols.includes(sym.id) ? ' mastered' : ''
-                    }`}
-                    onClick={() => pickSymbol(sym)}
-                  >
-                    <span className="pinyin-tile-main">{sym.symbol}</span>
-                    <span className="pinyin-tile-sub">{sym.exampleHanzi}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="pinyin-card-soft" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                  <div>
-                    <Typography sx={{ fontSize: '2.4rem', fontWeight: 800, lineHeight: 1.05, color: 'var(--py-coral)' }}>
-                      {selected.symbol}
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--py-ink)' }}>
-                      {selected.exampleHanzi} · {selected.examplePinyin} ({selected.exampleGloss})
-                    </Typography>
-                  </div>
-                  <Stack direction="row" spacing={1}>
-                    <button
-                      type="button"
-                      className="pinyin-btn pinyin-btn-primary"
-                      style={{ padding: '8px 14px' }}
-                      onClick={() => speakMandarin(selected.speechChar, false)}
-                    >
-                      <VolumeUpOutlinedIcon fontSize="small" />
-                      <span>{isEn ? 'Normal' : '常速'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="pinyin-btn pinyin-btn-outline"
-                      style={{ padding: '8px 12px' }}
-                      onClick={() => speakMandarin(selected.exampleHanzi, true)}
-                    >
-                      <SlowMotionVideoOutlinedIcon fontSize="small" />
-                      <span>{isEn ? 'Slow' : '慢速例字'}</span>
-                    </button>
-                  </Stack>
+              <Stack spacing={2}>
+                <Stack spacing={1}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                    {isEn ? '1. Initial' : '1. 声母（可选零声母）'}
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                    {COMBINER_INITIALS.map((ini) => (
+                      <Chip
+                        key={ini || 'zero'}
+                        size="small"
+                        clickable
+                        variant={labInitial === ini ? 'filled' : 'outlined'}
+                        color={labInitial === ini ? 'primary' : 'default'}
+                        label={ini || (isEn ? '∅' : '零')}
+                        onClick={() => setLabInitial(ini)}
+                        sx={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}
+                      />
+                    ))}
+                  </Box>
                 </Stack>
 
-                <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: 'var(--py-surface)', border: '1px solid var(--py-border)' }}>
-                  <Typography sx={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--py-jade)', mb: 0.5 }}>
-                    {isEn ? 'Articulation Guide' : '成人口型与发音要领'}
+                <Stack spacing={1}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                    {isEn ? '2. Final' : '2. 韵母'}
                   </Typography>
-                  <Typography sx={{ fontSize: '0.9rem', color: 'var(--py-ink)', lineHeight: 1.65 }}>
-                    {isEn ? selected.tipEn : selected.tipZh}
-                  </Typography>
-                </Box>
-
-                {selected.confusableWith ? (
-                  <Box sx={{ p: 1.25, borderRadius: 2.5, bgcolor: 'var(--py-amber-soft)' }}>
-                    <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--py-amber)' }}>
-                      {isEn
-                        ? `Watch out for confusion with: ${selected.confusableWith}`
-                        : `易混对比提醒：注意区分 ${selected.confusableWith}`}
-                    </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                    {COMBINER_FINALS.map((fin) => (
+                      <Chip
+                        key={fin}
+                        size="small"
+                        clickable
+                        variant={labFinal === fin ? 'filled' : 'outlined'}
+                        color={labFinal === fin ? 'primary' : 'default'}
+                        label={fin}
+                        onClick={() => setLabFinal(fin)}
+                        sx={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}
+                      />
+                    ))}
                   </Box>
-                ) : null}
+                </Stack>
 
-                <button
-                  type="button"
-                  className={`pinyin-btn ${isMastered ? 'pinyin-btn-jade' : 'pinyin-btn-outline'}`}
-                  onClick={() => toggleMasteredSymbol(selected.id)}
-                >
-                  {isMastered ? <CheckCircleOutlinedIcon fontSize="small" /> : <RadioButtonUncheckedOutlinedIcon fontSize="small" />}
-                  <span>
-                    {isMastered
-                      ? isEn
-                        ? 'Marked as Mastered'
-                        : '已掌握（点击取消）'
-                      : isEn
-                        ? 'Mark as Mastered (+2 XP)'
-                        : '标记为已掌握 (+2 XP)'}
-                  </span>
-                </button>
-              </div>
-            </Box>
-          )}
-        </Stack>
-      </section>
+                <Stack spacing={1}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                    {isEn ? '3. Tone' : '3. 声调'}
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                    {([1, 2, 3, 4] as const).map((t) => (
+                      <Chip
+                        key={t}
+                        clickable
+                        variant={labTone === t ? 'filled' : 'outlined'}
+                        color={labTone === t ? 'primary' : 'default'}
+                        label={`${t} · ${TONES[t - 1].mark}`}
+                        onClick={() => {
+                          setLabTone(t);
+                          playToneContour(t);
+                        }}
+                      />
+                    ))}
+                  </Box>
+                </Stack>
+              </Stack>
 
-      <section className="pinyin-card">
-        <Stack spacing={2.5}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <ScienceOutlinedIcon sx={{ color: 'var(--py-jade)' }} />
-            <div>
-              <Typography component="h2" sx={{ fontWeight: 800, fontSize: '1.22rem', color: 'var(--py-ink)' }}>
-                {isEn ? 'Syllable Combiner Lab' : '互动拼读实验室'}
-              </Typography>
-              <Typography sx={{ fontSize: '0.86rem', color: 'var(--py-ink-muted)' }}>
-                {isEn
-                  ? 'Pick an initial, a final, and a tone to test valid Mandarin combinations and live spelling rules.'
-                  : '自由组合「声母 + 韵母 + 声调」，实时演示拼写规则（如 j/q/x + ü 自动去两点）并听组合读音。'}
-              </Typography>
-            </div>
-          </Stack>
-
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.35fr) minmax(0, 1fr)' },
-              gap: 2.5,
-              alignItems: 'start',
-            }}
-          >
-            <Stack spacing={2}>
-              <div>
-                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--py-ink-muted)', mb: 1 }}>
-                  {isEn ? '1. Initial (or zero initial)' : '1. 选择声母（可选“零声母”）'}
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                  {COMBINER_INITIALS.map((ini) => (
-                    <button
-                      key={ini || 'zero'}
-                      type="button"
-                      className={`pinyin-tone-chip${labInitial === ini ? ' active' : ''}`}
-                      style={{ padding: '6px 11px', fontSize: '0.86rem' }}
-                      onClick={() => setLabInitial(ini)}
-                    >
-                      {ini || (isEn ? '∅' : '零')}
-                    </button>
-                  ))}
-                </Box>
-              </div>
-
-              <div>
-                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--py-ink-muted)', mb: 1 }}>
-                  {isEn ? '2. Final' : '2. 选择韵母'}
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                  {COMBINER_FINALS.map((fin) => (
-                    <button
-                      key={fin}
-                      type="button"
-                      className={`pinyin-tone-chip${labFinal === fin ? ' active' : ''}`}
-                      style={{ padding: '6px 11px', fontSize: '0.86rem' }}
-                      onClick={() => setLabFinal(fin)}
-                    >
-                      {fin}
-                    </button>
-                  ))}
-                </Box>
-              </div>
-
-              <div>
-                <Typography sx={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--py-ink-muted)', mb: 1 }}>
-                  {isEn ? '3. Tone' : '3. 选择声调'}
-                </Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                  {([1, 2, 3, 4] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      className={`pinyin-tone-chip${labTone === t ? ' active' : ''}`}
-                      onClick={() => {
-                        setLabTone(t);
-                        playToneContour(t);
-                      }}
-                    >
-                      {t} · {TONES[t - 1].mark}
-                    </button>
-                  ))}
-                </Box>
-              </div>
-            </Stack>
-
-            <div className="pinyin-card-soft" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <Typography sx={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--py-ink-muted)' }}>
-                {labInitial || (isEn ? '∅' : '零声母')} + {labFinal} + {isEn ? `Tone ${labTone}` : `第 ${labTone} 声`}
-              </Typography>
-
-              {combined.valid ? (
-                <>
-                  <Stack direction="row" sx={{ alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}>
-                    <Typography sx={{ fontSize: '2.8rem', fontWeight: 800, color: 'var(--py-coral)', lineHeight: 1 }}>
-                      {combined.marked}
+              <Card variant="outlined" sx={{ bgcolor: 'action.hover' }}>
+                <CardContent sx={{ p: 2.5 }}>
+                  <Stack spacing={1.75}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
+                      {labInitial || (isEn ? '∅' : '零声母')} + {labFinal} + {isEn ? `Tone ${labTone}` : `第 ${labTone} 声`}
                     </Typography>
-                    {combined.sampleHanzi ? (
-                      <Typography sx={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--py-ink)' }}>
-                        例字：{combined.sampleHanzi}
-                      </Typography>
-                    ) : null}
+
+                    {combined.valid ? (
+                      <>
+                        <Stack direction="row" sx={{ alignItems: 'baseline', justifyContent: 'space-between', gap: 2 }}>
+                          <Typography variant="h3" color="primary.main" sx={{ fontWeight: 800, lineHeight: 1 }}>
+                            {combined.marked}
+                          </Typography>
+                          {combined.sampleHanzi ? (
+                            <Typography variant="h6" sx={{ fontWeight: 700 }}>
+                              {isEn ? `e.g. ${combined.sampleHanzi}` : `例字：${combined.sampleHanzi}`}
+                            </Typography>
+                          ) : null}
+                        </Stack>
+
+                        <Box sx={{ color: 'primary.main' }}>
+                          <svg viewBox="0 0 120 56" width="140" height="40" aria-hidden="true">
+                            <path d={toneInfo.svgPath} fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" />
+                          </svg>
+                        </Box>
+
+                        <Typography variant="body2" sx={{ lineHeight: 1.65 }}>
+                          {isEn ? combined.ruleEn : combined.ruleZh}
+                        </Typography>
+
+                        <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
+                          {isEn ? `Keyboard: ${combined.base}` : `电脑打字按键：${combined.base}`}
+                        </Typography>
+
+                        <Button
+                          variant="contained"
+                          startIcon={<VolumeUpOutlinedIcon fontSize="small" />}
+                          onClick={() => {
+                            playToneContour(labTone);
+                            if (combined.sampleHanzi) {
+                              setTimeout(() => speakMandarin(combined.sampleHanzi, false), 180);
+                            }
+                          }}
+                        >
+                          {isEn ? 'Play Pronunciation' : '试听组合读音'}
+                        </Button>
+                      </>
+                    ) : (
+                      <Alert severity="warning">
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                          {isEn ? 'Not a valid Mandarin syllable' : '普通话中不存在该组合'}
+                        </Typography>
+                        <Typography variant="body2">
+                          {isEn ? combined.ruleEn : combined.ruleZh}
+                        </Typography>
+                      </Alert>
+                    )}
                   </Stack>
-
-                  <svg viewBox="0 0 120 56" width="160" height="44" aria-hidden="true">
-                    <path
-                      d={toneInfo.svgPath}
-                      fill="none"
-                      stroke="var(--py-jade)"
-                      strokeWidth="4.5"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-
-                  <Typography sx={{ fontSize: '0.88rem', color: 'var(--py-ink)', lineHeight: 1.6 }}>
-                    {isEn ? combined.ruleEn : combined.ruleZh}
-                  </Typography>
-
-                  <Typography sx={{ fontSize: '0.8rem', fontFamily: 'var(--font-mono)', color: 'var(--py-ink-muted)' }}>
-                    {isEn ? `Keyboard input: ${combined.base}` : `电脑打字按键：${combined.base}`}
-                  </Typography>
-
-                  <button
-                    type="button"
-                    className="pinyin-btn pinyin-btn-jade"
-                    onClick={() => {
-                      playToneContour(labTone);
-                      if (combined.sampleHanzi) {
-                        setTimeout(() => speakMandarin(combined.sampleHanzi, false), 180);
-                      }
-                    }}
-                  >
-                    <VolumeUpOutlinedIcon fontSize="small" />
-                    <span>{isEn ? 'Play Pronunciation' : '试听组合读音'}</span>
-                  </button>
-                </>
-              ) : (
-                <Box sx={{ py: 2 }}>
-                  <Typography sx={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--py-amber)', mb: 1 }}>
-                    {isEn ? 'Not a valid Mandarin syllable' : '普通话中不存在这个组合'}
-                  </Typography>
-                  <Typography sx={{ fontSize: '0.88rem', color: 'var(--py-ink-muted)', lineHeight: 1.6 }}>
-                    {isEn ? combined.ruleEn : combined.ruleZh}
-                  </Typography>
-                </Box>
-              )}
-            </div>
-          </Box>
-        </Stack>
-      </section>
+                </CardContent>
+              </Card>
+            </Box>
+          </Stack>
+        </CardContent>
+      </Card>
     </Stack>
   );
 }

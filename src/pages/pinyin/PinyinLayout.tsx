@@ -1,18 +1,20 @@
-import '../../styles/pinyin.css';
-
 import CloudDoneOutlinedIcon from '@mui/icons-material/CloudDoneOutlined';
 import CloudOffOutlinedIcon from '@mui/icons-material/CloudOffOutlined';
 import CloudSyncOutlinedIcon from '@mui/icons-material/CloudSyncOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import StarOutlineOutlinedIcon from '@mui/icons-material/StarOutlineOutlined';
 import Box from '@mui/material/Box';
-import Typography from '@mui/material/Typography';
+import Chip from '@mui/material/Chip';
+import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation } from 'react-router';
 
 import { getJson } from '../../api/client';
 import type { MenuItem } from '../../api/types';
 import { MenuGlyph } from '../../components/MenuGlyph';
+import { PageHeader } from '../../components/PageHeader';
 import { useSession } from '../../hooks/usePermission';
 import { barePath, menuLabel, useI18n } from '../../i18n';
 import { usePinyinStore } from '../../store/pinyin';
@@ -23,7 +25,7 @@ const FALLBACK_NAV = [
   { id: 'fb-chart', label: '拼音表与拼读', path: '/pinyin/chart', icon: 'grid_view' },
   { id: 'fb-listen', label: '听音写拼音', path: '/pinyin/listen', icon: 'hearing' },
   { id: 'fb-typing', label: '拼音打字', path: '/pinyin/typing', icon: 'keyboard' },
-  { id: 'fb-mistakes', label: '错题复习', path: '/pinyin/mistakes', icon: 'fact_check' },
+  { id: 'fb-mistakes', label: '错题复习', path: '/pinyin/mistakes', icon: 'psychology' },
 ];
 
 export function PinyinLayout() {
@@ -36,10 +38,10 @@ export function PinyinLayout() {
   const mistakeCount = usePinyinStore((s) => s.mistakes.length);
   const syncStatus = usePinyinStore((s) => s.syncStatus);
 
-  // Pull manageable Pinyin menus from backend /menus so admin changes take effect immediately
   const menus = useQuery({
     queryKey: ['menus'],
     queryFn: () => getJson<{ items: MenuItem[] }>('/menus'),
+    staleTime: 5 * 60 * 1000,
   });
 
   const visibleMenus = navMenus(menus.data?.items ?? []);
@@ -50,7 +52,7 @@ export function PinyinLayout() {
         .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
     : [];
 
-  const subItems =
+  const tabs =
     dynamicChildren.length > 0
       ? dynamicChildren.map((m) => ({
           id: m.id,
@@ -64,114 +66,131 @@ export function PinyinLayout() {
         }));
 
   const currentBare = barePath(location.pathname);
+  const activeTab =
+    tabs.find((tab) =>
+      tab.path === '/pinyin'
+        ? currentBare === '/pinyin' || currentBare.startsWith('/pinyin/lesson/')
+        : currentBare === tab.path || currentBare.startsWith(`${tab.path}/`),
+    )?.id ?? false;
+
   const signedIn = Boolean(session.data?.user);
 
-  function isActive(target: string) {
-    if (target === '/pinyin') {
-      return currentBare === '/pinyin' || currentBare.startsWith('/pinyin/lesson/');
-    }
-    return currentBare === target || currentBare.startsWith(`${target}/`);
-  }
+  const syncChip = signedIn ? (
+    <Chip
+      size="small"
+      variant="outlined"
+      color={syncStatus === 'error' ? 'warning' : 'success'}
+      icon={
+        syncStatus === 'syncing' ? (
+          <CloudSyncOutlinedIcon fontSize="small" />
+        ) : syncStatus === 'error' ? (
+          <CloudOffOutlinedIcon fontSize="small" />
+        ) : (
+          <CloudDoneOutlinedIcon fontSize="small" />
+        )
+      }
+      label={
+        syncStatus === 'syncing'
+          ? isEn
+            ? 'Syncing'
+            : '同步中'
+          : syncStatus === 'error'
+            ? isEn
+              ? 'Local only'
+              : '本地暂存'
+            : isEn
+              ? 'Cloud synced'
+              : '云端已同步'
+      }
+    />
+  ) : (
+    <Chip
+      size="small"
+      variant="outlined"
+      color="primary"
+      clickable
+      component={Link}
+      to={`${path('/login')}?next=${encodeURIComponent(location.pathname)}`}
+      icon={<CloudOffOutlinedIcon fontSize="small" />}
+      label={isEn ? 'Sign in to sync' : '登录同步进度'}
+    />
+  );
 
   return (
-    <Box className="pinyin-studio">
-      <header className="pinyin-topbar">
-        <Link to={path('/pinyin')} className="pinyin-brand">
-          <span className="pinyin-brand-badge" aria-hidden="true">
-            āá
-          </span>
-          <div>
-            <Typography
-              component="div"
-              sx={{ fontWeight: 800, fontSize: '1.08rem', lineHeight: 1.15, color: 'var(--py-ink)' }}
-            >
-              {isEn ? 'Pinyin Studio' : '成人拼音工坊'}
-            </Typography>
-            <Typography component="div" sx={{ fontSize: '0.78rem', color: 'var(--py-ink-muted)' }}>
-              {isEn ? 'Zero-to-Fluent Listening & Typing' : '零基础系统拼读 · 听写 · 打字'}
-            </Typography>
-          </div>
-        </Link>
+    <Stack spacing={3}>
+      <PageHeader
+        title={isEn ? 'Pinyin' : '拼音'}
+        subtitle={
+          isEn
+            ? 'Structured tones, listening dictation, and keyboard typing for adult beginners.'
+            : '面向零基础成人的系统拼读、听音写拼音与键盘打字训练。'
+        }
+        action={
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Chip
+              size="small"
+              variant="outlined"
+              icon={<StarOutlineOutlinedIcon fontSize="small" />}
+              label={`${xp} XP`}
+              sx={{ fontFamily: 'var(--font-mono)' }}
+            />
+            <Chip
+              size="small"
+              variant="outlined"
+              icon={<LocalFireDepartmentOutlinedIcon fontSize="small" />}
+              label={isEn ? `${streakDays}d` : `${streakDays} 天`}
+              sx={{ fontFamily: 'var(--font-mono)' }}
+            />
+            {syncChip}
+          </Stack>
+        }
+      />
 
-        <nav className="pinyin-subnav" aria-label={isEn ? 'Pinyin sections' : '拼音学习导航'}>
-          {subItems.map((item) => (
-            <Link
-              key={item.id}
-              to={path(item.path)}
-              className={`pinyin-nav-pill${isActive(item.path) ? ' active' : ''}`}
-            >
-              <MenuGlyph name={item.icon} />
-              <span>{item.label}</span>
-              {item.path === '/pinyin/mistakes' && mistakeCount > 0 ? (
-                <Box
-                  component="span"
-                  sx={{
-                    ml: 0.25,
-                    px: 0.75,
-                    py: 0.1,
-                    borderRadius: 999,
-                    fontSize: '0.72rem',
-                    fontWeight: 800,
-                    bgcolor: 'var(--py-coral)',
-                    color: '#fff',
-                  }}
-                >
-                  {mistakeCount}
-                </Box>
-              ) : null}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="pinyin-hud">
-          <span className="pinyin-stat-pill" title={isEn ? 'Experience points' : '累计学习经验'}>
-            <StarOutlineOutlinedIcon sx={{ fontSize: 17, color: 'var(--py-amber)' }} />
-            <span>{xp} XP</span>
-          </span>
-          <span className="pinyin-stat-pill" title={isEn ? 'Study streak' : '连续学习天数'}>
-            <LocalFireDepartmentOutlinedIcon sx={{ fontSize: 17, color: 'var(--py-coral)' }} />
-            <span>{isEn ? `${streakDays}d` : `${streakDays} 天`}</span>
-          </span>
-
-          {signedIn ? (
-            <span
-              className={`pinyin-stat-pill ${syncStatus === 'error' ? 'sync-guest' : 'sync-ok'}`}
-              title={isEn ? 'Cloud progress sync status' : '云端进度同步状态'}
-            >
-              {syncStatus === 'syncing' ? (
-                <CloudSyncOutlinedIcon sx={{ fontSize: 16 }} />
-              ) : syncStatus === 'error' ? (
-                <CloudOffOutlinedIcon sx={{ fontSize: 16 }} />
+      <Tabs
+        value={activeTab}
+        aria-label={isEn ? 'Pinyin sections' : '拼音学习分区'}
+        variant="scrollable"
+        scrollButtons="auto"
+        sx={{ borderBottom: 1, borderColor: 'divider', mt: '8px !important' }}
+      >
+        {tabs.map((item) => (
+          <Tab
+            key={item.id}
+            value={item.id}
+            component={Link}
+            to={path(item.path)}
+            icon={<MenuGlyph name={item.icon} />}
+            iconPosition="start"
+            label={
+              item.path === '/pinyin/mistakes' && mistakeCount > 0 ? (
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                  <span>{item.label}</span>
+                  <Box
+                    component="span"
+                    sx={{
+                      px: 0.75,
+                      py: 0.1,
+                      borderRadius: 999,
+                      fontSize: '0.72rem',
+                      fontFamily: 'var(--font-mono)',
+                      fontWeight: 700,
+                      bgcolor: 'error.main',
+                      color: 'error.contrastText',
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {mistakeCount}
+                  </Box>
+                </Stack>
               ) : (
-                <CloudDoneOutlinedIcon sx={{ fontSize: 16 }} />
-              )}
-              <span>
-                {syncStatus === 'syncing'
-                  ? isEn
-                    ? 'Syncing'
-                    : '同步中'
-                  : syncStatus === 'error'
-                    ? isEn
-                      ? 'Offline'
-                      : '本地暂存'
-                    : isEn
-                      ? 'Synced'
-                      : '云端已同步'}
-              </span>
-            </span>
-          ) : (
-            <Link
-              to={`${path('/login')}?next=${encodeURIComponent(location.pathname)}`}
-              className="pinyin-stat-pill sync-guest"
-            >
-              <CloudOffOutlinedIcon sx={{ fontSize: 16 }} />
-              <span>{isEn ? 'Sign in to sync' : '登录同步云端'}</span>
-            </Link>
-          )}
-        </div>
-      </header>
+                item.label
+              )
+            }
+          />
+        ))}
+      </Tabs>
 
       <Outlet />
-    </Box>
+    </Stack>
   );
 }

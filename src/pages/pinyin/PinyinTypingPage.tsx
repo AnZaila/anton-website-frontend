@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
-import KeyboardOutlinedIcon from '@mui/icons-material/KeyboardOutlined';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
+import IconButton from '@mui/material/IconButton';
+import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import { alpha } from '@mui/material/styles';
 import confetti from 'canvas-confetti';
 
 import { useI18n } from '../../i18n';
@@ -29,7 +38,7 @@ const MODE_TABS: { id: TypingMode; zh: string; en: string }[] = [
 export function PinyinTypingPage() {
   const { locale } = useI18n();
   const isEn = locale === 'en';
-  useTitle(isEn ? 'Pinyin Typing Dojo' : '拼音打字工坊');
+  useTitle(isEn ? 'Pinyin Typing' : '拼音打字');
 
   const recordTypingSession = usePinyinStore((s) => s.recordTypingSession);
   const bestWpm = usePinyinStore((s) => s.typingBestWpm);
@@ -108,9 +117,7 @@ export function PinyinTypingPage() {
         return;
       }
       if (key === ' ') {
-        if (candidates.length > 0) {
-          commitCandidate(candidates[0]);
-        }
+        if (candidates.length > 0) commitCandidate(candidates[0]);
         return;
       }
       if (/^[1-5]$/.test(key)) {
@@ -149,330 +156,333 @@ export function PinyinTypingPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleVirtualKey]);
 
-  // Determine the next expected key to highlight on the virtual keyboard
   const nextKey = useMemo(() => {
     if (finished) return '';
     if (bufferMatchesExact) return ' ';
-    if (target.pinyin.startsWith(buffer)) {
-      return target.pinyin[buffer.length] ?? '';
-    }
+    if (target.pinyin.startsWith(buffer)) return target.pinyin[buffer.length] ?? '';
     return 'Backspace';
   }, [finished, bufferMatchesExact, target.pinyin, buffer]);
 
   const fingerHint = nextKey && FINGER_HINTS[nextKey] ? FINGER_HINTS[nextKey] : null;
   const liveAcc = totalKeys > 0 ? Math.max(0, Math.round(((totalKeys - errorKeys) / totalKeys) * 100)) : 100;
-  const progress = (index + (finished ? 1 : 0)) / items.length;
+  const percent = Math.round(((index + (finished ? 1 : 0)) / items.length) * 100);
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 860, mx: 'auto' }}>
-      <div className="pinyin-card">
-        <Stack spacing={2}>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1.5}
-            sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
-          >
-            <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
-              <KeyboardOutlinedIcon sx={{ color: 'var(--py-coral)', fontSize: 28 }} />
-              <div>
-                <Typography component="h1" sx={{ fontWeight: 800, fontSize: '1.32rem', color: 'var(--py-ink)' }}>
-                  {isEn ? 'Pinyin Typing Dojo' : '模拟输入法 · 拼音打字工坊'}
-                </Typography>
-                <Typography sx={{ fontSize: '0.85rem', color: 'var(--py-ink-muted)' }}>
-                  {isEn
-                    ? 'Switch to English keyboard and type directly—built-in IME candidate bar lets you press Space or 1–5 to commit.'
-                    : '直接用英文键盘敲字母，内置中文候选词栏（空格 / 数字 1–5 上屏），彻底告别系统输入法冲突。'}
-                </Typography>
-              </div>
-            </Stack>
+    <Stack spacing={2.5} sx={{ maxWidth: 840, mx: 'auto', width: '100%' }}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={1.5}
+        sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
+      >
+        <Tabs
+          value={mode}
+          variant="scrollable"
+          scrollButtons="auto"
+          onChange={(_e, next: TypingMode) => resetSession(next)}
+          sx={{ borderBottom: 1, borderColor: 'divider' }}
+        >
+          {MODE_TABS.map((m) => (
+            <Tab key={m.id} value={m.id} label={isEn ? m.en : m.zh} />
+          ))}
+        </Tabs>
 
-            <Stack direction="row" spacing={1}>
-              <span className="pinyin-stat-pill">
-                {isEn ? `Best ${bestWpm} cpm` : `最高 ${bestWpm} 字/分`}
-              </span>
-              <span className="pinyin-stat-pill">
-                {isEn ? `Best ${bestAcc}%` : `最佳准度 ${bestAcc}%`}
-              </span>
-            </Stack>
-          </Stack>
-
-          <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
-              {MODE_TABS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`pinyin-tone-chip${mode === m.id ? ' active' : ''}`}
-                  style={{ padding: '7px 14px', fontSize: '0.86rem' }}
-                  onClick={() => resetSession(m.id)}
-                >
-                  {isEn ? m.en : m.zh}
-                </button>
-              ))}
-            </Stack>
-
-            <button
-              type="button"
-              className="pinyin-btn pinyin-btn-outline"
-              style={{ padding: '6px 14px', fontSize: '0.84rem' }}
-              onClick={() => resetSession(mode)}
-            >
-              <ReplayRoundedIcon fontSize="small" />
-              <span>{isEn ? 'Restart' : '重新开始'}</span>
-            </button>
-          </Stack>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+          <Chip size="small" variant="outlined" label={isEn ? `Best ${bestWpm} cpm` : `最高 ${bestWpm} 字/分`} sx={{ fontFamily: 'var(--font-mono)' }} />
+          <Chip size="small" variant="outlined" label={isEn ? `Acc ${bestAcc}%` : `最佳 ${bestAcc}%`} sx={{ fontFamily: 'var(--font-mono)' }} />
+          <Button size="small" variant="outlined" startIcon={<ReplayRoundedIcon fontSize="small" />} onClick={() => resetSession(mode)}>
+            {isEn ? 'Reset' : '重开'}
+          </Button>
         </Stack>
-      </div>
+      </Stack>
 
       {finished && lastResult ? (
-        <div className="pinyin-card" style={{ textAlign: 'center', padding: 32 }}>
-          <Stack spacing={2.5} sx={{ alignItems: 'center' }}>
-            <CheckCircleRoundedIcon sx={{ fontSize: 54, color: 'var(--py-jade)' }} />
-            <Typography component="h2" sx={{ fontWeight: 800, fontSize: '1.5rem', color: 'var(--py-ink)' }}>
-              {isEn ? 'Typing Session Complete!' : '本轮打字训练完成！'}
-            </Typography>
-            <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', justifyContent: 'center' }}>
-              <div className="pinyin-card-soft" style={{ minWidth: 130 }}>
-                <Typography sx={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--py-coral)' }}>
-                  {lastResult.wpm}
-                </Typography>
-                <Typography sx={{ fontSize: '0.8rem', color: 'var(--py-ink-muted)' }}>
-                  {isEn ? 'Chars / min' : '汉字 / 分钟'}
-                </Typography>
-              </div>
-              <div className="pinyin-card-soft" style={{ minWidth: 130 }}>
-                <Typography sx={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--py-jade)' }}>
-                  {lastResult.acc}%
-                </Typography>
-                <Typography sx={{ fontSize: '0.8rem', color: 'var(--py-ink-muted)' }}>
-                  {isEn ? 'Key Accuracy' : '按键准确率'}
-                </Typography>
-              </div>
-            </Stack>
-            <Stack direction="row" spacing={1.25}>
-              <button type="button" className="pinyin-btn pinyin-btn-primary" onClick={() => resetSession(mode)}>
-                <ReplayRoundedIcon fontSize="small" />
-                <span>{isEn ? 'Practice Again' : '再来一轮'}</span>
-              </button>
-              {mode !== 'sentences' ? (
-                <button
-                  type="button"
-                  className="pinyin-btn pinyin-btn-jade"
-                  onClick={() => resetSession(mode === 'keys' ? 'words' : 'sentences')}
-                >
-                  {isEn ? 'Next Difficulty' : '挑战下一难度'} →
-                </button>
-              ) : null}
-            </Stack>
-          </Stack>
-        </div>
-      ) : (
-        <div className="pinyin-card">
-          <Stack spacing={2.5}>
-            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-              <Box sx={{ flex: 1 }}>
-                <div className="pinyin-progress-track">
-                  <div className="pinyin-progress-fill" style={{ transform: `scaleX(${Math.max(0.04, progress)})` }} />
-                </div>
-              </Box>
-              <Typography sx={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--py-ink-muted)' }}>
-                {index + 1} / {items.length} · {isEn ? `Acc ${liveAcc}%` : `准度 ${liveAcc}%`}
+        <Card variant="outlined">
+          <CardContent sx={{ p: 4, textAlign: 'center' }}>
+            <Stack spacing={2.5} sx={{ alignItems: 'center' }}>
+              <CheckCircleRoundedIcon sx={{ fontSize: 52, color: 'success.main' }} />
+              <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                {isEn ? 'Typing Session Complete' : '本轮打字训练完成'}
               </Typography>
+              <Stack direction="row" spacing={1.5}>
+                <Chip color="primary" variant="outlined" label={`${lastResult.wpm} ${isEn ? 'chars/min' : '字/分'}`} sx={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }} />
+                <Chip color="success" variant="outlined" label={`${isEn ? 'Accuracy' : '准确率'} ${lastResult.acc}%`} sx={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }} />
+              </Stack>
+              <Stack direction="row" spacing={1.25}>
+                <Button variant="contained" startIcon={<ReplayRoundedIcon />} onClick={() => resetSession(mode)}>
+                  {isEn ? 'Practice Again' : '再来一轮'}
+                </Button>
+                {mode !== 'sentences' ? (
+                  <Button variant="outlined" onClick={() => resetSession(mode === 'keys' ? 'words' : 'sentences')}>
+                    {isEn ? 'Next Difficulty' : '下一难度'} →
+                  </Button>
+                ) : null}
+              </Stack>
             </Stack>
-
-            <Box
-              sx={{
-                p: { xs: 2, sm: 3 },
-                borderRadius: 4,
-                bgcolor: 'var(--py-surface-soft)',
-                border: shakeError ? '2px solid var(--py-danger)' : '1px solid var(--py-border)',
-                textAlign: 'center',
-              }}
-            >
-              <Stack spacing={1} sx={{ alignItems: 'center' }}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                  <Typography
-                    sx={{
-                      fontSize: { xs: '2rem', sm: '2.6rem' },
-                      fontWeight: 800,
-                      letterSpacing: '0.04em',
-                      color: 'var(--py-ink)',
-                    }}
-                  >
-                    {target.hanzi}
-                  </Typography>
-                  <button
-                    type="button"
-                    className="pinyin-btn pinyin-btn-outline"
-                    style={{ padding: '6px 10px' }}
-                    aria-label={isEn ? 'Play pronunciation' : '听读音'}
-                    onClick={() => speakMandarin(target.hanzi, false)}
-                  >
-                    <VolumeUpOutlinedIcon fontSize="small" />
-                  </button>
-                </Stack>
-
-                <Typography sx={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--py-ink-muted)' }}>
-                  {target.displayPinyin} · {isEn ? target.glossEn : target.glossZh}
-                </Typography>
-
-                {/* Live character-by-character keystroke feedback */}
-                <Box
-                  sx={{
-                    display: 'inline-flex',
-                    flexWrap: 'wrap',
-                    justifyContent: 'center',
-                    gap: 0.4,
-                    mt: 1,
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '1.35rem',
-                    fontWeight: 800,
-                  }}
-                >
-                  {target.pinyin.split('').map((ch, idx) => {
-                    const typed = buffer[idx];
-                    const isCurrent = idx === buffer.length;
-                    let color = 'var(--py-ink-muted)';
-                    let bg = 'transparent';
-                    if (typed !== undefined) {
-                      color = typed === ch ? 'var(--py-jade)' : 'var(--py-danger)';
-                    } else if (isCurrent) {
-                      color = 'var(--py-coral)';
-                      bg = 'var(--py-coral-soft)';
-                    }
-                    return (
-                      <Box
-                        key={`${idx}-${ch}`}
-                        component="span"
-                        sx={{
-                          px: 0.65,
-                          py: 0.2,
-                          borderRadius: 1.5,
-                          color,
-                          bgcolor: bg,
-                          borderBottom: isCurrent ? '2px solid var(--py-coral)' : '2px solid transparent',
-                        }}
-                      >
-                        {ch}
-                      </Box>
-                    );
-                  })}
+          </CardContent>
+        </Card>
+      ) : (
+        <Card variant="outlined" className="reveal-up">
+          <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+            <Stack spacing={2.5}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                <Box sx={{ flex: 1 }}>
+                  <LinearProgress variant="determinate" value={percent} sx={{ height: 6, borderRadius: 999 }} />
                 </Box>
+                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
+                  {index + 1}/{items.length} · {isEn ? `Acc ${liveAcc}%` : `准度 ${liveAcc}%`}
+                </Typography>
+              </Stack>
 
-                {(target.tipZh || target.tipEn) ? (
-                  <Typography
+              <Box
+                sx={(theme) => ({
+                  p: { xs: 2, sm: 3 },
+                  borderRadius: 2.5,
+                  bgcolor: 'action.hover',
+                  border: '1px solid',
+                  borderColor: shakeError ? 'error.main' : 'divider',
+                  textAlign: 'center',
+                  transition: 'border-color 180ms ease',
+                  ...theme.applyStyles('dark', {
+                    bgcolor: 'rgba(255, 255, 255, 0.03)',
+                  }),
+                })}
+              >
+                <Stack spacing={1} sx={{ alignItems: 'center' }}>
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                    <Typography variant="h3" sx={{ fontSize: { xs: '2rem', sm: '2.5rem' }, fontWeight: 800, letterSpacing: '0.04em' }}>
+                      {target.hanzi}
+                    </Typography>
+                    <IconButton
+                      size="small"
+                      aria-label={isEn ? 'Play pronunciation' : '听读音'}
+                      onClick={() => speakMandarin(target.hanzi, false)}
+                    >
+                      <VolumeUpOutlinedIcon fontSize="small" />
+                    </IconButton>
+                  </Stack>
+
+                  <Typography variant="body2" color="text.secondary">
+                    {target.displayPinyin} · {isEn ? target.glossEn : target.glossZh}
+                  </Typography>
+
+                  <Box
                     sx={{
-                      mt: 0.5,
-                      px: 1.5,
-                      py: 0.4,
-                      borderRadius: 999,
-                      bgcolor: 'var(--py-amber-soft)',
-                      color: 'var(--py-amber)',
-                      fontSize: '0.82rem',
+                      display: 'inline-flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'center',
+                      gap: 0.4,
+                      pt: 0.5,
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '1.35rem',
                       fontWeight: 700,
                     }}
                   >
-                    {isEn ? target.tipEn : target.tipZh}
-                  </Typography>
-                ) : null}
-              </Stack>
-            </Box>
+                    {target.pinyin.split('').map((ch, idx) => {
+                      const typed = buffer[idx];
+                      const isCurrent = idx === buffer.length;
+                      return (
+                        <Box
+                          key={`${idx}-${ch}`}
+                          component="span"
+                          sx={(theme) => ({
+                            px: 0.65,
+                            py: 0.15,
+                            borderRadius: 1,
+                            color:
+                              typed !== undefined
+                                ? typed === ch
+                                  ? 'success.main'
+                                  : 'error.main'
+                                : isCurrent
+                                  ? 'primary.main'
+                                  : 'text.disabled',
+                            bgcolor: isCurrent
+                              ? alpha(theme.palette.primary.main, 0.12)
+                              : 'transparent',
+                            borderBottom: '2px solid',
+                            borderColor: isCurrent ? 'primary.main' : 'transparent',
+                          })}
+                        >
+                          {ch}
+                        </Box>
+                      );
+                    })}
+                  </Box>
 
-            {/* Simulated IME Candidate Bar */}
-            <div className="pinyin-ime-bar">
-              <Typography
+                  {(target.tipZh || target.tipEn) ? (
+                    <Chip size="small" color="warning" variant="outlined" label={isEn ? target.tipEn : target.tipZh} />
+                  ) : null}
+                </Stack>
+              </Box>
+
+              {/* Simulated IME candidate bar */}
+              <Box
                 sx={{
-                  fontFamily: 'var(--font-mono)',
-                  fontWeight: 800,
-                  fontSize: '1rem',
-                  color: 'var(--py-coral)',
-                  minWidth: 70,
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 1,
+                  px: 1.75,
+                  py: 1.25,
+                  borderRadius: 2,
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  bgcolor: 'background.paper',
+                  minHeight: 48,
                 }}
               >
-                {buffer || (isEn ? 'Type...' : '请敲拼音...')}
-              </Typography>
-              <Box sx={{ width: '1px', height: 22, bgcolor: 'var(--py-border-strong)' }} />
-              {candidates.length > 0 ? (
-                candidates.map((cand, idx) => (
-                  <button
-                    key={`${cand}-${idx}`}
-                    type="button"
-                    className={`pinyin-ime-cand${idx === 0 ? ' first' : ''}`}
-                    onClick={() => commitCandidate(cand)}
-                  >
-                    <span style={{ fontSize: '0.76rem', opacity: 0.7 }}>{idx + 1}.</span>
-                    <span>{cand}</span>
-                  </button>
-                ))
-              ) : (
-                <Typography sx={{ fontSize: '0.85rem', color: 'var(--py-ink-muted)' }}>
-                  {buffer
-                    ? isEn
-                      ? 'Check spelling or press Backspace'
-                      : '拼写有误，按退格键修改'
-                    : isEn
-                      ? 'Candidates appear here as you type; press Space to commit #1'
-                      : '输入后此处显示候选汉字，按空格键即可快速上屏第 1 项'}
+                <Typography
+                  sx={{
+                    fontFamily: 'var(--font-mono)',
+                    fontWeight: 700,
+                    color: 'primary.main',
+                    minWidth: 68,
+                  }}
+                >
+                  {buffer || (isEn ? 'Type...' : '敲拼音...')}
                 </Typography>
-              )}
-            </div>
+                <Divider orientation="vertical" flexItem />
+                {candidates.length > 0 ? (
+                  candidates.map((cand, idx) => (
+                    <Chip
+                      key={`${cand}-${idx}`}
+                      clickable
+                      size="small"
+                      variant={idx === 0 ? 'filled' : 'outlined'}
+                      color={idx === 0 ? 'primary' : 'default'}
+                      label={`${idx + 1}. ${cand}`}
+                      onClick={() => commitCandidate(cand)}
+                      sx={{ fontSize: '0.9rem', fontWeight: 600 }}
+                    />
+                  ))
+                ) : (
+                  <Typography variant="caption" color="text.secondary">
+                    {buffer
+                      ? isEn
+                        ? 'Check spelling or press Backspace'
+                        : '拼写有误，按退格键修改'
+                      : isEn
+                        ? 'Use English keyboard directly; press Space or 1–5 to commit.'
+                        : '直接用英文键盘敲字母，按空格或 1–5 上屏候选字（内置模拟输入法）。'}
+                  </Typography>
+                )}
+              </Box>
 
-            {/* Virtual Keyboard with next-key & finger guidance */}
-            <Stack spacing={1.25}>
-              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'center', gap: 1 }}>
-                <Typography sx={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--py-ink-muted)' }}>
+              {/* Minimalist Virtual Keyboard */}
+              <Stack spacing={1.25} sx={{ alignItems: 'center' }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'var(--font-mono)' }}>
                   {nextKey === 'Backspace'
                     ? isEn
-                      ? 'Hint: Press Backspace to fix typo'
-                      : '提示：拼写有误，请按 Backspace 退格修改'
+                      ? 'Press Backspace to fix'
+                      : '拼写有误，请按 Backspace 退格'
                     : fingerHint
                       ? isEn
-                        ? `Next key: [${nextKey === ' ' ? 'SPACE' : nextKey.toUpperCase()}] · ${fingerHint.en}`
-                        : `下一个按键：[${nextKey === ' ' ? '空格上屏' : nextKey.toUpperCase()}] · ${fingerHint.zh}`
+                        ? `Next: [${nextKey === ' ' ? 'SPACE' : nextKey.toUpperCase()}] · ${fingerHint.en}`
+                        : `下一个键：[${nextKey === ' ' ? '空格上屏' : nextKey.toUpperCase()}] · ${fingerHint.zh}`
                       : ''}
                 </Typography>
-              </Stack>
 
-              <div className="pinyin-kbd" role="group" aria-label={isEn ? 'Virtual Pinyin keyboard' : '拼音引导键盘'}>
-                {KEYBOARD_ROWS.map((row, rIdx) => (
-                  <div key={rIdx} className="pinyin-kbd-row">
-                    {row.map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        className={`pinyin-key${k === 'v' ? ' v-special' : ''}${
-                          nextKey === k ? ' next-target' : ''
-                        }`}
-                        onClick={() => handleVirtualKey(k)}
-                      >
-                        {k}
-                      </button>
-                    ))}
-                    {rIdx === 2 ? (
-                      <button
-                        type="button"
-                        className={`pinyin-key${nextKey === 'Backspace' ? ' next-target' : ''}`}
-                        style={{ minWidth: 56, fontSize: '0.78rem' }}
-                        onClick={() => handleVirtualKey('Backspace')}
-                      >
-                        ⌫
-                      </button>
-                    ) : null}
-                  </div>
-                ))}
-                <div className="pinyin-kbd-row">
-                  <button
-                    type="button"
-                    className={`pinyin-key pinyin-key-space${nextKey === ' ' ? ' next-target' : ''}`}
-                    onClick={() => handleVirtualKey(' ')}
-                  >
-                    {isEn ? 'Space · Commit #1' : '空格键 · 选第 1 项上屏'}
-                  </button>
-                </div>
-              </div>
+                <Stack spacing={0.75} sx={{ width: '100%', maxWidth: 640, userSelect: 'none' }}>
+                  {KEYBOARD_ROWS.map((row, rIdx) => (
+                    <Stack key={rIdx} direction="row" spacing={0.65} sx={{ justifyContent: 'center' }}>
+                      {row.map((k) => {
+                        const isNext = nextKey === k;
+                        return (
+                          <Box
+                            key={k}
+                            component="button"
+                            type="button"
+                            onClick={() => handleVirtualKey(k)}
+                            sx={(theme) => ({
+                              position: 'relative',
+                              minWidth: { xs: 28, sm: 48 },
+                              height: { xs: 36, sm: 44 },
+                              borderRadius: 1.75,
+                              border: '1px solid',
+                              borderColor: isNext ? 'primary.main' : 'divider',
+                              bgcolor: isNext ? 'primary.main' : 'background.paper',
+                              color: isNext ? 'primary.contrastText' : 'text.primary',
+                              fontFamily: 'var(--font-mono)',
+                              fontWeight: 700,
+                              fontSize: { xs: '0.8rem', sm: '0.92rem' },
+                              display: 'grid',
+                              placeItems: 'center',
+                              cursor: 'pointer',
+                              transition: 'background-color 120ms ease, border-color 120ms ease, transform 80ms ease',
+                              '&:hover': {
+                                borderColor: 'primary.main',
+                                bgcolor: isNext ? 'primary.dark' : theme.palette.action.hover,
+                              },
+                              '&:active': { transform: 'scale(0.95)' },
+                            })}
+                          >
+                            {k}
+                            {k === 'v' ? (
+                              <Box
+                                component="span"
+                                sx={{
+                                  position: 'absolute',
+                                  top: 1,
+                                  right: 4,
+                                  fontSize: '0.6rem',
+                                  opacity: 0.78,
+                                }}
+                              >
+                                ü
+                              </Box>
+                            ) : null}
+                          </Box>
+                        );
+                      })}
+                      {rIdx === 2 ? (
+                        <Box
+                          component="button"
+                          type="button"
+                          onClick={() => handleVirtualKey('Backspace')}
+                          sx={{
+                            minWidth: { xs: 44, sm: 54 },
+                            height: { xs: 36, sm: 44 },
+                            borderRadius: 1.75,
+                            border: '1px solid',
+                            borderColor: nextKey === 'Backspace' ? 'error.main' : 'divider',
+                            bgcolor: nextKey === 'Backspace' ? 'error.main' : 'background.paper',
+                            color: nextKey === 'Backspace' ? 'error.contrastText' : 'text.primary',
+                            fontSize: '0.82rem',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ⌫
+                        </Box>
+                      ) : null}
+                    </Stack>
+                  ))}
+
+                  <Stack direction="row" sx={{ justifyContent: 'center' }}>
+                    <Box
+                      component="button"
+                      type="button"
+                      onClick={() => handleVirtualKey(' ')}
+                      sx={{
+                        minWidth: { xs: 160, sm: 240 },
+                        height: { xs: 36, sm: 40 },
+                        borderRadius: 1.75,
+                        border: '1px solid',
+                        borderColor: nextKey === ' ' ? 'primary.main' : 'divider',
+                        bgcolor: nextKey === ' ' ? 'primary.main' : 'background.paper',
+                        color: nextKey === ' ' ? 'primary.contrastText' : 'text.secondary',
+                        fontSize: '0.82rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isEn ? 'Space · Commit #1' : '空格键 · 上屏第 1 项'}
+                    </Box>
+                  </Stack>
+                </Stack>
+              </Stack>
             </Stack>
-          </Stack>
-        </div>
+          </CardContent>
+        </Card>
       )}
     </Stack>
   );

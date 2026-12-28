@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
-import HearingOutlinedIcon from '@mui/icons-material/HearingOutlined';
 import SlowMotionVideoOutlinedIcon from '@mui/icons-material/SlowMotionVideoOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
+import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { useI18n } from '../../i18n';
@@ -35,7 +40,7 @@ function pickNext(pool: ListenItem[], excludeId?: string): ListenItem {
 export function PinyinListenPage() {
   const { locale } = useI18n();
   const isEn = locale === 'en';
-  useTitle(isEn ? 'Listen & Write Pinyin' : '听音写拼音训练');
+  useTitle(isEn ? 'Listen & Write' : '听音写拼音');
 
   const recordListenResult = usePinyinStore((s) => s.recordListenResult);
   const listenTotal = usePinyinStore((s) => s.listenTotal);
@@ -54,20 +59,17 @@ export function PinyinListenPage() {
   const [combo, setCombo] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const loadNext = useCallback(
-    (nextPool: ListenItem[], prevId?: string) => {
-      const next = pickNext(nextPool, prevId);
-      setItem(next);
-      setInput('');
-      setResult(null);
-      setShowHanziHint(false);
-      window.setTimeout(() => {
-        speakMandarin(next.hanzi, false);
-        inputRef.current?.focus();
-      }, 150);
-    },
-    [],
-  );
+  const loadNext = useCallback((nextPool: ListenItem[], prevId?: string) => {
+    const next = pickNext(nextPool, prevId);
+    setItem(next);
+    setInput('');
+    setResult(null);
+    setShowHanziHint(false);
+    window.setTimeout(() => {
+      speakMandarin(next.hanzi, false);
+      inputRef.current?.focus();
+    }, 150);
+  }, []);
 
   useEffect(() => {
     loadNext(pool);
@@ -101,220 +103,169 @@ export function PinyinListenPage() {
   const accuracy = listenTotal > 0 ? Math.round((listenCorrect / listenTotal) * 100) : 0;
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 780, mx: 'auto' }}>
-      <div className="pinyin-card">
-        <Stack spacing={2}>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1.5}
-            sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
-          >
-            <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
-              <HearingOutlinedIcon sx={{ color: 'var(--py-jade)', fontSize: 28 }} />
-              <div>
-                <Typography component="h1" sx={{ fontWeight: 800, fontSize: '1.32rem', color: 'var(--py-ink)' }}>
-                  {isEn ? 'Listen & Write Pinyin' : '听音写拼音'}
-                </Typography>
-                <Typography sx={{ fontSize: '0.85rem', color: 'var(--py-ink-muted)' }}>
-                  {isEn
-                    ? 'Hear a Mandarin syllable, type letters + tone (1-4), and get instant error diagnosis.'
-                    : '听普通话读音拼出完整拼音与声调（如 ma3、lv4），答错自动诊断易混原因并记入错题本。'}
-                </Typography>
-              </div>
-            </Stack>
-
-            <Stack direction="row" spacing={1}>
-              <span className="pinyin-stat-pill">
-                {isEn ? `Streak ${combo}` : `当前连对 ${combo}`}
-              </span>
-              <span className="pinyin-stat-pill">
-                {isEn ? `Acc ${accuracy}%` : `总正确率 ${accuracy}%`}
-              </span>
-            </Stack>
-          </Stack>
-
-          <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
-            {FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                className={`pinyin-tone-chip${filter === f.id ? ' active' : ''}`}
-                style={{ padding: '6px 12px', fontSize: '0.84rem' }}
-                onClick={() => setFilter(f.id)}
-              >
-                {isEn ? f.en : f.zh}
-              </button>
-            ))}
-          </Stack>
+    <Stack spacing={2.5} sx={{ maxWidth: 780, mx: 'auto', width: '100%' }}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={1.5}
+        sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
+      >
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+          {FILTERS.map((f) => (
+            <Chip
+              key={f.id}
+              clickable
+              variant={filter === f.id ? 'filled' : 'outlined'}
+              color={filter === f.id ? 'primary' : 'default'}
+              label={isEn ? f.en : f.zh}
+              onClick={() => setFilter(f.id)}
+            />
+          ))}
+        </Box>
+        <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+          <Chip size="small" variant="outlined" label={isEn ? `Streak ${combo}` : `连对 ${combo}`} sx={{ fontFamily: 'var(--font-mono)' }} />
+          <Chip size="small" variant="outlined" label={isEn ? `Acc ${accuracy}%` : `正确率 ${accuracy}%`} sx={{ fontFamily: 'var(--font-mono)' }} />
         </Stack>
-      </div>
+      </Stack>
 
-      <div className="pinyin-card">
-        <Stack component="form" spacing={2.5} onSubmit={handleSubmit}>
-          <Box
-            sx={{
-              p: 3,
-              borderRadius: 4,
-              bgcolor: 'var(--py-surface-soft)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: 2,
-              textAlign: 'center',
-            }}
-          >
-            <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', justifyContent: 'center' }}>
-              <button
-                type="button"
-                className="pinyin-btn pinyin-btn-primary"
-                style={{ padding: '12px 26px', fontSize: '1rem' }}
-                onClick={() => speakMandarin(item.hanzi, false)}
-              >
-                <VolumeUpOutlinedIcon />
-                <span>{isEn ? 'Play Audio' : '播放读音'}</span>
-              </button>
-              <button
-                type="button"
-                className="pinyin-btn pinyin-btn-outline"
-                onClick={() => speakMandarin(item.hanzi, true)}
-              >
-                <SlowMotionVideoOutlinedIcon fontSize="small" />
-                <span>{isEn ? 'Slow Speed' : '0.68x 慢速'}</span>
-              </button>
-              <button
-                type="button"
-                className="pinyin-btn pinyin-btn-outline"
-                onClick={() => setShowHanziHint((v) => !v)}
-              >
-                <VisibilityOutlinedIcon fontSize="small" />
-                <span>{showHanziHint ? `${item.hanzi} (${item.gloss})` : isEn ? 'Hint' : '看汉字提示'}</span>
-              </button>
+      <Card variant="outlined" className="reveal-up">
+        <CardContent sx={{ p: { xs: 2.5, sm: 3.5 } }}>
+          <Stack component="form" spacing={2.5} onSubmit={handleSubmit}>
+            <Box
+              sx={{
+                p: 3,
+                borderRadius: 2.5,
+                bgcolor: 'action.hover',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 2,
+                textAlign: 'center',
+              }}
+            >
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, justifyContent: 'center' }}>
+                <Button
+                  variant="contained"
+                  size="large"
+                  startIcon={<VolumeUpOutlinedIcon />}
+                  onClick={() => speakMandarin(item.hanzi, false)}
+                >
+                  {isEn ? 'Play Audio' : '播放读音'}
+                </Button>
+                <Button
+                  variant="outlined"
+                  startIcon={<SlowMotionVideoOutlinedIcon />}
+                  onClick={() => speakMandarin(item.hanzi, true)}
+                >
+                  {isEn ? '0.68x Slow' : '0.68x 慢速'}
+                </Button>
+                <Button
+                  variant="outlined"
+                  startIcon={<VisibilityOutlinedIcon />}
+                  onClick={() => setShowHanziHint((v) => !v)}
+                >
+                  {showHanziHint ? `${item.hanzi} (${item.gloss})` : isEn ? 'Hint' : '看汉字提示'}
+                </Button>
+              </Box>
+
+              {result ? (
+                <Typography variant="h4" sx={{ fontWeight: 800 }}>
+                  {item.hanzi} ·{' '}
+                  <Box component="span" sx={{ color: 'primary.main' }}>
+                    {item.marked}
+                  </Box>
+                </Typography>
+              ) : (
+                <Typography variant="caption" color="text.secondary">
+                  {isEn
+                    ? 'Type letters + tone number 1–4 (use v for ü, e.g. lv4), then press Enter.'
+                    : '输入字母 + 声调数字（ü 用 v 代替，如 lv4），按 Enter 提交检查。'}
+                </Typography>
+              )}
+            </Box>
+
+            <Stack spacing={1.25}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                <TextField
+                  inputRef={inputRef}
+                  fullWidth
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={isEn ? 'e.g. zhao3 / jing1 / lv4' : '例如 zhao3 / jing1 / lv4'}
+                  slotProps={{
+                    htmlInput: {
+                      readOnly: Boolean(result),
+                      autoComplete: 'off',
+                      autoCorrect: 'off',
+                      spellCheck: false,
+                      style: { fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '1.15rem' },
+                    },
+                  }}
+                />
+                <Chip
+                  color="primary"
+                  variant="outlined"
+                  label={parsed?.marked || '—'}
+                  sx={{ minWidth: 84, height: 44, fontSize: '1.2rem', fontWeight: 700 }}
+                />
+              </Stack>
+
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                {([1, 2, 3, 4] as const).map((t) => (
+                  <Chip
+                    key={t}
+                    clickable
+                    disabled={Boolean(result)}
+                    variant="outlined"
+                    label={`${t} · ${TONES[t - 1].mark}`}
+                    onClick={() => {
+                      setInput((prev) => `${prev.replace(/[1-5]$/, '')}${t}`);
+                      inputRef.current?.focus();
+                    }}
+                  />
+                ))}
+                <Chip
+                  clickable
+                  disabled={Boolean(result)}
+                  variant="outlined"
+                  label="ü (v)"
+                  onClick={() => {
+                    setInput((prev) => `${prev}v`);
+                    inputRef.current?.focus();
+                  }}
+                />
+              </Box>
             </Stack>
 
             {result ? (
-              <Typography sx={{ fontSize: '2rem', fontWeight: 800, color: 'var(--py-ink)' }}>
-                {item.hanzi} · <span style={{ color: 'var(--py-coral)' }}>{item.marked}</span>
-              </Typography>
-            ) : (
-              <Typography sx={{ fontSize: '0.86rem', color: 'var(--py-ink-muted)' }}>
-                {isEn
-                  ? 'Tip: Type letters followed by tone 1–4 (use v for ü, e.g. lv4). Press Enter to check.'
-                  : '小贴士：键盘直接敲字母+声调数字（ü 用 v 代替，如 lv4），按回车键提交。'}
-              </Typography>
-            )}
-          </Box>
-
-          <Stack spacing={1.25}>
-            <Box sx={{ display: 'flex', gap: 1.25, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input
-                ref={inputRef}
-                type="text"
-                value={input}
-                readOnly={Boolean(result)}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={isEn ? 'e.g. zhao3 / jing1 / lv4' : '例如 zhao3 / jing1 / lv4'}
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
-                style={{
-                  flex: '1 1 240px',
-                  padding: '14px 18px',
-                  borderRadius: 14,
-                  border: '2px solid var(--py-border-strong)',
-                  background: 'var(--py-surface)',
-                  color: 'var(--py-ink)',
-                  fontSize: '1.25rem',
-                  fontWeight: 700,
-                  fontFamily: 'var(--font-mono)',
-                }}
-              />
-              <Box
-                sx={{
-                  minWidth: 96,
-                  px: 2,
-                  py: 1.2,
-                  borderRadius: 3,
-                  bgcolor: 'var(--py-coral-soft)',
-                  color: 'var(--py-coral)',
-                  fontSize: '1.35rem',
-                  fontWeight: 800,
-                  textAlign: 'center',
-                }}
+              <Alert
+                severity={result.correct ? 'success' : 'error'}
+                action={
+                  <Button
+                    type="submit"
+                    color="inherit"
+                    size="small"
+                    variant="outlined"
+                    endIcon={<ArrowForwardRoundedIcon fontSize="small" />}
+                  >
+                    {isEn ? 'Next' : '下一题'}
+                  </Button>
+                }
               >
-                {parsed?.marked || '—'}
-              </Box>
-            </Box>
-
-            <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }}>
-              {([1, 2, 3, 4] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  disabled={Boolean(result)}
-                  className="pinyin-tone-chip"
-                  onClick={() => {
-                    setInput((prev) => `${prev.replace(/[1-5]$/, '')}${t}`);
-                    inputRef.current?.focus();
-                  }}
-                >
-                  {t} · {TONES[t - 1].mark}
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={Boolean(result)}
-                className="pinyin-tone-chip"
-                onClick={() => {
-                  setInput((prev) => `${prev}v`);
-                  inputRef.current?.focus();
-                }}
-              >
-                ü (v)
-              </button>
-            </Stack>
-          </Stack>
-
-          {result ? (
-            <Box
-              sx={{
-                p: 2,
-                borderRadius: 3,
-                bgcolor: result.correct ? 'var(--py-jade-soft)' : 'var(--py-danger-soft)',
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 1.5,
-              }}
-            >
-              <Typography sx={{ fontWeight: 700, color: 'var(--py-ink)', flex: '1 1 280px', lineHeight: 1.6 }}>
                 {result.message}
-              </Typography>
-              <button type="submit" className="pinyin-btn pinyin-btn-primary">
-                <span>{isEn ? 'Next Question' : '下一题 (Enter)'}</span>
-                <ArrowForwardRoundedIcon fontSize="small" />
-              </button>
-            </Box>
-          ) : (
-            <Stack direction="row" spacing={1.25} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <button
-                type="button"
-                className="pinyin-btn pinyin-btn-outline"
-                onClick={() => loadNext(pool, item.id)}
-              >
-                {isEn ? 'Skip' : '换一题'}
-              </button>
-              <button
-                type="submit"
-                className="pinyin-btn pinyin-btn-primary"
-                disabled={!input.trim()}
-              >
-                {isEn ? 'Submit Answer' : '提交检查'}
-              </button>
-            </Stack>
-          )}
-        </Stack>
-      </div>
+              </Alert>
+            ) : (
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <Button variant="text" color="inherit" onClick={() => loadNext(pool, item.id)}>
+                  {isEn ? 'Skip' : '换一题'}
+                </Button>
+                <Button type="submit" variant="contained" disabled={!input.trim()}>
+                  {isEn ? 'Submit' : '提交检查'}
+                </Button>
+              </Stack>
+            )}
+          </Stack>
+        </CardContent>
+      </Card>
     </Stack>
   );
 }
