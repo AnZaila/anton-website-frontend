@@ -114,6 +114,7 @@ export default function SuikaGame() {
   const dark = theme.palette.mode === 'dark';
   const best = useArcadeStore((state) => state.bestScores.suika);
   const recordScore = useArcadeStore((state) => state.recordScore);
+  const recordPlaySession = useArcadeStore((state) => state.recordPlaySession);
   const markPlayed = useArcadeStore((state) => state.markPlayed);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -147,9 +148,20 @@ export default function SuikaGame() {
     simRef.current.nextTier = nextTier;
   }, [currentTier, nextTier]);
 
+  const runLoggedRef = useRef(false);
+
   useEffect(() => {
     markPlayed('suika');
   }, [markPlayed]);
+
+  useEffect(() => {
+    if (gameOver && !runLoggedRef.current) {
+      runLoggedRef.current = true;
+      recordPlaySession('suika', `${score} 分`, isNewBest ? '新纪录' : undefined);
+    } else if (!gameOver) {
+      runLoggedRef.current = false;
+    }
+  }, [gameOver, isNewBest, recordPlaySession, score]);
 
   const restart = useCallback(() => {
     playArcadeSound('click');

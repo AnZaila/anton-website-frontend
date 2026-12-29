@@ -111,6 +111,7 @@ export default function InvadersGame() {
   const dark = theme.palette.mode === 'dark';
   const best = useArcadeStore((state) => state.bestScores.invaders);
   const recordScore = useArcadeStore((state) => state.recordScore);
+  const recordPlaySession = useArcadeStore((state) => state.recordPlaySession);
   const markPlayed = useArcadeStore((state) => state.markPlayed);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -144,9 +145,20 @@ export default function InvadersGame() {
     simRef.current.dark = dark;
   }, [dark]);
 
+  const runLoggedRef = useRef(false);
+
   useEffect(() => {
     markPlayed('invaders');
   }, [markPlayed]);
+
+  useEffect(() => {
+    if (status === 'over' && !runLoggedRef.current) {
+      runLoggedRef.current = true;
+      recordPlaySession('invaders', `${score} 分`, isNewBest ? '新纪录' : undefined);
+    } else if (status === 'playing' || status === 'idle') {
+      runLoggedRef.current = false;
+    }
+  }, [isNewBest, recordPlaySession, score, status]);
 
   const restart = useCallback((autoStart = true) => {
     playArcadeSound('click');

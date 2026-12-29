@@ -69,6 +69,7 @@ export default function BreakoutGame() {
   const dark = theme.palette.mode === 'dark';
   const best = useArcadeStore((state) => state.bestScores.breakout);
   const recordScore = useArcadeStore((state) => state.recordScore);
+  const recordPlaySession = useArcadeStore((state) => state.recordPlaySession);
   const markPlayed = useArcadeStore((state) => state.markPlayed);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -101,9 +102,20 @@ export default function BreakoutGame() {
     simRef.current.dark = dark;
   }, [dark]);
 
+  const runLoggedRef = useRef(false);
+
   useEffect(() => {
     markPlayed('breakout');
   }, [markPlayed]);
+
+  useEffect(() => {
+    if (status === 'over' && !runLoggedRef.current) {
+      runLoggedRef.current = true;
+      recordPlaySession('breakout', `${score} 分`, isNewBest ? '新纪录' : undefined);
+    } else if (status === 'playing' || status === 'ready') {
+      runLoggedRef.current = false;
+    }
+  }, [isNewBest, recordPlaySession, score, status]);
 
   const dockBall = useCallback(() => {
     const s = simRef.current;

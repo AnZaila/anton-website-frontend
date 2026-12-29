@@ -69,6 +69,7 @@ export default function SnakeGame() {
   const dark = theme.palette.mode === 'dark';
   const best = useArcadeStore((state) => state.bestScores.snake);
   const recordScore = useArcadeStore((state) => state.recordScore);
+  const recordPlaySession = useArcadeStore((state) => state.recordPlaySession);
   const markPlayed = useArcadeStore((state) => state.markPlayed);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -92,6 +93,7 @@ export default function SnakeGame() {
   });
 
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
+  const runLoggedRef = useRef(false);
 
   useEffect(() => {
     gameRef.current.dark = dark;
@@ -104,6 +106,15 @@ export default function SnakeGame() {
   useEffect(() => {
     markPlayed('snake');
   }, [markPlayed]);
+
+  useEffect(() => {
+    if (status === 'over' && !runLoggedRef.current) {
+      runLoggedRef.current = true;
+      recordPlaySession('snake', `${score} 分`, isNewBest ? '新纪录' : undefined);
+    } else if (status === 'playing' || status === 'idle') {
+      runLoggedRef.current = false;
+    }
+  }, [isNewBest, recordPlaySession, score, status]);
 
   const restart = useCallback((autoStart = true) => {
     playArcadeSound('click');

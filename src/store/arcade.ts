@@ -287,6 +287,7 @@ function bumpPlayCount(
 type ArcadeStore = ArcadeData & {
   cloudSynced: boolean;
   recordScore: (game: ScoreGameId, score: number) => boolean;
+  recordPlaySession: (game: ArcadeGameId, metric: string, detail?: string) => void;
   recordTime: (level: MinesweeperLevel, seconds: number) => boolean;
   recordMemoryMoves: (level: MemoryLevel, moves: number) => boolean;
   recordReactionMs: (ms: number) => boolean;
@@ -320,21 +321,33 @@ function snapshot(state: ArcadeStore, patch: Partial<ArcadeData>): ArcadeData {
 export const useArcadeStore = create<ArcadeStore>((set, get) => ({
   ...initial,
   cloudSynced: false,
+  // Live high-score updater during gameplay: only persists bestScores when broken,
+  // never spams playCounts or recentPlays on every move/tick.
   recordScore: (game, score) => {
     if (!Number.isFinite(score) || score <= 0) return false;
     const state = get();
     const prev = state.bestScores[game];
-    const isRecord = score > prev;
+    if (score <= prev) return false;
     const next = snapshot(state, {
-      bestScores: isRecord ? { ...state.bestScores, [game]: score } : state.bestScores,
-      playCounts: bumpPlayCount(state.playCounts, game),
-      recentPlays: addPlayLog(state.recentPlays, game, `${score} 分`, isRecord ? '新纪录' : undefined),
+      bestScores: { ...state.bestScores, [game]: score },
       lastPlayed: game,
     });
     saveLocal(next);
     set(next);
     scheduleCloudSync();
-    return isRecord;
+    return true;
+  },
+  // Called once when a game run completes (Game Over / Win)
+  recordPlaySession: (game, metric, detail) => {
+    const state = get();
+    const next = snapshot(state, {
+      playCounts: bumpPlayCount(state.playCounts, game),
+      recentPlays: addPlayLog(state.recentPlays, game, metric, detail),
+      lastPlayed: game,
+    });
+    saveLocal(next);
+    set(next);
+    scheduleCloudSync();
   },
   recordTime: (level, seconds) => {
     if (!Number.isFinite(seconds) || seconds <= 0) return false;
@@ -450,9 +463,12 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     const prev = state.dawnBayBestLap;
     const isRecord = prev == null || seconds < prev;
     if (!isRecord) return false;
+    const sessionKey = `${activeUserId ?? 'guest'}:dawn-bay`;
+    const alreadyCounted = sessionCountedGames.has(sessionKey);
+    if (!alreadyCounted) sessionCountedGames.add(sessionKey);
     const next = snapshot(state, {
       dawnBayBestLap: seconds,
-      playCounts: bumpPlayCount(state.playCounts, 'dawn-bay'),
+      playCounts: alreadyCounted ? state.playCounts : bumpPlayCount(state.playCounts, 'dawn-bay'),
       recentPlays: addPlayLog(state.recentPlays, 'dawn-bay', `圈速 ${formatLapTime(seconds)}`, '新纪录'),
       lastPlayed: 'dawn-bay',
     });
@@ -463,8 +479,11 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
   },
   markPlayed: (game) => {
     const state = get();
+    // Only iframe-hosted Dawn Bay counts once per visit via markPlayed;
+    // all native games record exactly once when a round finishes.
+    const isDawnBay = game === 'dawn-bay';
     const sessionKey = `${activeUserId ?? 'guest'}:${game}`;
-    const shouldBump = !sessionCountedGames.has(sessionKey);
+    const shouldBump = isDawnBay && !sessionCountedGames.has(sessionKey);
     if (!shouldBump && state.lastPlayed === game) return;
     if (shouldBump) sessionCountedGames.add(sessionKey);
     const next = snapshot(state, {

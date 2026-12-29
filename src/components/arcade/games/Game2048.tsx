@@ -170,6 +170,7 @@ export default function Game2048() {
   const dark = theme.palette.mode === 'dark';
   const best = useArcadeStore((state) => state.bestScores['2048']);
   const recordScore = useArcadeStore((state) => state.recordScore);
+  const recordPlaySession = useArcadeStore((state) => state.recordPlaySession);
   const markPlayed = useArcadeStore((state) => state.markPlayed);
 
   const [grid, setGrid] = useState<Grid>(() => createInitialGrid());
@@ -182,6 +183,7 @@ export default function Game2048() {
 
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const stateRef = useRef({ grid, score, won, keepGoing, gameOver });
+  const runLoggedRef = useRef(false);
 
   useEffect(() => {
     stateRef.current = { grid, score, won, keepGoing, gameOver };
@@ -191,8 +193,16 @@ export default function Game2048() {
     markPlayed('2048');
   }, [markPlayed]);
 
+  useEffect(() => {
+    if (gameOver && !runLoggedRef.current) {
+      runLoggedRef.current = true;
+      recordPlaySession('2048', `${score} 分`, isNewBest ? '新纪录' : undefined);
+    }
+  }, [gameOver, isNewBest, recordPlaySession, score]);
+
   const restart = useCallback(() => {
     playArcadeSound('click');
+    runLoggedRef.current = false;
     setGrid(createInitialGrid());
     setScore(0);
     setHistory(null);

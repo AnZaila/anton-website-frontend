@@ -193,6 +193,7 @@ export default function TetrisGame() {
   const dark = theme.palette.mode === 'dark';
   const best = useArcadeStore((state) => state.bestScores.tetris);
   const recordScore = useArcadeStore((state) => state.recordScore);
+  const recordPlaySession = useArcadeStore((state) => state.recordPlaySession);
   const markPlayed = useArcadeStore((state) => state.markPlayed);
 
   const [initialSetup] = useState(() => {
@@ -228,9 +229,20 @@ export default function TetrisGame() {
     celebrated: false,
   });
 
+  const runLoggedRef = useRef(false);
+
   useEffect(() => {
     stateRef.current.dark = dark;
   }, [dark]);
+
+  useEffect(() => {
+    if (status === 'over' && !runLoggedRef.current) {
+      runLoggedRef.current = true;
+      recordPlaySession('tetris', `${score} 分`, isNewBest ? '新纪录' : undefined);
+    } else if (status === 'playing' || status === 'idle') {
+      runLoggedRef.current = false;
+    }
+  }, [isNewBest, recordPlaySession, score, status]);
 
   useEffect(() => {
     markPlayed('tetris');
