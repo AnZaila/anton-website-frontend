@@ -149,6 +149,33 @@ export type ArcadeMatchDetail = Omit<ArcadeMatchSummary, 'chatCount'> & {
   chatLogs: ArcadeMatchChatEntry[];
 };
 
+export type ManageArcadeRecordRow = {
+  id: string;
+  userId: string;
+  user: CommentAuthor;
+  totalPlays: number;
+  records: {
+    bestScores?: Record<string, number>;
+    bestTimes?: Record<string, number>;
+    bestMemoryMoves?: Record<string, number>;
+    bestReactionMs?: number | null;
+    gomokuWins?: number;
+    drawGuessWins?: number;
+    sokobanCleared?: number[];
+    dawnBayBestLap?: number | null;
+    playCounts?: Record<string, number>;
+    recentPlays?: {
+      id: string;
+      game: string;
+      metric: string;
+      detail?: string;
+      playedAt: string;
+    }[];
+    lastPlayed?: string | null;
+  };
+  updatedAt: string;
+};
+
 export type UserPublicProfile = {
   user: {
     id: string;

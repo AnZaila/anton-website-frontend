@@ -56,6 +56,8 @@ export function AccountMenu() {
       'posts:write',
       'comments:view',
       'comments:write',
+      'arcade:view',
+      'arcade:write',
     ]);
 
   const changePassword = useMutation({

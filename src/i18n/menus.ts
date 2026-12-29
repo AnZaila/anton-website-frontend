@@ -26,6 +26,7 @@ export const menuEn: Record<string, string> = {
   '/manage/resume': 'Resume',
   '/manage/places': 'Places',
   '/manage/marquee': 'Marquee',
+  '/manage/arcade': 'Arcade Logs',
 };
 
 export const roleEn: Record<string, string> = {

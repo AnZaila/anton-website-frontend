@@ -19,6 +19,7 @@ import { ResumePage } from '../pages/ResumePage';
 import { ShelfDetailPage } from '../pages/ShelfDetailPage';
 import { ShelfPage } from '../pages/ShelfPage';
 import { UserProfilePage } from '../pages/UserProfilePage';
+import { ArcadePanel } from '../pages/manage/ArcadePanel';
 import { CommentsPanel } from '../pages/manage/CommentsPanel';
 import { ManageLayout } from '../pages/manage/ManageLayout';
 import { MarqueePanel } from '../pages/manage/MarqueePanel';
@@ -62,6 +63,7 @@ function manageRoute() {
       page('anime', <ShelfPanel kind="anime" />, 'anime:view'),
       page('places', <PlacesPanel />, 'places:view'),
       page('marquee', <MarqueePanel />, 'marquee:view'),
+      page('arcade', <ArcadePanel />, ['arcade:view', 'arcade:write']),
       page('resume', <ResumePanel />, 'resume:view'),
     ],
   };

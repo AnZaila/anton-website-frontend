@@ -158,6 +158,8 @@ const MANAGE_PERMS = [
   'resume:write',
   'marquee:view',
   'marquee:write',
+  'arcade:view',
+  'arcade:write',
 ];
 
 export function ManageLayout() {
