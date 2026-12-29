@@ -5,6 +5,7 @@ import BlurOnOutlinedIcon from '@mui/icons-material/BlurOnOutlined';
 import GrainOutlinedIcon from '@mui/icons-material/GrainOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
+import TranslateOutlinedIcon from '@mui/icons-material/TranslateOutlined';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import WbSunnyOutlinedIcon from '@mui/icons-material/WbSunnyOutlined';
 import Box from '@mui/material/Box';
@@ -16,9 +17,10 @@ import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 import { alpha } from '@mui/material/styles';
+import { useLocation, useNavigate } from 'react-router';
 
 import { useWeather } from '../hooks/useWeather';
-import { useI18n } from '../i18n';
+import { switchedPath, useI18n } from '../i18n';
 import {
   DEFAULT_APPEARANCE,
   useAppearanceStore,
@@ -122,7 +124,9 @@ function BgChoice({
 }
 
 export function AppearancePopover() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { query: weatherQuery } = useWeather();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const background = useAppearanceStore((state) => state.background);
@@ -313,6 +317,49 @@ export function AppearancePopover() {
                 onChange={setReducedMotion}
               />
             </Stack>
+          </Box>
+
+          <Divider />
+
+          <Box>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{
+                display: 'block',
+                mb: 1,
+                fontWeight: 600,
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+                fontSize: '0.7rem',
+              }}
+            >
+              {locale === 'en' ? 'Language' : '语言 / Language'}
+            </Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+              <BgChoice
+                active={locale === 'zh'}
+                icon={<TranslateOutlinedIcon fontSize="inherit" />}
+                label="简体中文"
+                onClick={() => {
+                  if (locale !== 'zh') {
+                    setAnchor(null);
+                    navigate(switchedPath(location.pathname, location.search, location.hash));
+                  }
+                }}
+              />
+              <BgChoice
+                active={locale === 'en'}
+                icon={<TranslateOutlinedIcon fontSize="inherit" />}
+                label="English"
+                onClick={() => {
+                  if (locale !== 'en') {
+                    setAnchor(null);
+                    navigate(switchedPath(location.pathname, location.search, location.hash));
+                  }
+                }}
+              />
+            </Box>
           </Box>
         </Stack>
       </Popover>

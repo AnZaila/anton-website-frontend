@@ -6,6 +6,7 @@ export const menuEn: Record<string, string> = {
   '/anime': 'Anime',
   '/resume': 'Resume',
   '/places': 'Places',
+  '/arcade': 'Arcade',
   '/pinyin': 'Pinyin',
   '/pinyin/chart': 'Pinyin Chart',
   '/pinyin/listen': 'Listen & Write',

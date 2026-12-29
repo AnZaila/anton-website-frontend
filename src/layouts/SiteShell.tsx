@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 import CloseIcon from '@mui/icons-material/Close';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
@@ -6,10 +6,12 @@ import GitHubIcon from '@mui/icons-material/GitHub';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
 import ArrowDropDownOutlinedIcon from '@mui/icons-material/ArrowDropDownOutlined';
 import MenuIcon from '@mui/icons-material/Menu';
+import MoreHorizRoundedIcon from '@mui/icons-material/MoreHorizRounded';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
+import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
@@ -24,7 +26,7 @@ import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import { useColorScheme } from '@mui/material/styles';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { getJson, mediaSrc } from '../api/client';
 import type { MenuItem, Profile } from '../api/types';
 import { AccountMenu } from '../components/AccountMenu';
@@ -39,7 +41,7 @@ import { NavSkeleton } from '../components/Skeletons';
 import { NoticeBar } from '../components/manage/Bits';
 import { useSession } from '../hooks/usePermission';
 import { useWeather } from '../hooks/useWeather';
-import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
+import { barePath, localizedPath, menuLabel, useI18n, type Locale } from '../i18n';
 import { isReducedMotion, useAppearanceStore } from '../store/appearance';
 import { enterGuestMode, loadPinyinForUser } from '../store/pinyin';
 import { childMenus, currentItem, navMenus, sameBranch } from '../utils/menus';
@@ -87,12 +89,14 @@ function linkProps(path: string, locale: Locale) {
 
 const navButtonSx = {
   borderRadius: 999,
-  px: 1.5,
-  py: 0.75,
+  px: 1.35,
+  py: 0.7,
   minHeight: 36,
   position: 'relative',
   zIndex: 1,
   fontWeight: 500,
+  whiteSpace: 'nowrap',
+  flexShrink: 0,
   '&[aria-current="page"]': {
     fontWeight: 600,
   },
@@ -172,6 +176,103 @@ function NavBranch({
   );
 }
 
+function OverflowNavMenu({
+  overflowItems,
+  allItems,
+  current,
+  locale,
+}: {
+  overflowItems: MenuItem[];
+  allItems: MenuItem[];
+  current: MenuItem | undefined;
+  locale: Locale;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const hasSelected = overflowItems.some((item) => sameBranch(item, current, allItems));
+
+  return (
+    <>
+      <Button
+        color={hasSelected ? 'primary' : 'inherit'}
+        startIcon={<MoreHorizRoundedIcon fontSize="small" />}
+        endIcon={
+          <ArrowDropDownOutlinedIcon
+            sx={{
+              ml: -0.5,
+              transition: 'transform 220ms var(--ease-out-expo)',
+              transform: anchor ? 'rotate(180deg)' : 'none',
+            }}
+          />
+        }
+        aria-haspopup="true"
+        aria-expanded={anchor ? true : undefined}
+        aria-current={hasSelected ? 'page' : undefined}
+        onClick={(event) => setAnchor(event.currentTarget)}
+        sx={navButtonSx}
+      >
+        {locale === 'en' ? 'More' : '更多'}
+      </Button>
+      <Menu
+        anchorEl={anchor}
+        open={Boolean(anchor)}
+        onClose={() => setAnchor(null)}
+        disableScrollLock
+        slotProps={{ paper: { sx: { minWidth: 184, borderRadius: 2.5, mt: 0.5 } } }}
+      >
+        {overflowItems.flatMap((item, idx) => {
+          const children = childMenus(allItems, item);
+          const selected = sameBranch(item, current, allItems);
+          const label = menuLabel(locale, item);
+
+          if (children.length === 0) {
+            return [
+              <NavMenuItem
+                key={item.id}
+                {...linkProps(item.path, locale)}
+                selected={selected}
+                onClick={() => setAnchor(null)}
+                sx={{ borderRadius: 1.5, mx: 0.5, gap: 1.25 }}
+              >
+                <Box component="span" sx={{ display: 'inline-flex', color: 'text.secondary', '& .material-icons-outlined': { fontSize: 18 } }}>
+                  <MenuGlyph name={item.icon} />
+                </Box>
+                <span>{label}</span>
+              </NavMenuItem>,
+            ];
+          }
+
+          return [
+            idx > 0 ? <Divider key={`${item.id}-div`} sx={{ my: 0.5 }} /> : null,
+            <NavMenuItem
+              key={item.id}
+              {...(item.path ? linkProps(item.path, locale) : {})}
+              selected={item.id === current?.id}
+              onClick={() => setAnchor(null)}
+              sx={{ borderRadius: 1.5, mx: 0.5, gap: 1.25, fontWeight: 600 }}
+            >
+              <Box component="span" sx={{ display: 'inline-flex', color: 'text.secondary', '& .material-icons-outlined': { fontSize: 18 } }}>
+                <MenuGlyph name={item.icon} />
+              </Box>
+              <span>{label}</span>
+            </NavMenuItem>,
+            ...children.map((child) => (
+              <NavMenuItem
+                key={child.id}
+                {...linkProps(child.path, locale)}
+                selected={child.id === current?.id}
+                onClick={() => setAnchor(null)}
+                sx={{ borderRadius: 1.5, mx: 0.5, pl: 4.25, fontSize: '0.86rem', color: 'text.secondary' }}
+              >
+                {menuLabel(locale, child)}
+              </NavMenuItem>
+            )),
+          ].filter(Boolean);
+        })}
+      </Menu>
+    </>
+  );
+}
+
 function DrawerBranch({
   items,
   parentId,
@@ -218,14 +319,16 @@ function DrawerBranch({
 
 export function SiteShell() {
   const location = useLocation();
-  const navigate = useNavigate();
   const { locale, t } = useI18n();
   const { mode, setMode } = useColorScheme();
   const autoDayNight = useAppearanceStore((state) => state.autoDayNight);
   const setAutoDayNight = useAppearanceStore((state) => state.setAutoDayNight);
   const { query: weatherQuery } = useWeather();
   const [menuOpen, setMenuOpen] = useState(false);
+  const navAreaRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [visibleCount, setVisibleCount] = useState<number>(99);
   const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
     left: 0,
     width: 0,
@@ -257,13 +360,51 @@ export function SiteShell() {
   }, [session.isPending, session.data?.user?.id]);
   const name = profile.data?.name || t.siteName;
   const logo = siteLogo(profile.data);
-  const items = navMenus(menus.data?.items ?? []);
+  const items = useMemo(() => navMenus(menus.data?.items ?? []), [menus.data?.items]);
+  const topLevelItems = useMemo(() => items.filter((item) => item.parentId == null), [items]);
   const bare = barePath(location.pathname);
   const current = currentItem(bare, items);
   const dark = mode === 'dark';
   const mapFill = bare === '/places';
   const [raised, setRaised] = useState(false);
   const lifted = raised || mapFill;
+
+  const visibleTopItems = topLevelItems.slice(0, visibleCount);
+  const overflowTopItems = topLevelItems.slice(visibleCount);
+
+  const measureOverflow = useCallback(() => {
+    const area = navAreaRef.current;
+    const rail = measureRef.current;
+    if (!area || !rail) return;
+    const available = area.clientWidth;
+    if (available <= 0) return;
+
+    const itemNodes = rail.querySelectorAll<HTMLElement>('[data-nav-measure-item]');
+    const moreNode = rail.querySelector<HTMLElement>('[data-nav-measure-more]');
+    const gap = 4;
+    const widths = Array.from(itemNodes, (node) => node.offsetWidth);
+    const total = widths.reduce((sum, w, idx) => sum + w + (idx > 0 ? gap : 0), 0);
+
+    if (total <= available) {
+      setVisibleCount((prev) => (prev === widths.length ? prev : widths.length));
+      return;
+    }
+
+    const moreWidth = (moreNode?.offsetWidth || 88) + gap;
+    const budget = Math.max(0, available - moreWidth);
+    let used = 0;
+    let count = 0;
+    for (let i = 0; i < widths.length; i++) {
+      const next = widths[i] + (i > 0 ? gap : 0);
+      if (used + next <= budget) {
+        used += next;
+        count += 1;
+      } else {
+        break;
+      }
+    }
+    setVisibleCount((prev) => (prev === count ? prev : count));
+  }, []);
 
   const measureIndicator = useCallback(() => {
     const nav = navRef.current;
@@ -281,16 +422,34 @@ export function SiteShell() {
   }, []);
 
   useLayoutEffect(() => {
+    measureOverflow();
+  }, [measureOverflow, topLevelItems, locale, menus.isPending, lifted]);
+
+  useLayoutEffect(() => {
     measureIndicator();
-  }, [measureIndicator, current?.id, locale, items.length, menus.isPending]);
+  }, [measureIndicator, current?.id, locale, visibleCount, topLevelItems.length, menus.isPending]);
 
   useEffect(() => {
+    const area = navAreaRef.current;
     const nav = navRef.current;
-    if (!nav) return;
-    const observer = new ResizeObserver(measureIndicator);
-    observer.observe(nav);
-    return () => observer.disconnect();
-  }, [measureIndicator]);
+    const observer = new ResizeObserver(() => {
+      measureOverflow();
+      measureIndicator();
+    });
+    if (area) observer.observe(area);
+    if (nav) observer.observe(nav);
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) {
+        measureOverflow();
+        measureIndicator();
+      }
+    });
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [measureOverflow, measureIndicator]);
 
   useEffect(() => {
     const previous = history.scrollRestoration;
@@ -458,112 +617,156 @@ export function SiteShell() {
             sx={{ position: 'relative', containerType: 'inline-size', height: '100%', minHeight: '0 !important' }}
           >
             {profile.isPending ? (
-              <Skeleton width={120} height={32} />
+              <Skeleton width={120} height={32} sx={{ flexShrink: 0 }} />
             ) : (
-              <Box component={Link} to={localizedPath('/', locale)} sx={{ color: 'text.primary', textDecoration: 'none' }}>
+              <Box
+                component={Link}
+                to={localizedPath('/', locale)}
+                sx={{ color: 'text.primary', textDecoration: 'none', flexShrink: 0 }}
+              >
                 <SiteMark name={name} logo={logo} />
               </Box>
             )}
-            <Stack
-              ref={navRef}
-              component="nav"
-              direction="row"
-              spacing={0.5}
-              aria-label={t.nav}
+            {/* Priority+ adaptive nav inside flex flow (zero overlap with left/right clusters) */}
+            <Box
+              ref={navAreaRef}
               sx={{
                 display: 'none',
-                '@container (min-width: 1080px)': { display: 'flex' },
-                position: 'absolute',
-                left: '50%',
-                width: 'max-content',
-                transform: 'translateX(-50%)',
+                '@container (min-width: 860px)': { display: 'flex' },
+                flex: 1,
+                minWidth: 0,
+                mx: 2,
+                position: 'relative',
                 alignItems: 'center',
-                '& .MuiButton-root': { whiteSpace: 'nowrap', flexShrink: 0 },
+                justifyContent: 'center',
+                overflow: 'hidden',
               }}
             >
-              <Box
+              {/* Offscreen width measurement rail */}
+              <Stack
+                ref={measureRef}
+                direction="row"
+                spacing={0.5}
                 aria-hidden="true"
                 sx={{
                   position: 'absolute',
-                  top: 0,
-                  bottom: 0,
                   left: 0,
-                  borderRadius: 999,
-                  bgcolor: 'action.selected',
+                  top: 0,
+                  visibility: 'hidden',
                   pointerEvents: 'none',
-                  zIndex: 0,
-                  opacity: indicator.ready ? 1 : 0,
-                  width: indicator.width,
-                  transform: `translateX(${indicator.left}px)`,
-                  transition:
-                    'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
-                  '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+                  height: 0,
+                  overflow: 'hidden',
+                  whiteSpace: 'nowrap',
                 }}
-              />
-              {menus.isPending ? <NavSkeleton /> : null}
-              {items
-                .filter((item) => item.parentId == null)
-                .map((item) => (
+              >
+                {topLevelItems.map((item) => {
+                  const hasChildren = childMenus(items, item).length > 0;
+                  return (
+                    <Button
+                      key={item.id}
+                      tabIndex={-1}
+                      data-nav-measure-item=""
+                      startIcon={<MenuGlyph name={item.icon} />}
+                      endIcon={hasChildren ? <ArrowDropDownOutlinedIcon /> : undefined}
+                      sx={navButtonSx}
+                    >
+                      {menuLabel(locale, item)}
+                    </Button>
+                  );
+                })}
+                <Button
+                  tabIndex={-1}
+                  data-nav-measure-more=""
+                  startIcon={<MoreHorizRoundedIcon fontSize="small" />}
+                  endIcon={<ArrowDropDownOutlinedIcon sx={{ ml: -0.5 }} />}
+                  sx={navButtonSx}
+                >
+                  {locale === 'en' ? 'More' : '更多'}
+                </Button>
+              </Stack>
+
+              <Stack
+                ref={navRef}
+                component="nav"
+                direction="row"
+                spacing={0.5}
+                aria-label={t.nav}
+                sx={{
+                  position: 'relative',
+                  alignItems: 'center',
+                  maxWidth: '100%',
+                  '& .MuiButton-root': { whiteSpace: 'nowrap', flexShrink: 0 },
+                }}
+              >
+                <Box
+                  aria-hidden="true"
+                  sx={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    borderRadius: 999,
+                    bgcolor: 'action.selected',
+                    pointerEvents: 'none',
+                    zIndex: 0,
+                    opacity: indicator.ready ? 1 : 0,
+                    width: indicator.width,
+                    transform: `translateX(${indicator.left}px)`,
+                    transition:
+                      'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+                    '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
+                  }}
+                />
+                {menus.isPending ? <NavSkeleton /> : null}
+                {visibleTopItems.map((item) => (
                   <NavBranch key={item.id} item={item} items={items} current={current} locale={locale} />
                 ))}
-            </Stack>
-            <Box sx={{ flex: 1 }} />
-            <AppearancePopover />
-            <IconButton
-              color="inherit"
-              aria-label={dark ? t.themeToLight : t.themeToDark}
-              onClick={toggleTheme}
+                {overflowTopItems.length > 0 ? (
+                  <OverflowNavMenu
+                    overflowItems={overflowTopItems}
+                    allItems={items}
+                    current={current}
+                    locale={locale}
+                  />
+                ) : null}
+              </Stack>
+            </Box>
+            <Box
               sx={{
-                '& svg': {
-                  transition: 'transform 380ms var(--ease-spring)',
-                },
-                '&:hover svg': {
-                  transform: 'rotate(20deg) scale(1.08)',
-                },
+                flex: 1,
+                '@container (min-width: 860px)': { display: 'none' },
               }}
-            >
-              {dark ? <LightModeOutlinedIcon fontSize="small" /> : <DarkModeOutlinedIcon fontSize="small" />}
-            </IconButton>
-            <Button
-              color="inherit"
-              aria-label={t.switchLang}
-              onClick={() => navigate(switchedPath(location.pathname, location.search, location.hash))}
-              sx={{
-                minWidth: 38,
-                px: 1,
-                borderRadius: 999,
-                fontWeight: 700,
-                fontFamily: 'var(--font-mono)',
-                fontSize: '0.8rem',
-              }}
-            >
-              {t.switchMark}
-            </Button>
-            {profile.isPending ? <Skeleton variant="circular" width={36} height={36} /> : null}
-            {profile.data?.github ? (
+            />
+            <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', flexShrink: 0 }}>
+              <AppearancePopover />
               <IconButton
-                component="a"
-                href={profile.data.github}
-                target="_blank"
-                rel="noreferrer"
                 color="inherit"
-                aria-label="GitHub"
+                aria-label={dark ? t.themeToLight : t.themeToDark}
+                onClick={toggleTheme}
+                sx={{
+                  '& svg': {
+                    transition: 'transform 380ms var(--ease-spring)',
+                  },
+                  '&:hover svg': {
+                    transform: 'rotate(20deg) scale(1.08)',
+                  },
+                }}
               >
-                <GitHubIcon fontSize="small" />
+                {dark ? <LightModeOutlinedIcon fontSize="small" /> : <DarkModeOutlinedIcon fontSize="small" />}
               </IconButton>
-            ) : null}
-            <NotificationCenter />
-            <AccountMenu />
-            <IconButton
-              color="inherit"
-              aria-label={t.openMenu}
-              aria-expanded={menuOpen}
-              aria-controls="site-nav"
-              sx={{ '@container (min-width: 1080px)': { display: 'none' } }}
-              onClick={() => setMenuOpen(true)}
-            >
-              <MenuIcon />
-            </IconButton>
+              <NotificationCenter />
+              <AccountMenu />
+              <IconButton
+                color="inherit"
+                aria-label={t.openMenu}
+                aria-expanded={menuOpen}
+                aria-controls="site-nav"
+                sx={{ '@container (min-width: 860px)': { display: 'none' } }}
+                onClick={() => setMenuOpen(true)}
+              >
+                <MenuIcon />
+              </IconButton>
+            </Stack>
           </Toolbar>
           <Drawer
             id="site-nav"
