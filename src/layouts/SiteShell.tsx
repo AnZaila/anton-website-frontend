@@ -33,6 +33,7 @@ import { BackgroundStage } from '../components/background/BackgroundStage';
 import { ImageLightbox } from '../components/ImageLightbox';
 import { MenuGlyph } from '../components/MenuGlyph';
 import { NavigationProgress } from '../components/NavigationProgress';
+import { NotificationCenter } from '../components/NotificationCenter';
 import { PageAccess } from '../components/PageAccess';
 import { NavSkeleton } from '../components/Skeletons';
 import { NoticeBar } from '../components/manage/Bits';
@@ -551,6 +552,7 @@ export function SiteShell() {
                 <GitHubIcon fontSize="small" />
               </IconButton>
             ) : null}
+            <NotificationCenter />
             <AccountMenu />
             <IconButton
               color="inherit"

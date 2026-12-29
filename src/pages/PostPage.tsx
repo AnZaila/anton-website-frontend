@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
@@ -8,7 +9,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 
 import { getJson } from "../api/client";
 import type { Post } from "../api/types";
@@ -24,12 +25,22 @@ import { formatDate, useTitle } from "../utils/format";
 
 export function PostPage() {
   const { id = "" } = useParams();
+  const location = useLocation();
   const { locale, t, path } = useI18n();
   const query = useQuery({
     queryKey: ["post", id],
     queryFn: () => getJson<Post>(`/posts/${id}`),
   });
   useTitle(query.data?.title ?? t.posts);
+
+  useEffect(() => {
+    if (location.hash === "#comments" && query.data) {
+      const timer = window.setTimeout(() => {
+        document.getElementById("comments")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }
+  }, [location.hash, query.data]);
 
   return (
     <Box sx={{ maxWidth: "78ch", mx: "auto", width: "100%" }}>

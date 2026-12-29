@@ -82,6 +82,36 @@ export type ManageCommentRow = {
   replyCount: number;
 };
 
+export type NotificationType = 'post_like' | 'comment_like' | 'post_comment' | 'comment_reply';
+
+export type NotificationItem = {
+  id: string;
+  type: NotificationType;
+  excerpt: string;
+  read: boolean;
+  createdAt: string;
+  commentId: string | null;
+  actor: CommentAuthor;
+  post: {
+    id: string;
+    title: string;
+    coverUrl: string;
+  } | null;
+};
+
+export type NotificationSummary = {
+  unreadCount: number;
+  unreadLikes: number;
+  unreadComments: number;
+  latest: NotificationItem | null;
+};
+
+export type NotificationFeed = Page<NotificationItem> & {
+  unreadCount: number;
+  unreadLikes: number;
+  unreadComments: number;
+};
+
 export type UserPublicProfile = {
   user: {
     id: string;

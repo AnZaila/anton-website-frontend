@@ -8,6 +8,7 @@ import { AuthPage } from '../pages/AuthPage';
 import { ForbiddenPage } from '../pages/ForbiddenPage';
 import { HomePage } from '../pages/HomePage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { NotificationsPage } from '../pages/NotificationsPage';
 import { PlacesPage } from '../pages/PlacesPage';
 import { PostPage } from '../pages/PostPage';
 import { PostsPage } from '../pages/PostsPage';
@@ -99,6 +100,7 @@ function publicPages() {
     { path: 'register', element: <AuthPage defaultMode="register" /> },
     { path: 'account', element: <UserProfilePage selfOnly /> },
     { path: 'u/:username', element: <UserProfilePage /> },
+    { path: 'notifications', element: <NotificationsPage /> },
     { path: 'arcade', element: <ArcadePage /> },
     { path: 'arcade/:slug', element: <ArcadeGamePage /> },
     { path: '403', element: <ForbiddenPage /> },
