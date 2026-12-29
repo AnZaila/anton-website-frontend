@@ -37,6 +37,7 @@ import { api } from '../../../api/client';
 import { useSession } from '../../../hooks/usePermission';
 import { useI18n } from '../../../i18n';
 import { useArcadeStore } from '../../../store/arcade';
+import { getToken } from '../../../store/auth';
 import { playArcadeSound } from '../../../utils/arcadeAudio';
 import {
   ArcadeRoomClient,
@@ -45,6 +46,7 @@ import {
   type RoomState,
 } from '../../../utils/arcadeRoom';
 import { fireCelebration } from '../../../utils/confetti';
+import { saveGuestMatch, shouldSubmitCloudMatch } from '../../../utils/guestMatches';
 import { UserGeneratedAvatar } from '../../ColorAvatar';
 import { GameStage } from '../GameStage';
 import {
@@ -734,8 +736,8 @@ export default function DrawGuessGame() {
               fireCelebration();
             }
           }
-          // Host persists full match record + chat logs once
-          if (curRoom && curRoom.selfId === curRoom.hostId && !matchSavedRef.current) {
+          // Persist match record: logged-in rooms save once to cloud; guests save locally in browser only
+          if (curRoom && !matchSavedRef.current) {
             matchSavedRef.current = true;
             const ranked = [...curRoom.players].sort(
               (a, b) => (finalScores[b.id] ?? 0) - (finalScores[a.id] ?? 0) || a.slot - b.slot,
@@ -761,25 +763,35 @@ export default function DrawGuessGame() {
             const summaryText = winner
               ? `${ranked.length} 人对局 · 共 ${roundsHistoryRef.current.length} 轮 · 冠军 ${winner.name} (${topScore} 分)`
               : `${ranked.length} 人对局`;
-            void api
-              .post('/arcade/matches', {
-                game: 'draw-guess',
-                roomCode: curRoom.code,
-                winnerName: winner?.name ?? '',
-                summary: summaryText,
-                players: playersPayload,
-                chatLogs: chatLogsPayload,
-                result: {
-                  rounds: roundsHistoryRef.current,
-                  totalRounds: roundsHistoryRef.current.length,
-                },
-                startedAt: matchStartedAtRef.current,
-                endedAt: new Date().toISOString(),
-              })
-              .then(() => setMatchSaved(true))
-              .catch(() => {
-                /* non-blocking */
-              });
+            const matchPayload = {
+              game: 'draw-guess' as const,
+              roomCode: curRoom.code,
+              winnerName: winner?.name ?? '',
+              summary: summaryText,
+              players: playersPayload,
+              chatLogs: chatLogsPayload,
+              result: {
+                rounds: roundsHistoryRef.current,
+                totalRounds: roundsHistoryRef.current.length,
+              },
+              startedAt: matchStartedAtRef.current,
+              endedAt: new Date().toISOString(),
+            };
+            const signedIn = Boolean(getToken());
+            if (!signedIn) {
+              saveGuestMatch(matchPayload);
+              setMatchSaved(true);
+            } else if (shouldSubmitCloudMatch(curRoom.players, curRoom.selfId, true)) {
+              void api
+                .post('/arcade/matches', matchPayload)
+                .then(() => setMatchSaved(true))
+                .catch(() => {
+                  /* non-blocking */
+                });
+            } else {
+              // Another logged-in player in this room submitted the shared cloud record
+              setMatchSaved(true);
+            }
           }
           setPhase('game_over');
           playArcadeSound('win');

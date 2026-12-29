@@ -22,6 +22,7 @@ import { api } from '../../../api/client';
 import { useSession } from '../../../hooks/usePermission';
 import { useI18n } from '../../../i18n';
 import { useArcadeStore, type GomokuDifficulty } from '../../../store/arcade';
+import { getToken } from '../../../store/auth';
 import { playArcadeSound } from '../../../utils/arcadeAudio';
 import {
   ArcadeRoomClient,
@@ -29,6 +30,7 @@ import {
   type RoomState,
 } from '../../../utils/arcadeRoom';
 import { fireCelebration } from '../../../utils/confetti';
+import { saveGuestMatch, shouldSubmitCloudMatch } from '../../../utils/guestMatches';
 import { GameStage } from '../GameStage';
 
 type PlayMode = 'ai' | 'online';
@@ -455,7 +457,7 @@ export default function GomokuGame() {
           const line = findWinLine(nextBoard, r, c, stone);
           const curRoom = roomRef.current;
           const saveOnlineGomoku = (resultWinner: 1 | 2 | 'draw') => {
-            if (!curRoom || curRoom.selfId !== curRoom.hostId || matchSavedRef.current) return;
+            if (!curRoom || matchSavedRef.current) return;
             matchSavedRef.current = true;
             const blackSlot = blackSlotRef.current;
             const playersPayload = [...curRoom.players]
@@ -480,25 +482,29 @@ export default function GomokuGame() {
               resultWinner === 'draw'
                 ? `${blackP?.name ?? '黑棋'} vs ${whiteP?.name ?? '白棋'} · 和棋 (${nextHistory.length} 手)`
                 : `${resultWinner === 1 ? '黑棋' : '白棋'} ${winnerPlayer?.name ?? ''} 获胜 · 共 ${nextHistory.length} 手`;
-            void api
-              .post('/arcade/matches', {
-                game: 'gomoku',
-                roomCode: curRoom.code,
-                winnerName: winnerPlayer?.name ?? (resultWinner === 'draw' ? '和棋' : ''),
-                summary: summaryText,
-                players: playersPayload,
-                chatLogs: [],
-                result: {
-                  winnerStone: resultWinner,
-                  movesCount: nextHistory.length,
-                  moves: nextHistory,
-                },
-                startedAt: matchStartedAtRef.current,
-                endedAt: new Date().toISOString(),
-              })
-              .catch(() => {
+            const matchPayload = {
+              game: 'gomoku' as const,
+              roomCode: curRoom.code,
+              winnerName: winnerPlayer?.name ?? (resultWinner === 'draw' ? '和棋' : ''),
+              summary: summaryText,
+              players: playersPayload,
+              chatLogs: [],
+              result: {
+                winnerStone: resultWinner,
+                movesCount: nextHistory.length,
+                moves: nextHistory,
+              },
+              startedAt: matchStartedAtRef.current,
+              endedAt: new Date().toISOString(),
+            };
+            const signedIn = Boolean(getToken());
+            if (!signedIn) {
+              saveGuestMatch(matchPayload);
+            } else if (shouldSubmitCloudMatch(curRoom.players, curRoom.selfId, true)) {
+              void api.post('/arcade/matches', matchPayload).catch(() => {
                 /* non-blocking */
               });
+            }
           };
 
           if (line) {

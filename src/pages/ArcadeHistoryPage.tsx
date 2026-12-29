@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import BrushRoundedIcon from '@mui/icons-material/BrushRounded';
 import ChatBubbleOutlineOutlinedIcon from '@mui/icons-material/ChatBubbleOutlineOutlined';
@@ -10,6 +11,7 @@ import LaptopMacOutlinedIcon from '@mui/icons-material/LaptopMacOutlined';
 import NorthEastRoundedIcon from '@mui/icons-material/NorthEastRounded';
 import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded';
 import SportsEsportsOutlinedIcon from '@mui/icons-material/SportsEsportsOutlined';
+import Alert from '@mui/material/Alert';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -21,10 +23,8 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
-import FormControlLabel from '@mui/material/FormControlLabel';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
-import Switch from '@mui/material/Switch';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
@@ -46,12 +46,13 @@ import { CardListSkeleton } from '../components/Skeletons';
 import { EmptyBlock, ErrorBlock } from '../components/StateView';
 import { ConfirmAction } from '../components/manage/Bits';
 import { SOKOBAN_LEVELS } from '../components/arcade/games/sokobanLevels';
-import { useSession } from '../hooks/usePermission';
+import { usePermission } from '../hooks/usePermission';
 import { useI18n } from '../i18n';
 import { useArcadeStore, type ArcadeGameId } from '../store/arcade';
 import { showNotice } from '../store/notice';
 import { formatLapTime, readDawnBayBestLap } from '../utils/dawnBay';
 import { formatDate, useTitle } from '../utils/format';
+import { deleteGuestMatch, loadGuestMatches } from '../utils/guestMatches';
 
 type GameFilter = 'all' | 'draw-guess' | 'gomoku';
 
@@ -160,16 +161,19 @@ export function ArcadeHistoryPage() {
   const { locale, t, path } = useI18n();
   const isEn = locale === 'en';
   const client = useQueryClient();
-  const session = useSession();
+  const session = usePermission();
   const user = session.data?.user ?? null;
+  const canAdminManage =
+    Boolean(session.data?.roles.includes('admin')) || session.has(['arcade:view', 'arcade:write']);
 
   useTitle(isEn ? 'Arcade History' : '对局与游玩记录');
 
   const [tab, setTab] = useState<'online' | 'solo'>('online');
   const [gameFilter, setGameFilter] = useState<GameFilter>('all');
-  const [onlyMine, setOnlyMine] = useState(false);
   const [page, setPage] = useState(1);
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+  const [guestDetail, setGuestDetail] = useState<ArcadeMatchDetail | null>(null);
+  const [guestMatches, setGuestMatches] = useState<ArcadeMatchDetail[]>(() => loadGuestMatches());
   const [deleteTarget, setDeleteTarget] = useState<ArcadeMatchSummary | null>(null);
 
   const bestScores = useArcadeStore((s) => s.bestScores);
@@ -184,34 +188,42 @@ export function ArcadeHistoryPage() {
   const recentPlays = useArcadeStore((s) => s.recentPlays);
   const cloudSynced = useArcadeStore((s) => s.cloudSynced);
 
+  // Cloud online matches: only fetched for signed-in users (strictly own matches)
   const matchesQuery = useQuery({
-    queryKey: ['arcade-matches', gameFilter, onlyMine, page, user?.id ?? 'guest'],
+    queryKey: ['arcade-matches', 'mine', gameFilter, page, user?.id ?? 'guest'],
     queryFn: () => {
       const params = new URLSearchParams({
+        scope: 'mine',
         page: String(page),
         pageSize: '10',
         game: gameFilter,
       });
-      if (onlyMine) params.set('mine', '1');
       return getJson<Page<ArcadeMatchSummary>>(`/arcade/matches?${params}`);
     },
-    enabled: tab === 'online',
+    enabled: tab === 'online' && Boolean(user),
   });
 
   const detailQuery = useQuery({
     queryKey: ['arcade-match-detail', selectedMatchId],
     queryFn: () => getJson<ArcadeMatchDetail>(`/arcade/matches/${selectedMatchId}`),
-    enabled: Boolean(selectedMatchId),
+    enabled: Boolean(selectedMatchId) && Boolean(user),
   });
 
   const deleteMatch = useMutation({
     mutationFn: async (id: string) => {
+      if (!user) {
+        const next = deleteGuestMatch(id);
+        setGuestMatches(next);
+        return;
+      }
       await api.delete(`/arcade/matches/${id}`);
     },
     onSuccess: () => {
+      const deletedId = deleteTarget?.id;
       setDeleteTarget(null);
-      if (selectedMatchId === deleteTarget?.id) setSelectedMatchId(null);
-      void client.invalidateQueries({ queryKey: ['arcade-matches'] });
+      if (selectedMatchId === deletedId) setSelectedMatchId(null);
+      if (guestDetail?.id === deletedId) setGuestDetail(null);
+      if (user) void client.invalidateQueries({ queryKey: ['arcade-matches'] });
       showNotice(isEn ? 'Match deleted' : '对局记录已删除');
     },
     onError: (err) => {
@@ -219,6 +231,28 @@ export function ArcadeHistoryPage() {
       showNotice(errorText(err));
     },
   });
+
+  const filteredGuestMatches: ArcadeMatchSummary[] = useMemo(
+    () =>
+      guestMatches
+        .filter((m) => gameFilter === 'all' || m.game === gameFilter)
+        .map((m) => ({
+          id: m.id,
+          game: m.game,
+          roomCode: m.roomCode,
+          winnerName: m.winnerName,
+          summary: m.summary,
+          players: m.players,
+          chatCount: m.chatLogs.length,
+          result: m.result,
+          startedAt: m.startedAt,
+          endedAt: m.endedAt,
+          canDelete: true,
+        })),
+    [gameFilter, guestMatches],
+  );
+
+  const visibleMatches = user ? (matchesQuery.data?.items ?? []) : filteredGuestMatches;
 
   const gameTitles: Record<ArcadeGameId, string> = useMemo(
     () => ({
@@ -269,7 +303,8 @@ export function ArcadeHistoryPage() {
     { id: 'invaders', title: gameTitles.invaders, record: bestScores.invaders > 0 ? t.arcadeBestBadge(bestScores.invaders) : null, plays: playCounts.invaders ?? 0 },
   ];
 
-  const detail = detailQuery.data;
+  const detail = user ? detailQuery.data : guestDetail;
+  const detailDialogOpen = user ? Boolean(selectedMatchId) : Boolean(guestDetail);
   const detailRounds: DrawGuessRound[] = Array.isArray(detail?.result?.rounds)
     ? (detail.result.rounds as DrawGuessRound[])
     : [];
@@ -363,41 +398,41 @@ export function ArcadeHistoryPage() {
                 />
               ))}
             </Stack>
-            {user ? (
-              <FormControlLabel
-                control={
-                  <Switch
-                    size="small"
-                    checked={onlyMine}
-                    onChange={(_e, checked) => {
-                      setOnlyMine(checked);
-                      setPage(1);
-                    }}
-                  />
-                }
-                label={
-                  <Typography variant="body2" color="text.secondary">
-                    {isEn ? 'Only my matches' : '只看我参与的对局'}
-                  </Typography>
-                }
-              />
+            {canAdminManage ? (
+              <Button
+                component={Link}
+                to={path('/manage/arcade')}
+                size="small"
+                variant="outlined"
+                startIcon={<AdminPanelSettingsOutlinedIcon fontSize="small" />}
+              >
+                {isEn ? 'Admin: All Matches' : '管理全部记录'}
+              </Button>
             ) : null}
           </Stack>
 
-          {matchesQuery.isPending ? <CardListSkeleton /> : null}
-          {matchesQuery.isError ? (
+          {!user ? (
+            <Alert severity="info">
+              {isEn
+                ? 'Guest mode: your online match & play records are stored strictly in this browser and are not visible on other devices. Sign in to sync records to your account.'
+                : '当前为游客模式：你的联机对局与游玩记录仅保存在当前浏览器本地，其他设备不可见；登录后将自动同步到个人账号，仅本人与管理员可见。'}
+            </Alert>
+          ) : null}
+
+          {user && matchesQuery.isPending ? <CardListSkeleton /> : null}
+          {user && matchesQuery.isError ? (
             <ErrorBlock error={matchesQuery.error} onRetry={() => void matchesQuery.refetch()} />
           ) : null}
-          {matchesQuery.data && matchesQuery.data.items.length === 0 ? (
+          {(!user || matchesQuery.data) && visibleMatches.length === 0 ? (
             <EmptyBlock>
               {isEn
                 ? 'No online matches recorded yet. Finish a Draw & Guess or Gomoku match to save it here!'
-                : '还没有联机对局记录，完成一局「你画我猜」或「五子棋」联机后会自动保存在这里！'}
+                : '还没有你的联机对局记录，完成一局「你画我猜」或「五子棋」联机后会自动保存在这里！'}
             </EmptyBlock>
           ) : null}
 
           <Stack spacing={1.5}>
-            {matchesQuery.data?.items.map((match) => (
+            {visibleMatches.map((match) => (
               <Card key={match.id} variant="outlined">
                 <CardContent sx={{ p: 2.25, '&:last-child': { pb: 2.25 } }}>
                   <Stack spacing={1.5}>
@@ -437,7 +472,13 @@ export function ArcadeHistoryPage() {
                         <Button
                           size="small"
                           variant="outlined"
-                          onClick={() => setSelectedMatchId(match.id)}
+                          onClick={() => {
+                            if (user) {
+                              setSelectedMatchId(match.id);
+                            } else {
+                              setGuestDetail(guestMatches.find((m) => m.id === match.id) ?? null);
+                            }
+                          }}
                         >
                           {match.chatCount > 0
                             ? isEn
@@ -504,7 +545,7 @@ export function ArcadeHistoryPage() {
             ))}
           </Stack>
 
-          {matchesQuery.data ? (
+          {user && matchesQuery.data ? (
             <Pager
               page={matchesQuery.data.page}
               pageSize={matchesQuery.data.pageSize}
@@ -611,8 +652,11 @@ export function ArcadeHistoryPage() {
 
       {/* Online Match Detail Dialog */}
       <Dialog
-        open={Boolean(selectedMatchId)}
-        onClose={() => setSelectedMatchId(null)}
+        open={detailDialogOpen}
+        onClose={() => {
+          setSelectedMatchId(null);
+          setGuestDetail(null);
+        }}
         maxWidth="sm"
         fullWidth
       >
@@ -624,7 +668,7 @@ export function ArcadeHistoryPage() {
               : '对局详情'}
         </DialogTitle>
         <DialogContent dividers>
-          {detailQuery.isPending ? (
+          {user && detailQuery.isPending ? (
             <Stack spacing={1.5}>
               <Skeleton variant="rounded" height={60} />
               <Skeleton variant="rounded" height={160} />
@@ -797,7 +841,12 @@ export function ArcadeHistoryPage() {
           ) : null}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setSelectedMatchId(null)}>
+          <Button
+            onClick={() => {
+              setSelectedMatchId(null);
+              setGuestDetail(null);
+            }}
+          >
             {isEn ? 'Close' : '关闭'}
           </Button>
         </DialogActions>

@@ -171,6 +171,7 @@ export function ArcadePanel() {
     queryKey: ['manage-arcade-matches', gameFilter, matchQ, matchPage],
     queryFn: () => {
       const params = new URLSearchParams({
+        scope: 'all',
         page: String(matchPage),
         pageSize: '12',
         game: gameFilter,
