@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import BoltRoundedIcon from '@mui/icons-material/BoltRounded';
+import BrushRoundedIcon from '@mui/icons-material/BrushRounded';
 import BubbleChartRoundedIcon from '@mui/icons-material/BubbleChartRounded';
 import DirectionsCarFilledRoundedIcon from '@mui/icons-material/DirectionsCarFilledRounded';
 import ExtensionRoundedIcon from '@mui/icons-material/ExtensionRounded';
@@ -49,6 +50,7 @@ export function ArcadePage() {
   const bestMemoryMoves = useArcadeStore((state) => state.bestMemoryMoves);
   const bestReactionMs = useArcadeStore((state) => state.bestReactionMs);
   const gomokuWins = useArcadeStore((state) => state.gomokuWins);
+  const drawGuessWins = useArcadeStore((state) => state.drawGuessWins);
   const sokobanCleared = useArcadeStore((state) => state.sokobanCleared);
 
   const fastestMine = [bestTimes.easy, bestTimes.medium, bestTimes.hard].find(
@@ -68,6 +70,15 @@ export function ArcadePage() {
       accent: '#EA580C',
       icon: <DirectionsCarFilledRoundedIcon sx={{ fontSize: 26 }} />,
       record: dawnBayBest != null ? t.arcadeBestFastBadge(formatLapTime(dawnBayBest)) : null,
+    },
+    {
+      id: 'draw-guess',
+      title: t.arcadeDrawGuessTitle,
+      desc: t.arcadeDrawGuessDesc,
+      genre: t.arcadeGenreParty,
+      accent: '#EC4899',
+      icon: <BrushRoundedIcon sx={{ fontSize: 26 }} />,
+      record: drawGuessWins > 0 ? t.arcadeGomokuWinsBadge(drawGuessWins) : null,
     },
     {
       id: '2048',

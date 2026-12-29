@@ -13,7 +13,8 @@ export type ArcadeGameId =
   | 'flappy'
   | 'sokoban'
   | 'invaders'
-  | 'dawn-bay';
+  | 'dawn-bay'
+  | 'draw-guess';
 
 export type ScoreGameId = '2048' | 'snake' | 'suika' | 'tetris' | 'breakout' | 'flappy' | 'invaders';
 export type MinesweeperLevel = 'easy' | 'medium' | 'hard';
@@ -26,6 +27,7 @@ type ArcadeData = {
   bestMemoryMoves: Partial<Record<MemoryLevel, number>>;
   bestReactionMs: number | null;
   gomokuWins: number;
+  drawGuessWins: number;
   sokobanCleared: number[];
   soundEnabled: boolean;
   lastPlayed: ArcadeGameId | null;
@@ -49,6 +51,7 @@ const DEFAULT_DATA: ArcadeData = {
   bestMemoryMoves: {},
   bestReactionMs: null,
   gomokuWins: 0,
+  drawGuessWins: 0,
   sokobanCleared: [],
   soundEnabled: true,
   lastPlayed: null,
@@ -68,6 +71,7 @@ const VALID_GAMES: ReadonlySet<string> = new Set<ArcadeGameId>([
   'sokoban',
   'invaders',
   'dawn-bay',
+  'draw-guess',
 ]);
 
 function readNumber(value: unknown, fallback = 0): number {
@@ -133,6 +137,7 @@ function loadArcade(): ArcadeData {
       bestMemoryMoves,
       bestReactionMs,
       gomokuWins: readNumber(raw.gomokuWins),
+      drawGuessWins: readNumber(raw.drawGuessWins),
       sokobanCleared,
       soundEnabled: typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : true,
       lastPlayed:
@@ -165,6 +170,7 @@ type ArcadeStore = ArcadeData & {
   recordMemoryMoves: (level: MemoryLevel, moves: number) => boolean;
   recordReactionMs: (ms: number) => boolean;
   recordGomokuWin: () => number;
+  recordDrawGuessWin: () => number;
   recordSokobanClear: (levelIndex: number) => boolean;
   markPlayed: (game: ArcadeGameId) => void;
   setSoundEnabled: (enabled: boolean) => void;
@@ -179,6 +185,7 @@ function snapshot(state: ArcadeStore, patch: Partial<ArcadeData>): ArcadeData {
     bestMemoryMoves: patch.bestMemoryMoves ?? state.bestMemoryMoves,
     bestReactionMs: patch.bestReactionMs !== undefined ? patch.bestReactionMs : state.bestReactionMs,
     gomokuWins: patch.gomokuWins ?? state.gomokuWins,
+    drawGuessWins: patch.drawGuessWins ?? state.drawGuessWins,
     sokobanCleared: patch.sokobanCleared ?? state.sokobanCleared,
     soundEnabled: patch.soundEnabled ?? state.soundEnabled,
     lastPlayed: patch.lastPlayed !== undefined ? patch.lastPlayed : state.lastPlayed,
@@ -236,6 +243,16 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     const next = snapshot(get(), {
       gomokuWins: nextWins,
       lastPlayed: 'gomoku',
+    });
+    saveArcade(next);
+    set(next);
+    return nextWins;
+  },
+  recordDrawGuessWin: () => {
+    const nextWins = get().drawGuessWins + 1;
+    const next = snapshot(get(), {
+      drawGuessWins: nextWins,
+      lastPlayed: 'draw-guess',
     });
     saveArcade(next);
     set(next);

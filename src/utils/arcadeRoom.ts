@@ -1,4 +1,4 @@
-export type ArcadeRoomGame = 'gomoku' | 'dawn-bay';
+export type ArcadeRoomGame = 'gomoku' | 'dawn-bay' | 'draw-guess';
 
 export type RoomPlayer = {
   id: string;

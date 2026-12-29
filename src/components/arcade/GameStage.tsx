@@ -29,6 +29,7 @@ export function GameStage({
   hint,
   controls,
   onRestart,
+  maxWidth = 820,
   children,
 }: {
   title: string;
@@ -37,6 +38,7 @@ export function GameStage({
   hint: string;
   controls?: ReactNode;
   onRestart: () => void;
+  maxWidth?: number | string;
   children: ReactNode;
 }) {
   const { t, path } = useI18n();
@@ -44,7 +46,7 @@ export function GameStage({
   const setSoundEnabled = useArcadeStore((state) => state.setSoundEnabled);
 
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 820, mx: 'auto', width: '100%' }}>
+    <Stack spacing={2.5} sx={{ maxWidth, mx: 'auto', width: '100%' }}>
       <Stack
         direction="row"
         spacing={1}
