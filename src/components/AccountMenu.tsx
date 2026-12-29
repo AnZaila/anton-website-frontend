@@ -45,7 +45,15 @@ export function AccountMenu() {
   const [pwdError, setPwdError] = useState<string | null>(null);
 
   const canManage =
-    session.has(['users:view', 'roles:view', 'menus:view', 'profile:write', 'posts:write']);
+    session.data?.roles.includes('admin') ||
+    session.has([
+      'users:view',
+      'roles:view',
+      'menus:view',
+      'profile:view',
+      'profile:write',
+      'posts:write',
+    ]);
 
   const changePassword = useMutation({
     mutationFn: async () => {

@@ -21,13 +21,13 @@ import type { AuthResponse, MenuItem } from '../../api/types';
 import { MenuGlyph } from '../../components/MenuGlyph';
 import { PageHeader } from '../../components/PageHeader';
 import { ConfirmAction } from '../../components/manage/Bits';
-import { useSession } from '../../hooks/usePermission';
+import { usePermission } from '../../hooks/usePermission';
 import { barePath, menuLabel, useI18n } from '../../i18n';
 import { setToken, useAuthToken } from '../../store/auth';
 import { showNotice } from '../../store/notice';
 import { enterGuestMode, loadPinyinForUser } from '../../store/pinyin';
 import { useTitle } from '../../utils/format';
-import { navMenus, tabOf } from '../../utils/menus';
+import { matches, navMenus, tabOf } from '../../utils/menus';
 
 function LoginGate() {
   const { locale, t, path } = useI18n();
@@ -134,10 +134,31 @@ function LoginGate() {
   );
 }
 
+const MANAGE_PERMS = [
+  'users:view',
+  'users:write',
+  'roles:view',
+  'roles:write',
+  'menus:view',
+  'menus:write',
+  'profile:view',
+  'profile:write',
+  'skills:view',
+  'skills:write',
+  'posts:write',
+  'projects:write',
+  'games:write',
+  'anime:write',
+  'places:write',
+  'resume:write',
+  'marquee:view',
+  'marquee:write',
+];
+
 export function ManageLayout() {
   const client = useQueryClient();
   const token = useAuthToken();
-  const session = useSession();
+  const session = usePermission();
   const location = useLocation();
   const { locale, t, path } = useI18n();
   const isEn = locale === 'en';
@@ -150,13 +171,21 @@ export function ManageLayout() {
   });
   const items = navMenus(menus.data?.items ?? []);
   const manageDir = items.find((item) => item.kind === 'directory' && item.path === '/manage');
-  const tabs = manageDir
-    ? items
-        .filter((item) => item.parentId === manageDir.id)
-        .sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id))
-    : [];
-  const current = manageDir ? tabOf(barePath(location.pathname), items, manageDir.id) : undefined;
-  const signedInNoManage = Boolean(token) && !menus.isPending && tabs.length === 0;
+  // Even when the top-level /manage directory is hidden (visible: false) from the navbar,
+  // still display all visible /manage/* child tabs that this account has permission to use.
+  const tabs = (
+    manageDir
+      ? items.filter((item) => item.parentId === manageDir.id)
+      : items.filter((item) => item.kind === 'menu' && item.path.startsWith('/manage/'))
+  ).sort((left, right) => left.sortOrder - right.sortOrder || left.id.localeCompare(right.id));
+  const bare = barePath(location.pathname);
+  const current = manageDir
+    ? tabOf(bare, items, manageDir.id)
+    : tabs.find((item) => matches(bare, item.path));
+  const hasManageAccess =
+    session.data?.roles.includes('admin') || session.has(MANAGE_PERMS) || tabs.length > 0;
+  const signedInNoManage =
+    Boolean(token) && !session.isPending && !menus.isPending && !hasManageAccess;
 
   return (
     <>

@@ -60,11 +60,13 @@ export function PinyinLayout() {
 
   const visibleMenus = navMenus(menus.data?.items ?? []);
   const pinyinDir = visibleMenus.find((m) => m.kind === 'directory' && m.path === '/pinyin');
-  const dynamicChildren = pinyinDir
-    ? visibleMenus
-        .filter((m) => m.parentId === pinyinDir.id)
-        .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
-    : [];
+  const dynamicChildren = (
+    pinyinDir
+      ? visibleMenus.filter((m) => m.parentId === pinyinDir.id)
+      : visibleMenus.filter(
+          (m) => m.kind === 'menu' && (m.path === '/pinyin' || m.path.startsWith('/pinyin/')),
+        )
+  ).sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
 
   const tabs =
     dynamicChildren.length > 0
@@ -133,32 +135,37 @@ export function PinyinLayout() {
   return (
     <Stack spacing={3}>
       <PageHeader
-        title={isEn ? 'Pinyin' : '拼音'}
+        title={isEn ? "Pinyin" : "拼音"}
         subtitle={
           isEn
-            ? 'Structured tones, listening dictation, and keyboard typing for adult beginners.'
-            : '面向零基础成人的系统拼读、听音写拼音与键盘打字训练。'
+            ? "My girlfriend mentioned that she wasn't very good at Pinyin, so I created this module specifically for her—a systematic training program for adults with zero prior knowledge, covering Pinyin pronunciation, transcribing sounds into Pinyin, and typing on a keyboard."
+            : "女朋友说自己拼音不好，于是我专门做了这个模块，面向零基础成人的系统拼读、听音写拼音与键盘打字训练。"
         }
         action={
-          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ flexWrap: "wrap", alignItems: "center" }}
+          >
             <Chip
               size="small"
               variant="outlined"
               clickable
               icon={<RecordVoiceOverOutlinedIcon fontSize="small" />}
               label={
-                voice === 'xiaoxiao'
+                voice === "xiaoxiao"
                   ? isEn
-                    ? 'Voice: Xiaoxiao'
-                    : '女声 · 晓晓'
+                    ? "Voice: Xiaoxiao"
+                    : "女声 · 晓晓"
                   : isEn
-                    ? 'Voice: Yunxi'
-                    : '男声 · 云希'
+                    ? "Voice: Yunxi"
+                    : "男声 · 云希"
               }
               onClick={() => {
-                const next = voice === 'xiaoxiao' ? 'yunxi' : 'xiaoxiao';
+                const next = voice === "xiaoxiao" ? "yunxi" : "xiaoxiao";
                 setVoice(next);
-                speakMandarin('你好', { voice: next });
+                speakMandarin("你好", { voice: next });
               }}
             />
             <Chip
@@ -166,14 +173,14 @@ export function PinyinLayout() {
               variant="outlined"
               icon={<StarOutlineOutlinedIcon fontSize="small" />}
               label={`${xp} XP`}
-              sx={{ fontFamily: 'var(--font-mono)' }}
+              sx={{ fontFamily: "var(--font-mono)" }}
             />
             <Chip
               size="small"
               variant="outlined"
               icon={<LocalFireDepartmentOutlinedIcon fontSize="small" />}
               label={isEn ? `${streakDays}d` : `${streakDays} 天`}
-              sx={{ fontFamily: 'var(--font-mono)' }}
+              sx={{ fontFamily: "var(--font-mono)" }}
             />
             {syncChip}
           </Stack>
@@ -191,11 +198,16 @@ export function PinyinLayout() {
                 disabled={importingGuest}
                 onClick={() => {
                   void importGuestProgressToAccount().then((ok) => {
-                    if (ok) showNotice(isEn ? 'Guest progress merged' : '访客本地进度已合并到当前账号');
+                    if (ok)
+                      showNotice(
+                        isEn
+                          ? "Guest progress merged"
+                          : "访客本地进度已合并到当前账号",
+                      );
                   });
                 }}
               >
-                {isEn ? 'Merge into account' : '合并到当前账号'}
+                {isEn ? "Merge into account" : "合并到当前账号"}
               </Button>
               <Button
                 size="small"
@@ -203,10 +215,14 @@ export function PinyinLayout() {
                 disabled={importingGuest}
                 onClick={() => {
                   dismissGuestProgress();
-                  showNotice(isEn ? 'Guest local cache cleared' : '已忽略并清空本地访客进度');
+                  showNotice(
+                    isEn
+                      ? "Guest local cache cleared"
+                      : "已忽略并清空本地访客进度",
+                  );
                 }}
               >
-                {isEn ? 'Ignore' : '忽略'}
+                {isEn ? "Ignore" : "忽略"}
               </Button>
             </Stack>
           }
@@ -219,10 +235,10 @@ export function PinyinLayout() {
 
       <Tabs
         value={activeTab}
-        aria-label={isEn ? 'Pinyin sections' : '拼音学习分区'}
+        aria-label={isEn ? "Pinyin sections" : "拼音学习分区"}
         variant="scrollable"
         scrollButtons="auto"
-        sx={{ borderBottom: 1, borderColor: 'divider', mt: '8px !important' }}
+        sx={{ borderBottom: 1, borderColor: "divider", mt: "8px !important" }}
       >
         {tabs.map((item) => (
           <Tab
@@ -233,8 +249,12 @@ export function PinyinLayout() {
             icon={<MenuGlyph name={item.icon} />}
             iconPosition="start"
             label={
-              item.path === '/pinyin/mistakes' && mistakeCount > 0 ? (
-                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+              item.path === "/pinyin/mistakes" && mistakeCount > 0 ? (
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  sx={{ alignItems: "center" }}
+                >
                   <span>{item.label}</span>
                   <Box
                     component="span"
@@ -242,11 +262,11 @@ export function PinyinLayout() {
                       px: 0.75,
                       py: 0.1,
                       borderRadius: 999,
-                      fontSize: '0.72rem',
-                      fontFamily: 'var(--font-mono)',
+                      fontSize: "0.72rem",
+                      fontFamily: "var(--font-mono)",
                       fontWeight: 700,
-                      bgcolor: 'error.main',
-                      color: 'error.contrastText',
+                      bgcolor: "error.main",
+                      color: "error.contrastText",
                       lineHeight: 1.4,
                     }}
                   >
