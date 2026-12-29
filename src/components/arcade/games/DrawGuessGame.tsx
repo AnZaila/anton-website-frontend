@@ -39,9 +39,11 @@ import { playArcadeSound } from '../../../utils/arcadeAudio';
 import {
   ArcadeRoomClient,
   type ArcadeServerMessage,
+  type RoomPlayer,
   type RoomState,
 } from '../../../utils/arcadeRoom';
 import { fireCelebration } from '../../../utils/confetti';
+import { UserGeneratedAvatar } from '../../ColorAvatar';
 import { GameStage } from '../GameStage';
 import {
   isGuessMatch,
@@ -140,6 +142,26 @@ function redrawCanvas(canvas: HTMLCanvasElement | null, strokes: Stroke[]) {
   for (const s of strokes) {
     drawStrokeOnCtx(ctx, s);
   }
+}
+
+function PlayerAvatar({ player, size = 26 }: { player: RoomPlayer; size?: number }) {
+  const username = typeof player.meta?.username === 'string' ? player.meta.username : '';
+  const avatarConfig = typeof player.meta?.avatarConfig === 'string' ? player.meta.avatarConfig : '';
+  if (username) {
+    return (
+      <UserGeneratedAvatar
+        username={username}
+        avatarConfig={avatarConfig}
+        size={size}
+        circle
+      />
+    );
+  }
+  return (
+    <Avatar sx={{ width: size, height: size, fontSize: '0.72rem', fontWeight: 700, flexShrink: 0 }}>
+      {player.name.slice(0, 1).toUpperCase()}
+    </Avatar>
+  );
 }
 
 export default function DrawGuessGame() {
@@ -768,6 +790,15 @@ export default function DrawGuessGame() {
     return clientRef.current;
   }, [handleWsMessage, t.arcadeOnlineErrConnect]);
 
+  const buildPlayerMeta = useCallback(() => {
+    const user = session.data?.user;
+    if (!user) return {};
+    return {
+      username: user.username,
+      avatarConfig: user.avatarConfig ?? '',
+    };
+  }, [session.data?.user]);
+
   const handleCreateRoom = useCallback(async () => {
     setRoomError(null);
     setConnecting(true);
@@ -777,12 +808,13 @@ export default function DrawGuessGame() {
         type: 'create',
         game: 'draw-guess',
         name: nickname.trim() || defaultName,
+        playerMeta: buildPlayerMeta(),
       });
     } catch {
       setConnecting(false);
       setRoomError(t.arcadeOnlineErrConnect);
     }
-  }, [defaultName, ensureClient, nickname, t.arcadeOnlineErrConnect]);
+  }, [buildPlayerMeta, defaultName, ensureClient, nickname, t.arcadeOnlineErrConnect]);
 
   const handleJoinRoom = useCallback(
     async (explicitCode?: string) => {
@@ -800,14 +832,28 @@ export default function DrawGuessGame() {
           game: 'draw-guess',
           code,
           name: nickname.trim() || defaultName,
+          playerMeta: buildPlayerMeta(),
         });
       } catch {
         setConnecting(false);
         setRoomError(t.arcadeOnlineErrConnect);
       }
     },
-    [defaultName, ensureClient, joinCode, nickname, t.arcadeOnlineErrCode, t.arcadeOnlineErrConnect],
+    [buildPlayerMeta, defaultName, ensureClient, joinCode, nickname, t.arcadeOnlineErrCode, t.arcadeOnlineErrConnect],
   );
+
+  // Sync logged-in user's avatar & username if session resolves after auto-joining a room
+  useEffect(() => {
+    const user = session.data?.user;
+    if (!room || !user) return;
+    clientRef.current?.sendFast({
+      type: 'update_player',
+      meta: {
+        username: user.username,
+        avatarConfig: user.avatarConfig ?? '',
+      },
+    });
+  }, [room?.code, session.data?.user?.username, session.data?.user?.avatarConfig]);
 
   // Auto-join if ?room=XXXXXX present in URL
   useEffect(() => {
@@ -1455,6 +1501,7 @@ export default function DrawGuessGame() {
                                 <Typography sx={{ fontFamily: 'var(--font-mono)', fontWeight: 700, minWidth: 22 }}>
                                   #{idx + 1}
                                 </Typography>
+                                <PlayerAvatar player={pl} size={24} />
                                 <Typography sx={{ fontWeight: 600 }}>{pl.name}</Typography>
                               </Stack>
                               <Typography color="primary.main" sx={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
@@ -1609,9 +1656,7 @@ export default function DrawGuessGame() {
                             }}
                           >
                             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
-                              <Avatar sx={{ width: 24, height: 24, fontSize: '0.72rem', fontWeight: 700 }}>
-                                {pl.name.slice(0, 1).toUpperCase()}
-                              </Avatar>
+                              <PlayerAvatar player={pl} size={26} />
                               <Typography variant="body2" noWrap sx={{ fontWeight: pl.id === room.selfId ? 700 : 500 }}>
                                 {pl.name}
                                 {pl.id === room.selfId ? (isEn ? ' (You)' : ' (我)') : ''}
