@@ -22,7 +22,7 @@ import type { AuthResponse } from '../api/types';
 import { useSession } from '../hooks/usePermission';
 import { useI18n } from '../i18n';
 import { setToken } from '../store/auth';
-import { syncPinyinWithCloud } from '../store/pinyin';
+import { loadPinyinForUser } from '../store/pinyin';
 import { useTitle } from '../utils/format';
 
 export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'register' }) {
@@ -61,7 +61,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'r
     setError(null);
     setToken(res.token);
     await Promise.all([
-      syncPinyinWithCloud(),
+      res.user ? loadPinyinForUser(res.user.id) : Promise.resolve(),
       client.invalidateQueries({ queryKey: ['menus'] }),
       client.invalidateQueries({ queryKey: ['session'] }),
     ]);
@@ -215,21 +215,28 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'r
             sx={{ borderBottom: 1, borderColor: 'divider' }}
           >
             <Tab value="login" label={isEn ? 'Sign In' : '登录'} />
-            <Tab
-              value="register"
-              label={isEn ? 'Register' : '注册'}
-              disabled={!registrationEnabled && defaultMode !== 'register'}
-            />
+            <Tab value="register" label={isEn ? 'Register' : '注册'} />
           </Tabs>
 
           {mode === 'register' && !registrationEnabled ? (
-            <Alert severity="info">
-              {isEn
-                ? 'New account registration is currently turned off by the site administrator.'
-                : '管理员当前已关闭新用户注册功能，请使用已有账号登录。'}
-            </Alert>
-          ) : null}
-
+            <Stack spacing={2}>
+              <Alert severity="info">
+                {isEn
+                  ? 'New account registration is currently paused by the administrator. Please sign in with an existing account or contact the site owner.'
+                  : '当前已暂停新用户注册，请联系管理员开通，或切换到「登录」使用已有账号。'}
+              </Alert>
+              <Button
+                variant="outlined"
+                fullWidth
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                }}
+              >
+                {isEn ? 'Back to Sign In' : '返回登录'}
+              </Button>
+            </Stack>
+          ) : (
           <Stack component="form" spacing={2} onSubmit={handleSubmit}>
             <TextField
               fullWidth
@@ -303,7 +310,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'r
                 busy ||
                 !username.trim() ||
                 !password ||
-                (mode === 'register' && (!registrationEnabled || !confirmPassword))
+                (mode === 'register' && !confirmPassword)
               }
             >
               {mode === 'register'
@@ -315,6 +322,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'r
                   : '登录'}
             </Button>
           </Stack>
+          )}
         </Stack>
       </CardContent>
     </Card>
