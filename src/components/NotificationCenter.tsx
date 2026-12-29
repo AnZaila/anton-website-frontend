@@ -131,12 +131,10 @@ export function NotificationRow({
   item,
   compact = false,
   onOpen,
-  onDismiss,
 }: {
   item: NotificationItem;
   compact?: boolean;
   onOpen: (item: NotificationItem) => void;
-  onDismiss?: (id: string) => void;
 }) {
   const { locale, path } = useI18n();
   const isEn = locale === 'en';
@@ -171,7 +169,6 @@ export function NotificationRow({
             ),
         '&:hover': {
           bgcolor: alpha(theme.palette.text.primary, theme.palette.mode === 'dark' ? 0.06 : 0.04),
-          '& .notif-dismiss-btn': { opacity: 1 },
         },
       })}
     >
@@ -303,31 +300,6 @@ export function NotificationRow({
           </Box>
         )
       ) : null}
-
-      {onDismiss ? (
-        <IconButton
-          className="notif-dismiss-btn"
-          size="small"
-          aria-label={isEn ? 'Dismiss' : '移除通知'}
-          onClick={(e) => {
-            e.stopPropagation();
-            onDismiss(item.id);
-          }}
-          sx={{
-            position: 'absolute',
-            top: 4,
-            right: 4,
-            p: 0.35,
-            opacity: 0,
-            transition: 'opacity 140ms ease',
-            bgcolor: 'background.paper',
-            boxShadow: 1,
-            '&:hover': { bgcolor: 'action.hover' },
-          }}
-        >
-          <CloseRoundedIcon sx={{ fontSize: 13 }} />
-        </IconButton>
-      ) : null}
     </Box>
   );
 }
@@ -414,16 +386,6 @@ export function NotificationCenter() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['notifications'] });
       showNotice(isEn ? 'Marked as read' : '已全部标为已读');
-    },
-    onError: (err) => showNotice(errorText(err)),
-  });
-
-  const dismissMutation = useMutation({
-    mutationFn: async (id: string) => {
-      await api.delete(`/notifications/${id}`);
-    },
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: (err) => showNotice(errorText(err)),
   });
@@ -635,7 +597,6 @@ export function NotificationCenter() {
                   item={item}
                   compact
                   onOpen={handleOpenNotification}
-                  onDismiss={(id) => dismissMutation.mutate(id)}
                 />
               ))}
             </Stack>

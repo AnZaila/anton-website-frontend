@@ -72,16 +72,6 @@ export function NotificationsPage() {
     onError: (err) => showNotice(errorText(err)),
   });
 
-  const dismiss = useMutation({
-    mutationFn: async (id: string) => {
-      await api.delete(`/notifications/${id}`);
-    },
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['notifications'] });
-    },
-    onError: (err) => showNotice(errorText(err)),
-  });
-
   if (!session.isPending && !user) {
     return (
       <Card variant="outlined" sx={{ maxWidth: 460, mx: 'auto', my: { xs: 4, sm: 8 } }}>
@@ -175,7 +165,6 @@ export function NotificationsPage() {
                     key={item.id}
                     item={item}
                     onOpen={handleOpen}
-                    onDismiss={(id) => dismiss.mutate(id)}
                   />
                 ))}
               </Stack>
