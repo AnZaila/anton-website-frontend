@@ -11,7 +11,7 @@ import TextField from '@mui/material/TextField';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
-import type { Page, Post } from '../../api/types';
+import type { Page, Post, Profile } from '../../api/types';
 import { RichTextEditor } from '../../components/RichTextEditor';
 import { SearchField } from '../../components/SearchField';
 import { ConfirmDelete, ImageField } from '../../components/manage/Bits';
@@ -19,6 +19,7 @@ import { RecordList } from '../../components/manage/RecordList';
 import { ManageEditorSkeleton } from '../../components/Skeletons';
 import { Can } from '../../components/Can';
 import { ErrorBlock } from '../../components/StateView';
+import { useSession } from '../../hooks/usePermission';
 import { useI18n } from '../../i18n';
 import { showNotice } from '../../store/notice';
 
@@ -49,6 +50,16 @@ function fromPost(post: Post): Draft {
 export function PostsPanel() {
   const { t } = useI18n();
   const client = useQueryClient();
+  const session = useSession();
+  const siteProfile = useQuery({
+    queryKey: ['profile'],
+    queryFn: () => getJson<Profile>('/profile'),
+    staleTime: 10 * 60 * 1000,
+  });
+  const siteName = siteProfile.data?.name || t.siteName;
+  const authorNickname =
+    session.data?.user?.displayName || session.data?.user?.username || siteName;
+  const watermarkText = `${siteName}·@${authorNickname}`;
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [tag, setTag] = useState('');
@@ -222,7 +233,13 @@ export function PostsPanel() {
         {editing !== null && detail.data?.id !== editing ? (
           <Skeleton variant="rounded" height={320} />
         ) : (
-          <RichTextEditor key={key} label={t.body} value={form.content} onChange={(content) => patch({ ...form, content })} />
+          <RichTextEditor
+            key={key}
+            label={t.body}
+            value={form.content}
+            watermarkText={watermarkText}
+            onChange={(content) => patch({ ...form, content })}
+          />
         )}
         <ImageField url={form.coverUrl} onChange={(coverUrl) => patch({ ...form, coverUrl })} />
         <FormControlLabel

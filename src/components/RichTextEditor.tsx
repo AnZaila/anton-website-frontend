@@ -26,9 +26,11 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import ListSubheader from '@mui/material/ListSubheader';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
@@ -46,6 +48,7 @@ import { useI18n } from '../i18n';
 import { openLightboxFromContainer } from '../store/lightbox';
 import { CodeBlock, codeLanguages, highlightCodeBlocks } from '../utils/codeHighlight';
 import { looksLikeHtml, normalizeHref, sanitizeRichHtml, toEditorHtml } from '../utils/richText';
+import { addImageWatermark } from '../utils/watermarkImage';
 import { Markdown } from './Markdown';
 
 export function RichText({ text }: { text: string }) {
@@ -69,12 +72,15 @@ export function RichTextEditor({
   label,
   value,
   onChange,
+  watermarkText,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  watermarkText?: string;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const isEn = locale === 'en';
   const selection = useRef<{ from: number; to: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -84,6 +90,7 @@ export function RichTextEditor({
   const [imageError, setImageError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
+  const [applyWatermark, setApplyWatermark] = useState(true);
   const [codeAnchor, setCodeAnchor] = useState<HTMLElement | null>(null);
   const editor = useEditor({
     immediatelyRender: true,
@@ -183,7 +190,11 @@ export function RichTextEditor({
       const file = files[index];
       setUploadProgress(t.uploadingProgress(index + 1, files.length));
       try {
-        const src = await uploadImage(file);
+        const ready =
+          watermarkText && applyWatermark
+            ? await addImageWatermark(file, watermarkText)
+            : file;
+        const src = await uploadImage(ready);
         editor.chain().focus().insertContent({ type: 'image', attrs: { src, alt: file.name } }).run();
       } catch (err) {
         failed.push(file.name);
@@ -364,6 +375,23 @@ export function RichTextEditor({
             sx={{ mt: 1 }}
           />
           <Box sx={{ mt: 1, color: 'text.secondary', fontSize: 13 }}>{t.uploadMany}</Box>
+          {watermarkText ? (
+            <FormControlLabel
+              sx={{ mt: 1 }}
+              control={
+                <Switch
+                  size="small"
+                  checked={applyWatermark}
+                  onChange={(_e, checked) => setApplyWatermark(checked)}
+                />
+              }
+              label={
+                <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }}>
+                  {isEn ? `Add watermark: ${watermarkText}` : `自动添加水印：${watermarkText}`}
+                </Box>
+              }
+            />
+          ) : null}
           {imageError ? <Alert severity="error" sx={{ mt: 2 }}>{imageError}</Alert> : null}
         </DialogContent>
         <DialogActions>
