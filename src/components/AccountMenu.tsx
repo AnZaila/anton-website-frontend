@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
-import LoginOutlinedIcon from '@mui/icons-material/LoginOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined';
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
@@ -83,11 +82,10 @@ export function AccountMenu() {
         to={`${path('/login')}${nextParam}`}
         size="small"
         variant="outlined"
-        startIcon={<LoginOutlinedIcon fontSize="small" />}
         sx={{
           ml: 0.5,
           borderRadius: 999,
-          px: 1.5,
+          px: 1.75,
           minHeight: 34,
           whiteSpace: 'nowrap',
           flexShrink: 0,
