@@ -40,7 +40,7 @@ import { useSession } from '../hooks/usePermission';
 import { useWeather } from '../hooks/useWeather';
 import { barePath, localizedPath, menuLabel, switchedPath, useI18n, type Locale } from '../i18n';
 import { isReducedMotion, useAppearanceStore } from '../store/appearance';
-import { syncPinyinWithCloud } from '../store/pinyin';
+import { enterGuestMode, loadPinyinForUser } from '../store/pinyin';
 import { childMenus, currentItem, navMenus, sameBranch } from '../utils/menus';
 import { cacheSunTimes, isSolarDaytime } from '../utils/weather';
 
@@ -242,16 +242,18 @@ export function SiteShell() {
     staleTime: 5 * 60 * 1000,
   });
   const session = useSession();
-  const syncedUserRef = useRef<string | null>(null);
+  const syncedUserRef = useRef<string | null | undefined>(undefined);
   useEffect(() => {
+    if (session.isPending) return;
     const uid = session.data?.user?.id ?? null;
-    if (uid && syncedUserRef.current !== uid) {
-      syncedUserRef.current = uid;
-      void syncPinyinWithCloud();
-    } else if (!uid) {
-      syncedUserRef.current = null;
+    if (syncedUserRef.current === uid) return;
+    syncedUserRef.current = uid;
+    if (uid) {
+      void loadPinyinForUser(uid);
+    } else {
+      enterGuestMode();
     }
-  }, [session.data?.user?.id]);
+  }, [session.isPending, session.data?.user?.id]);
   const name = profile.data?.name || t.siteName;
   const logo = siteLogo(profile.data);
   const items = navMenus(menus.data?.items ?? []);

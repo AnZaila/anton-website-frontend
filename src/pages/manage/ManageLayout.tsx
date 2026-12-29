@@ -25,7 +25,7 @@ import { useSession } from '../../hooks/usePermission';
 import { barePath, menuLabel, useI18n } from '../../i18n';
 import { setToken, useAuthToken } from '../../store/auth';
 import { showNotice } from '../../store/notice';
-import { syncPinyinWithCloud } from '../../store/pinyin';
+import { enterGuestMode, loadPinyinForUser } from '../../store/pinyin';
 import { useTitle } from '../../utils/format';
 import { navMenus, tabOf } from '../../utils/menus';
 
@@ -53,7 +53,7 @@ function LoginGate() {
     onSuccess: async (data) => {
       setError(null);
       setToken(data.token);
-      await syncPinyinWithCloud();
+      if (data.user) await loadPinyinForUser(data.user.id);
       void client.invalidateQueries({ queryKey: ['menus'] });
       void client.invalidateQueries({ queryKey: ['session'] });
     },
@@ -243,6 +243,7 @@ export function ManageLayout() {
         onConfirm={() => {
           setConfirmLogout(false);
           setToken(null);
+          enterGuestMode();
           void client.invalidateQueries({ queryKey: ['menus'] });
           void client.invalidateQueries({ queryKey: ['session'] });
           showNotice(t.loggedOut);

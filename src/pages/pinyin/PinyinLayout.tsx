@@ -4,7 +4,9 @@ import CloudSyncOutlinedIcon from '@mui/icons-material/CloudSyncOutlined';
 import LocalFireDepartmentOutlinedIcon from '@mui/icons-material/LocalFireDepartmentOutlined';
 import RecordVoiceOverOutlinedIcon from '@mui/icons-material/RecordVoiceOverOutlined';
 import StarOutlineOutlinedIcon from '@mui/icons-material/StarOutlineOutlined';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
@@ -18,7 +20,12 @@ import { MenuGlyph } from '../../components/MenuGlyph';
 import { PageHeader } from '../../components/PageHeader';
 import { useSession } from '../../hooks/usePermission';
 import { barePath, menuLabel, useI18n } from '../../i18n';
-import { usePinyinStore } from '../../store/pinyin';
+import { showNotice } from '../../store/notice';
+import {
+  dismissGuestProgress,
+  importGuestProgressToAccount,
+  usePinyinStore,
+} from '../../store/pinyin';
 import { navMenus } from '../../utils/menus';
 import { speakMandarin, usePinyinVoiceStore } from '../../utils/pinyin/audio';
 
@@ -39,6 +46,9 @@ export function PinyinLayout() {
   const streakDays = usePinyinStore((s) => s.streakDays);
   const mistakeCount = usePinyinStore((s) => s.mistakes.length);
   const syncStatus = usePinyinStore((s) => s.syncStatus);
+  const hasGuestProgressToImport = usePinyinStore((s) => s.hasGuestProgressToImport);
+  const guestSummary = usePinyinStore((s) => s.guestSummary);
+  const importingGuest = usePinyinStore((s) => s.importingGuest);
   const voice = usePinyinVoiceStore((s) => s.voice);
   const setVoice = usePinyinVoiceStore((s) => s.setVoice);
 
@@ -169,6 +179,43 @@ export function PinyinLayout() {
           </Stack>
         }
       />
+
+      {signedIn && hasGuestProgressToImport && guestSummary ? (
+        <Alert
+          severity="info"
+          action={
+            <Stack direction="row" spacing={1}>
+              <Button
+                size="small"
+                variant="contained"
+                disabled={importingGuest}
+                onClick={() => {
+                  void importGuestProgressToAccount().then((ok) => {
+                    if (ok) showNotice(isEn ? 'Guest progress merged' : '访客本地进度已合并到当前账号');
+                  });
+                }}
+              >
+                {isEn ? 'Merge into account' : '合并到当前账号'}
+              </Button>
+              <Button
+                size="small"
+                color="inherit"
+                disabled={importingGuest}
+                onClick={() => {
+                  dismissGuestProgress();
+                  showNotice(isEn ? 'Guest local cache cleared' : '已忽略并清空本地访客进度');
+                }}
+              >
+                {isEn ? 'Ignore' : '忽略'}
+              </Button>
+            </Stack>
+          }
+        >
+          {isEn
+            ? `Found unsynced guest progress on this device (${guestSummary.lessons} lessons · ${guestSummary.xp} XP). Merge it into your current account?`
+            : `检测到本设备有未登录时的本地学习进度（${guestSummary.lessons} 课 · ${guestSummary.xp} XP），是否合并到当前账号？`}
+        </Alert>
+      ) : null}
 
       <Tabs
         value={activeTab}

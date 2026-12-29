@@ -37,9 +37,18 @@ export type PinyinProgressData = {
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';
 
+export type GuestProgressSummary = {
+  lessons: number;
+  xp: number;
+};
+
 type PinyinStoreState = PinyinProgressData & {
+  ownerUserId: string | null;
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
+  hasGuestProgressToImport: boolean;
+  guestSummary: GuestProgressSummary | null;
+  importingGuest: boolean;
   completeLesson: (lessonId: string, score: number, xpEarned: number, symbolIds?: string[]) => void;
   toggleMasteredSymbol: (symbolId: string) => void;
   recordListenResult: (params: {
@@ -52,11 +61,15 @@ type PinyinStoreState = PinyinProgressData & {
   }) => void;
   recordTypingSession: (wpm: number, acc: number, xpEarned?: number) => void;
   removeMistake: (key: string) => void;
-  applyRemote: (data: PinyinProgressData, updatedAt?: string) => void;
   setSyncStatus: (status: SyncStatus, updatedAt?: string | null) => void;
 };
 
-const STORAGE_KEY = 'anton-pinyin-progress-v1';
+const GUEST_STORAGE_KEY = 'anton-pinyin-progress-guest';
+const LEGACY_STORAGE_KEY = 'anton-pinyin-progress-v1';
+
+function userStorageKey(userId: string): string {
+  return `anton-pinyin-progress-user:${userId}`;
+}
 
 function emptyData(): PinyinProgressData {
   return {
@@ -74,10 +87,9 @@ function emptyData(): PinyinProgressData {
   };
 }
 
-function loadLocal(): PinyinProgressData {
+function parseProgress(raw: string | null): PinyinProgressData {
+  if (!raw) return emptyData();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return emptyData();
     const parsed = JSON.parse(raw) as Partial<PinyinProgressData>;
     return {
       completedLessons: Array.isArray(parsed.completedLessons) ? parsed.completedLessons : [],
@@ -92,6 +104,61 @@ function loadLocal(): PinyinProgressData {
       streakDays: typeof parsed.streakDays === 'number' ? parsed.streakDays : 0,
       lastStudyDate: typeof parsed.lastStudyDate === 'string' ? parsed.lastStudyDate : '',
     };
+  } catch {
+    return emptyData();
+  }
+}
+
+function hasMeaningfulProgress(data: PinyinProgressData): boolean {
+  return (
+    data.xp > 0 ||
+    data.completedLessons.length > 0 ||
+    data.masteredSymbols.length > 0 ||
+    data.listenTotal > 0 ||
+    data.typingSessions > 0 ||
+    data.mistakes.length > 0
+  );
+}
+
+function readGuestStorage(): PinyinProgressData {
+  try {
+    const guestRaw = localStorage.getItem(GUEST_STORAGE_KEY);
+    if (guestRaw) return parseProgress(guestRaw);
+    // Clean up legacy shared key: only migrate if user is currently signed out
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      if (!getToken()) {
+        localStorage.setItem(GUEST_STORAGE_KEY, legacyRaw);
+        return parseProgress(legacyRaw);
+      }
+    }
+    return emptyData();
+  } catch {
+    return emptyData();
+  }
+}
+
+function writeStorage(key: string, data: PinyinProgressData) {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearGuestStorage() {
+  try {
+    localStorage.removeItem(GUEST_STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function readUserStorage(userId: string): PinyinProgressData {
+  try {
+    return parseProgress(localStorage.getItem(userStorageKey(userId)));
   } catch {
     return emptyData();
   }
@@ -113,11 +180,12 @@ function extractData(state: PinyinStoreState): PinyinProgressData {
   };
 }
 
-function saveLocal(data: PinyinProgressData) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch {
-    // ignore storage quota failures
+function persistForCurrentOwner(state: PinyinStoreState) {
+  const data = extractData(state);
+  if (state.ownerUserId) {
+    writeStorage(userStorageKey(state.ownerUserId), data);
+  } else {
+    writeStorage(GUEST_STORAGE_KEY, data);
   }
 }
 
@@ -142,57 +210,167 @@ function nextStreak(prevDate: string, prevStreak: number): { lastStudyDate: stri
 }
 
 let pushTimer: number | null = null;
+let loadSeq = 0;
+
+function cancelPendingPush() {
+  if (pushTimer !== null) {
+    window.clearTimeout(pushTimer);
+    pushTimer = null;
+  }
+}
 
 function scheduleCloudPush() {
-  if (!getToken()) {
+  const { ownerUserId } = usePinyinStore.getState();
+  if (!ownerUserId || !getToken()) {
     usePinyinStore.getState().setSyncStatus('local');
     return;
   }
-  if (pushTimer !== null) window.clearTimeout(pushTimer);
+  cancelPendingPush();
   usePinyinStore.getState().setSyncStatus('syncing');
+  const targetOwner = ownerUserId;
   pushTimer = window.setTimeout(() => {
     pushTimer = null;
-    if (!getToken()) {
-      usePinyinStore.getState().setSyncStatus('local');
-      return;
-    }
-    const payload = extractData(usePinyinStore.getState());
+    const cur = usePinyinStore.getState();
+    // Guard against account switch or logout while debounce timer was pending
+    if (cur.ownerUserId !== targetOwner || !getToken()) return;
+    const payload = extractData(cur);
     void api
       .put<PinyinProgressData & { updatedAt?: string }>('/pinyin/progress', payload)
       .then(({ data }) => {
+        if (usePinyinStore.getState().ownerUserId !== targetOwner) return;
         usePinyinStore.getState().setSyncStatus('synced', data.updatedAt ?? new Date().toISOString());
       })
       .catch(() => {
+        if (usePinyinStore.getState().ownerUserId !== targetOwner) return;
         usePinyinStore.getState().setSyncStatus('error');
       });
   }, 600);
 }
 
-export async function syncPinyinWithCloud(): Promise<void> {
-  if (!getToken()) {
-    usePinyinStore.getState().setSyncStatus('local');
+/**
+ * Switch store back to isolated guest mode (called on logout or when unauthenticated).
+ * Never retains any previously logged-in user's data.
+ */
+export function enterGuestMode(): void {
+  cancelPendingPush();
+  loadSeq += 1;
+  const guestData = readGuestStorage();
+  usePinyinStore.setState({
+    ...guestData,
+    ownerUserId: null,
+    syncStatus: 'local',
+    lastSyncedAt: null,
+    hasGuestProgressToImport: false,
+    guestSummary: null,
+    importingGuest: false,
+  });
+}
+
+/**
+ * Pull ONLY the logged-in user's own cloud progress (GET /api/pinyin/progress).
+ * NEVER auto-pushes local guest data into the account; instead flags an opt-in import prompt
+ * if isolated guest storage has unsaved local progress.
+ */
+export async function loadPinyinForUser(userId: string): Promise<void> {
+  if (!userId || !getToken()) {
+    enterGuestMode();
     return;
   }
-  usePinyinStore.getState().setSyncStatus('syncing');
+  cancelPendingPush();
+  const seq = ++loadSeq;
+  const cachedUserData = readUserStorage(userId);
+  const guestData = readGuestStorage();
+  const guestHasData = hasMeaningfulProgress(guestData);
+
+  usePinyinStore.setState({
+    ...cachedUserData,
+    ownerUserId: userId,
+    syncStatus: 'syncing',
+    hasGuestProgressToImport: guestHasData,
+    guestSummary: guestHasData
+      ? { lessons: guestData.completedLessons.length, xp: guestData.xp }
+      : null,
+    importingGuest: false,
+  });
+
   try {
-    const payload = extractData(usePinyinStore.getState());
-    const { data } = await api.post<PinyinProgressData & { updatedAt?: string }>(
-      '/pinyin/progress/sync',
-      payload,
-    );
+    const { data } = await api.get<PinyinProgressData & { updatedAt?: string }>('/pinyin/progress');
+    if (seq !== loadSeq || usePinyinStore.getState().ownerUserId !== userId) return;
     const { updatedAt, ...rest } = data;
-    usePinyinStore.getState().applyRemote(rest, updatedAt);
+    writeStorage(userStorageKey(userId), rest);
+    usePinyinStore.setState({
+      ...rest,
+      ownerUserId: userId,
+      syncStatus: 'synced',
+      lastSyncedAt: updatedAt ?? new Date().toISOString(),
+    });
   } catch {
+    if (seq !== loadSeq || usePinyinStore.getState().ownerUserId !== userId) return;
     usePinyinStore.getState().setSyncStatus('error');
   }
 }
 
-const initial = loadLocal();
+/**
+ * Explicitly opt-in: merge the isolated guest localStorage snapshot into the CURRENT user's cloud account,
+ * then immediately clear guest storage so it can never be imported into another account.
+ */
+export async function importGuestProgressToAccount(): Promise<boolean> {
+  const { ownerUserId } = usePinyinStore.getState();
+  if (!ownerUserId || !getToken()) return false;
+  const guestData = readGuestStorage();
+  if (!hasMeaningfulProgress(guestData)) {
+    clearGuestStorage();
+    usePinyinStore.setState({ hasGuestProgressToImport: false, guestSummary: null });
+    return false;
+  }
+
+  usePinyinStore.setState({ importingGuest: true, syncStatus: 'syncing' });
+  try {
+    const { data } = await api.post<PinyinProgressData & { updatedAt?: string }>(
+      '/pinyin/progress/sync',
+      guestData,
+    );
+    if (usePinyinStore.getState().ownerUserId !== ownerUserId) return false;
+    const { updatedAt, ...rest } = data;
+    clearGuestStorage();
+    writeStorage(userStorageKey(ownerUserId), rest);
+    usePinyinStore.setState({
+      ...rest,
+      ownerUserId,
+      syncStatus: 'synced',
+      lastSyncedAt: updatedAt ?? new Date().toISOString(),
+      hasGuestProgressToImport: false,
+      guestSummary: null,
+      importingGuest: false,
+    });
+    return true;
+  } catch {
+    usePinyinStore.setState({ importingGuest: false, syncStatus: 'error' });
+    return false;
+  }
+}
+
+/** Dismisses & clears guest local progress without touching the logged-in user's cloud account */
+export function dismissGuestProgress(): void {
+  clearGuestStorage();
+  usePinyinStore.setState({
+    hasGuestProgressToImport: false,
+    guestSummary: null,
+    importingGuest: false,
+  });
+}
+
+// Initial hydration: if signed out, load isolated guest storage; if token exists, start empty until session resolves ownerUserId
+const initialData = getToken() ? emptyData() : readGuestStorage();
 
 export const usePinyinStore = create<PinyinStoreState>((set, get) => ({
-  ...initial,
+  ...initialData,
+  ownerUserId: null,
   syncStatus: getToken() ? 'syncing' : 'local',
   lastSyncedAt: null,
+  hasGuestProgressToImport: false,
+  guestSummary: null,
+  importingGuest: false,
 
   completeLesson: (lessonId, score, xpEarned, symbolIds = []) => {
     const prev = get();
@@ -222,7 +400,7 @@ export const usePinyinStore = create<PinyinStoreState>((set, get) => ({
       xp: prev.xp + Math.max(0, Math.round(xpEarned)),
       ...streak,
     });
-    saveLocal(extractData(get()));
+    persistForCurrentOwner(get());
     scheduleCloudPush();
   },
 
@@ -238,7 +416,7 @@ export const usePinyinStore = create<PinyinStoreState>((set, get) => ({
       xp: exists ? prev.xp : prev.xp + 2,
       ...streak,
     });
-    saveLocal(extractData(get()));
+    persistForCurrentOwner(get());
     scheduleCloudPush();
   },
 
@@ -251,7 +429,6 @@ export const usePinyinStore = create<PinyinStoreState>((set, get) => ({
     if (correct) {
       if (existing) {
         const nextCorrectStreak = existing.correctStreak + 1;
-        // Clear mistake after 2 consecutive correct answers
         mistakes =
           nextCorrectStreak >= 2
             ? prev.mistakes.filter((m) => m.key !== key)
@@ -259,35 +436,33 @@ export const usePinyinStore = create<PinyinStoreState>((set, get) => ({
                 m.key === key ? { ...m, correctStreak: nextCorrectStreak, updatedAt: now } : m,
               );
       }
+    } else if (existing) {
+      mistakes = prev.mistakes.map((m) =>
+        m.key === key
+          ? {
+              ...m,
+              lastInput: input.slice(0, 60),
+              category,
+              wrongCount: Math.min(999, m.wrongCount + 1),
+              correctStreak: 0,
+              updatedAt: now,
+            }
+          : m,
+      );
     } else {
-      if (existing) {
-        mistakes = prev.mistakes.map((m) =>
-          m.key === key
-            ? {
-                ...m,
-                lastInput: input.slice(0, 60),
-                category,
-                wrongCount: Math.min(999, m.wrongCount + 1),
-                correctStreak: 0,
-                updatedAt: now,
-              }
-            : m,
-        );
-      } else {
-        mistakes = [
-          {
-            key,
-            expected,
-            hanzi,
-            lastInput: input.slice(0, 60),
-            category,
-            wrongCount: 1,
-            correctStreak: 0,
-            updatedAt: now,
-          },
-          ...prev.mistakes,
-        ].slice(0, 300);
-      }
+      mistakes = [
+        {
+          key,
+          expected,
+          hanzi,
+          lastInput: input.slice(0, 60),
+          category,
+          wrongCount: 1,
+          correctStreak: 0,
+          updatedAt: now,
+        },
+        ...prev.mistakes,
+      ].slice(0, 300);
     }
 
     const streak = nextStreak(prev.lastStudyDate, prev.streakDays);
@@ -298,7 +473,7 @@ export const usePinyinStore = create<PinyinStoreState>((set, get) => ({
       xp: prev.xp + (correct ? 8 : 2),
       ...streak,
     });
-    saveLocal(extractData(get()));
+    persistForCurrentOwner(get());
     scheduleCloudPush();
   },
 
@@ -314,24 +489,15 @@ export const usePinyinStore = create<PinyinStoreState>((set, get) => ({
       xp: prev.xp + Math.max(0, Math.round(xpEarned)),
       ...streak,
     });
-    saveLocal(extractData(get()));
+    persistForCurrentOwner(get());
     scheduleCloudPush();
   },
 
   removeMistake: (key) => {
     const prev = get();
     set({ mistakes: prev.mistakes.filter((m) => m.key !== key) });
-    saveLocal(extractData(get()));
+    persistForCurrentOwner(get());
     scheduleCloudPush();
-  },
-
-  applyRemote: (data, updatedAt) => {
-    set({
-      ...data,
-      syncStatus: 'synced',
-      lastSyncedAt: updatedAt ?? new Date().toISOString(),
-    });
-    saveLocal(data);
   },
 
   setSyncStatus: (syncStatus, updatedAt) => {

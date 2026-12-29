@@ -28,6 +28,7 @@ import { usePermission } from '../hooks/usePermission';
 import { roleLabel, useI18n } from '../i18n';
 import { setToken } from '../store/auth';
 import { showNotice } from '../store/notice';
+import { enterGuestMode } from '../store/pinyin';
 
 export function AccountMenu() {
   const { locale, path, t } = useI18n();
@@ -187,6 +188,7 @@ export function AccountMenu() {
           onClick={() => {
             setAnchor(null);
             setToken(null);
+            enterGuestMode();
             void client.invalidateQueries({ queryKey: ['menus'] });
             void client.invalidateQueries({ queryKey: ['session'] });
             showNotice(t.loggedOut);
