@@ -329,7 +329,10 @@ export function UserProfilePage({ selfOnly = false }: { selfOnly?: boolean }) {
         ) : (
           recentComments.map((c) => (
             <Card key={c.id} variant="outlined" className="interactive-card">
-              <CardActionArea component={Link} to={path(`/posts/${c.postId}`)}>
+              <CardActionArea
+                component={Link}
+                to={`${path(`/posts/${c.postId}`)}?comment=${encodeURIComponent(c.id)}#comments`}
+              >
                 <CardContent sx={{ p: 2.25 }}>
                   <Stack spacing={1}>
                     <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>

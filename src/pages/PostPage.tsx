@@ -34,13 +34,13 @@ export function PostPage() {
   useTitle(query.data?.title ?? t.posts);
 
   useEffect(() => {
-    if (location.hash === "#comments" && query.data) {
+    if (location.hash === "#comments" && !location.search.includes("comment=") && query.data) {
       const timer = window.setTimeout(() => {
         document.getElementById("comments")?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 120);
       return () => window.clearTimeout(timer);
     }
-  }, [location.hash, query.data]);
+  }, [location.hash, location.search, query.data]);
 
   return (
     <Box sx={{ maxWidth: "78ch", mx: "auto", width: "100%" }}>

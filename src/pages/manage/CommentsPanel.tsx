@@ -208,7 +208,7 @@ export function CommentsPanel() {
                         </Typography>
                         <Typography
                           component={Link}
-                          to={path(`/posts/${row.postId}`)}
+                          to={`${path(`/posts/${row.postId}`)}?comment=${encodeURIComponent(row.id)}#comments`}
                           variant="caption"
                           sx={{
                             color: 'primary.main',

@@ -77,6 +77,9 @@ export function isLikeType(type: NotificationType) {
 export function notificationTargetHref(item: NotificationItem, pathFn: (p: string) => string) {
   if (!item.post) return pathFn('/notifications');
   const base = pathFn(`/posts/${item.post.id}`);
+  if (item.commentId) {
+    return `${base}?comment=${encodeURIComponent(item.commentId)}#comments`;
+  }
   return item.type === 'post_like' ? base : `${base}#comments`;
 }
 
