@@ -4,7 +4,6 @@ import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import PersonAddDisabledOutlinedIcon from '@mui/icons-material/PersonAddDisabledOutlined';
 import PersonAddOutlinedIcon from '@mui/icons-material/PersonAddOutlined';
 import Alert from '@mui/material/Alert';
-import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -28,6 +27,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api, errorText, getJson } from '../../api/client';
 import type { AdminUserRow, Role } from '../../api/types';
+import { UserGeneratedAvatar } from '../../components/ColorAvatar';
 import { ConfirmDelete } from '../../components/manage/Bits';
 import { ErrorBlock } from '../../components/StateView';
 import { usePermission } from '../../hooks/usePermission';
@@ -229,9 +229,12 @@ export function UsersPanel() {
                   sx={{ alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'space-between' }}
                 >
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
-                    <Avatar sx={{ width: 40, height: 40, fontWeight: 700 }}>
-                      {(user.displayName || user.username).slice(0, 1).toUpperCase()}
-                    </Avatar>
+                    <UserGeneratedAvatar
+                      username={user.username}
+                      avatarConfig={user.avatarConfig}
+                      size={40}
+                      circle={false}
+                    />
                     <Stack spacing={0.25} sx={{ minWidth: 0 }}>
                       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                         <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>

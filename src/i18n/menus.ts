@@ -18,6 +18,7 @@ export const menuEn: Record<string, string> = {
   '/manage/profile': 'Profile',
   '/manage/skills': 'Skills',
   '/manage/posts': 'Posts',
+  '/manage/comments': 'Comments',
   '/manage/projects': 'Projects',
   '/manage/games': 'Games',
   '/manage/anime': 'Anime',

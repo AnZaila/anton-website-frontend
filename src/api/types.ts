@@ -14,6 +14,8 @@ export type AuthUser = {
   username: string;
   displayName: string;
   email: string;
+  bio?: string;
+  avatarConfig?: string;
   roleCode: string;
 };
 
@@ -33,12 +35,79 @@ export type AdminUserRow = {
   username: string;
   displayName: string;
   email: string;
+  avatarConfig?: string;
   roleCode: string;
   active: boolean;
   createdAt: string;
   pinyinXp: number;
   pinyinLessons: number;
   pinyinBestWpm: number;
+};
+
+export type CommentAuthor = {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarConfig: string;
+  roleCode: string;
+};
+
+export type CommentItem = {
+  id: string;
+  postId: string;
+  parentId: string | null;
+  content: string;
+  deleted: boolean;
+  createdAt: string;
+  author: CommentAuthor;
+  replyToUser: CommentAuthor | null;
+  likeCount: number;
+  liked: boolean;
+  canDelete: boolean;
+  replies: CommentItem[];
+};
+
+export type ManageCommentRow = {
+  id: string;
+  postId: string;
+  postTitle: string;
+  parentId: string | null;
+  content: string;
+  deleted: boolean;
+  deletedAt: string | null;
+  createdAt: string;
+  author: CommentAuthor;
+  replyToUser: CommentAuthor | null;
+  likeCount: number;
+  replyCount: number;
+};
+
+export type UserPublicProfile = {
+  user: {
+    id: string;
+    username: string;
+    displayName: string;
+    bio: string;
+    avatarConfig: string;
+    roleCode: string;
+    createdAt: string;
+  };
+  stats: {
+    commentsCount: number;
+    likesReceived: number;
+    postLikesCount: number;
+    pinyinXp: number;
+    pinyinLessons: number;
+    pinyinBestWpm: number;
+  };
+  recentComments: {
+    id: string;
+    postId: string;
+    postTitle: string;
+    content: string;
+    likeCount: number;
+    createdAt: string;
+  }[];
 };
 
 export type MenuItem = {
@@ -88,6 +157,9 @@ export type Post = {
   publishedAt: string;
   createdAt: string;
   updatedAt: string;
+  likeCount?: number;
+  commentCount?: number;
+  liked?: boolean;
 };
 
 export type Project = {
