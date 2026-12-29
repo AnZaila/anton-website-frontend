@@ -30,6 +30,7 @@ import { useSession } from '../hooks/usePermission';
 import { roleLabel, useI18n } from '../i18n';
 import { showNotice } from '../store/notice';
 import { formatDate, useTitle } from '../utils/format';
+import { handleSpotlightMove } from '../utils/spotlight';
 
 export function UserProfilePage({ selfOnly = false }: { selfOnly?: boolean }) {
   const { username: routeUsername } = useParams();
@@ -328,7 +329,12 @@ export function UserProfilePage({ selfOnly = false }: { selfOnly?: boolean }) {
           <EmptyBlock>{isEn ? 'No comments posted yet.' : '还没有发表过评论。'}</EmptyBlock>
         ) : (
           recentComments.map((c) => (
-            <Card key={c.id} variant="outlined" className="interactive-card">
+            <Card
+              key={c.id}
+              variant="outlined"
+              className="interactive-card"
+              onMouseMove={handleSpotlightMove}
+            >
               <CardActionArea
                 component={Link}
                 to={`${path(`/posts/${c.postId}`)}?comment=${encodeURIComponent(c.id)}#comments`}
@@ -339,7 +345,7 @@ export function UserProfilePage({ selfOnly = false }: { selfOnly?: boolean }) {
                       <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 700 }}>
                         {c.postTitle}
                       </Typography>
-                      <NorthEastRoundedIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
+                      <NorthEastRoundedIcon className="hover-arrow" sx={{ fontSize: 16, color: 'text.secondary' }} />
                     </Stack>
                     <Typography variant="body2" sx={{ lineHeight: 1.65 }}>
                       {c.content}

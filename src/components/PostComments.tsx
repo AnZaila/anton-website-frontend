@@ -4,7 +4,6 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined';
 import FavoriteBorderOutlinedIcon from '@mui/icons-material/FavoriteBorderOutlined';
 import FavoriteRoundedIcon from '@mui/icons-material/FavoriteRounded';
-import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import ReplyRoundedIcon from '@mui/icons-material/ReplyRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import ThumbUpAltOutlinedIcon from '@mui/icons-material/ThumbUpAltOutlined';
@@ -20,7 +19,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { alpha, keyframes } from '@mui/material/styles';
+import { alpha } from '@mui/material/styles';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router';
 
@@ -40,12 +39,6 @@ type ReplyTarget = {
 };
 
 const DOUYIN_RED = '#fe2c55';
-
-const commentFocusPulse = keyframes`
-  0% { box-shadow: 0 0 0 0 rgba(254, 44, 85, 0.34); }
-  40% { box-shadow: 0 0 0 6px rgba(254, 44, 85, 0.12); }
-  100% { box-shadow: 0 0 0 0 rgba(254, 44, 85, 0); }
-`;
 
 function formatDateTime(iso: string, locale: 'zh' | 'en') {
   const date = new Date(iso);
@@ -126,13 +119,19 @@ export function PostComments({
     if (targetExists) {
       setMissingTargetId(null);
       setHighlightedId(focusCommentId);
-      const timer = window.setTimeout(() => {
+      const scrollTimer = window.setTimeout(() => {
         const el = document.getElementById(`comment-${focusCommentId}`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
       }, 140);
-      return () => window.clearTimeout(timer);
+      const fadeTimer = window.setTimeout(() => {
+        setHighlightedId((curr) => (curr === focusCommentId ? null : curr));
+      }, 2600);
+      return () => {
+        window.clearTimeout(scrollTimer);
+        window.clearTimeout(fadeTimer);
+      };
     } else {
       setHighlightedId(null);
       setMissingTargetId(focusCommentId);
@@ -241,17 +240,13 @@ export function PostComments({
         id={`comment-${item.id}`}
         sx={(theme) => ({
           scrollMarginTop: 120,
-          borderRadius: isFocused ? 2 : 0,
-          px: isFocused ? 1.5 : 0,
-          mx: isFocused ? -1.5 : 0,
-          transition: 'background-color 260ms ease, border-color 260ms ease',
-          ...(isFocused
-            ? {
-                bgcolor: alpha(DOUYIN_RED, theme.palette.mode === 'dark' ? 0.13 : 0.065),
-                borderLeft: `3px solid ${DOUYIN_RED}`,
-                animation: `${commentFocusPulse} 1.4s ease-out 2`,
-              }
-            : {}),
+          borderRadius: 2,
+          px: 1.5,
+          mx: -1.5,
+          bgcolor: isFocused
+            ? alpha(theme.palette.primary.main, theme.palette.mode === 'dark' ? 0.14 : 0.08)
+            : 'transparent',
+          transition: 'background-color 700ms ease',
         })}
       >
         <Stack
@@ -292,20 +287,6 @@ export function PostComments({
                   variant="outlined"
                   label={isEn ? 'Admin' : '作者 / 管理员'}
                   sx={{ height: 20, fontSize: '0.7rem' }}
-                />
-              ) : null}
-              {isFocused ? (
-                <Chip
-                  size="small"
-                  icon={<PushPinOutlinedIcon sx={{ fontSize: '13px !important', color: `${DOUYIN_RED} !important` }} />}
-                  label={isEn ? 'Located' : '定位评论'}
-                  sx={{
-                    height: 20,
-                    fontSize: '0.68rem',
-                    fontWeight: 700,
-                    bgcolor: alpha(DOUYIN_RED, 0.14),
-                    color: DOUYIN_RED,
-                  }}
                 />
               ) : null}
               <Typography
@@ -513,20 +494,6 @@ export function PostComments({
                   sx={{ fontFamily: 'var(--font-mono)' }}
                 />
               </Stack>
-              {highlightedId ? (
-                <Chip
-                  size="small"
-                  label={isEn ? 'Showing located comment' : '已定位到指定评论'}
-                  onDelete={clearFocusComment}
-                  deleteIcon={<CloseRoundedIcon fontSize="small" />}
-                  sx={{
-                    bgcolor: alpha(DOUYIN_RED, 0.12),
-                    color: DOUYIN_RED,
-                    fontWeight: 600,
-                    '& .MuiChip-deleteIcon': { color: DOUYIN_RED },
-                  }}
-                />
-              ) : null}
             </Stack>
 
             {missingTargetId ? (
