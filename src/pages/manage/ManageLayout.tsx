@@ -146,6 +146,8 @@ const MANAGE_PERMS = [
   'skills:view',
   'skills:write',
   'posts:write',
+  'comments:view',
+  'comments:write',
   'projects:write',
   'games:write',
   'anime:write',

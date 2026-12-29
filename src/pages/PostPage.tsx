@@ -14,6 +14,7 @@ import { getJson } from "../api/client";
 import type { Post } from "../api/types";
 import { BackToTop } from "../components/BackToTop";
 import { Cover } from "../components/Cover";
+import { PostComments } from "../components/PostComments";
 import { RichText } from "../components/RichTextEditor";
 import { ArticleSkeleton } from "../components/Skeletons";
 import { ErrorBlock } from "../components/StateView";
@@ -86,6 +87,13 @@ export function PostPage() {
               <RichText text={query.data.content ?? ""} />
             </CardContent>
           </Card>
+        ) : null}
+        {query.data ? (
+          <PostComments
+            postId={query.data.id}
+            likeCount={query.data.likeCount ?? 0}
+            liked={Boolean(query.data.liked)}
+          />
         ) : null}
       </Stack>
       {query.data ? <BackToTop /> : null}

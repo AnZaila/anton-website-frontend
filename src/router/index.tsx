@@ -16,6 +16,8 @@ import { ProjectsPage } from '../pages/ProjectsPage';
 import { ResumePage } from '../pages/ResumePage';
 import { ShelfDetailPage } from '../pages/ShelfDetailPage';
 import { ShelfPage } from '../pages/ShelfPage';
+import { UserProfilePage } from '../pages/UserProfilePage';
+import { CommentsPanel } from '../pages/manage/CommentsPanel';
 import { ManageLayout } from '../pages/manage/ManageLayout';
 import { MarqueePanel } from '../pages/manage/MarqueePanel';
 import { MenusPanel } from '../pages/manage/MenusPanel';
@@ -52,6 +54,7 @@ function manageRoute() {
       page('profile', <ProfilePanel />, 'profile:view'),
       page('skills', <SkillsPanel />, 'skills:view'),
       page('posts', <PostsPanel />, 'posts:view'),
+      page('comments', <CommentsPanel />, ['comments:view', 'comments:write']),
       page('projects', <ProjectsPanel />, 'projects:view'),
       page('games', <ShelfPanel kind="game" />, 'games:view'),
       page('anime', <ShelfPanel kind="anime" />, 'anime:view'),
@@ -94,6 +97,8 @@ function publicPages() {
     pinyinRoute(),
     { path: 'login', element: <AuthPage defaultMode="login" /> },
     { path: 'register', element: <AuthPage defaultMode="register" /> },
+    { path: 'account', element: <UserProfilePage selfOnly /> },
+    { path: 'u/:username', element: <UserProfilePage /> },
     { path: 'arcade', element: <ArcadePage /> },
     { path: 'arcade/:slug', element: <ArcadeGamePage /> },
     { path: '403', element: <ForbiddenPage /> },

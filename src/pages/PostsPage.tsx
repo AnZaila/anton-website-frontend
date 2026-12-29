@@ -1,3 +1,5 @@
+import ChatBubbleOutlineOutlinedIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
+import FavoriteBorderOutlinedIcon from "@mui/icons-material/FavoriteBorderOutlined";
 import NorthEastRoundedIcon from "@mui/icons-material/NorthEastRounded";
 import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
@@ -146,6 +148,24 @@ export function PostsPage() {
                       >
                         {formatDate(post.publishedAt, locale)}
                       </Typography>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{ alignItems: "center", ml: "auto", color: "text.disabled", fontFamily: "var(--font-mono)" }}
+                      >
+                        <Stack direction="row" spacing={0.35} sx={{ alignItems: "center" }}>
+                          <FavoriteBorderOutlinedIcon sx={{ fontSize: 13 }} />
+                          <Typography variant="caption" sx={{ fontFamily: "var(--font-mono)" }}>
+                            {post.likeCount ?? 0}
+                          </Typography>
+                        </Stack>
+                        <Stack direction="row" spacing={0.35} sx={{ alignItems: "center" }}>
+                          <ChatBubbleOutlineOutlinedIcon sx={{ fontSize: 13 }} />
+                          <Typography variant="caption" sx={{ fontFamily: "var(--font-mono)" }}>
+                            {post.commentCount ?? 0}
+                          </Typography>
+                        </Stack>
+                      </Stack>
                     </Stack>
                   </Stack>
                 </Stack>

@@ -3,9 +3,9 @@ import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettin
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import LoginOutlinedIcon from '@mui/icons-material/LoginOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
+import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined';
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
 import Alert from '@mui/material/Alert';
-import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -24,6 +24,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router';
 
 import { api, errorText } from '../api/client';
+import { UserGeneratedAvatar } from './ColorAvatar';
 import { usePermission } from '../hooks/usePermission';
 import { roleLabel, useI18n } from '../i18n';
 import { setToken } from '../store/auth';
@@ -53,6 +54,8 @@ export function AccountMenu() {
       'profile:view',
       'profile:write',
       'posts:write',
+      'comments:view',
+      'comments:write',
     ]);
 
   const changePassword = useMutation({
@@ -116,18 +119,12 @@ export function AccountMenu() {
           flexShrink: 0,
         }}
       >
-        <Avatar
-          sx={{
-            width: 24,
-            height: 24,
-            fontSize: '0.75rem',
-            fontWeight: 700,
-            bgcolor: 'primary.main',
-            color: 'primary.contrastText',
-          }}
-        >
-          {(user.displayName || user.username).slice(0, 1).toUpperCase()}
-        </Avatar>
+        <UserGeneratedAvatar
+          username={user.username}
+          avatarConfig={user.avatarConfig}
+          size={24}
+          circle
+        />
         <Box
           component="span"
           sx={{
@@ -165,6 +162,12 @@ export function AccountMenu() {
           </Typography>
         </Box>
         <Divider sx={{ my: 0.5 }} />
+        <MenuItem component={Link} to={path('/account')} onClick={() => setAnchor(null)}>
+          <ListItemIcon>
+            <PersonOutlineOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          {isEn ? 'My Profile' : '个人主页'}
+        </MenuItem>
         <MenuItem component={Link} to={path('/pinyin')} onClick={() => setAnchor(null)}>
           <ListItemIcon>
             <SchoolOutlinedIcon fontSize="small" />
