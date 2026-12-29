@@ -18,6 +18,8 @@ import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import { useSearchParams } from 'react-router';
 
+import { api } from '../../../api/client';
+import { useSession } from '../../../hooks/usePermission';
 import { useI18n } from '../../../i18n';
 import { useArcadeStore, type GomokuDifficulty } from '../../../store/arcade';
 import { playArcadeSound } from '../../../utils/arcadeAudio';
@@ -270,6 +272,7 @@ function chooseAiMove(board: Stone[][], difficulty: GomokuDifficulty): [number, 
 
 export default function GomokuGame() {
   const { t } = useI18n();
+  const session = useSession();
   const theme = useTheme();
   const dark = theme.palette.mode === 'dark';
   const [searchParams, setSearchParams] = useSearchParams();
@@ -308,6 +311,8 @@ export default function GomokuGame() {
   const roomRef = useRef<RoomState | null>(room);
   const blackSlotRef = useRef(onlineBlackSlot);
   const autoJoinedRef = useRef(false);
+  const matchStartedAtRef = useRef<string>(new Date().toISOString());
+  const matchSavedRef = useRef(false);
 
   useEffect(() => {
     markPlayed('gomoku');
@@ -371,6 +376,8 @@ export default function GomokuGame() {
         const metaBlack = typeof msg.meta.blackSlot === 'number' ? msg.meta.blackSlot : 0;
         blackSlotRef.current = metaBlack;
         setOnlineBlackSlot(metaBlack);
+        matchStartedAtRef.current = new Date().toISOString();
+        matchSavedRef.current = false;
         resetBoardLocal();
         setSearchParams({ room: msg.code }, { replace: true });
         return;
@@ -446,10 +453,57 @@ export default function GomokuGame() {
           playArcadeSound('click');
 
           const line = findWinLine(nextBoard, r, c, stone);
+          const curRoom = roomRef.current;
+          const saveOnlineGomoku = (resultWinner: 1 | 2 | 'draw') => {
+            if (!curRoom || curRoom.selfId !== curRoom.hostId || matchSavedRef.current) return;
+            matchSavedRef.current = true;
+            const blackSlot = blackSlotRef.current;
+            const playersPayload = [...curRoom.players]
+              .sort((a, b) => a.slot - b.slot)
+              .map((pl) => {
+                const st: 1 | 2 = pl.slot === blackSlot ? 1 : 2;
+                return {
+                  id: pl.id,
+                  name: pl.name,
+                  username: typeof pl.meta?.username === 'string' ? pl.meta.username : undefined,
+                  avatarConfig: typeof pl.meta?.avatarConfig === 'string' ? pl.meta.avatarConfig : undefined,
+                  slot: pl.slot,
+                  stone: st,
+                  isWinner: resultWinner !== 'draw' && st === resultWinner,
+                };
+              });
+            const blackP = playersPayload.find((p) => p.stone === 1);
+            const whiteP = playersPayload.find((p) => p.stone === 2);
+            const winnerPlayer =
+              resultWinner === 1 ? blackP : resultWinner === 2 ? whiteP : undefined;
+            const summaryText =
+              resultWinner === 'draw'
+                ? `${blackP?.name ?? '黑棋'} vs ${whiteP?.name ?? '白棋'} · 和棋 (${nextHistory.length} 手)`
+                : `${resultWinner === 1 ? '黑棋' : '白棋'} ${winnerPlayer?.name ?? ''} 获胜 · 共 ${nextHistory.length} 手`;
+            void api
+              .post('/arcade/matches', {
+                game: 'gomoku',
+                roomCode: curRoom.code,
+                winnerName: winnerPlayer?.name ?? (resultWinner === 'draw' ? '和棋' : ''),
+                summary: summaryText,
+                players: playersPayload,
+                chatLogs: [],
+                result: {
+                  winnerStone: resultWinner,
+                  movesCount: nextHistory.length,
+                  moves: nextHistory,
+                },
+                startedAt: matchStartedAtRef.current,
+                endedAt: new Date().toISOString(),
+              })
+              .catch(() => {
+                /* non-blocking */
+              });
+          };
+
           if (line) {
             setWinner(stone);
             setWinLine(line);
-            const curRoom = roomRef.current;
             const slot = curRoom?.players.find((p) => p.id === curRoom.selfId)?.slot ?? 0;
             const ownStone = slot === blackSlotRef.current ? 1 : 2;
             if (stone === ownStone) {
@@ -459,8 +513,10 @@ export default function GomokuGame() {
             } else {
               playArcadeSound('lose');
             }
+            saveOnlineGomoku(stone);
           } else if (nextHistory.length >= N * N) {
             setWinner('draw');
+            saveOnlineGomoku('draw');
           }
           return;
         }
@@ -470,6 +526,8 @@ export default function GomokuGame() {
           blackSlotRef.current = nextBlack;
           setOnlineBlackSlot(nextBlack);
           setOnlineNotice(null);
+          matchStartedAtRef.current = new Date().toISOString();
+          matchSavedRef.current = false;
           resetBoardLocal();
           playArcadeSound('click');
         }
@@ -502,21 +560,36 @@ export default function GomokuGame() {
     return clientRef.current;
   }, [handleServerMessage, t.arcadeOnlineErrConnect]);
 
+  const buildGomokuIdentity = useCallback(() => {
+    const user = session.data?.user;
+    if (!user) return { name: undefined, playerMeta: {} };
+    return {
+      name: (user.displayName || user.username).slice(0, 16),
+      playerMeta: {
+        username: user.username,
+        avatarConfig: user.avatarConfig ?? '',
+      },
+    };
+  }, [session.data?.user]);
+
   const createOnlineRoom = useCallback(async () => {
     setOnlineBusy(true);
     setOnlineError(null);
     setOnlineNotice(null);
     try {
+      const { name, playerMeta } = buildGomokuIdentity();
       await ensureClient().send({
         type: 'create',
         game: 'gomoku',
+        ...(name ? { name } : {}),
+        playerMeta,
         meta: { blackSlot: 0 },
       });
     } catch {
       setOnlineBusy(false);
       setOnlineError(t.arcadeOnlineErrConnect);
     }
-  }, [ensureClient, t.arcadeOnlineErrConnect]);
+  }, [buildGomokuIdentity, ensureClient, t.arcadeOnlineErrConnect]);
 
   const joinOnlineRoom = useCallback(
     async (rawCode?: string) => {
@@ -529,17 +602,20 @@ export default function GomokuGame() {
       setOnlineError(null);
       setOnlineNotice(null);
       try {
+        const { name, playerMeta } = buildGomokuIdentity();
         await ensureClient().send({
           type: 'join',
           game: 'gomoku',
           code,
+          ...(name ? { name } : {}),
+          playerMeta,
         });
       } catch {
         setOnlineBusy(false);
         setOnlineError(t.arcadeOnlineErrConnect);
       }
     },
-    [ensureClient, roomCodeInput, t.arcadeOnlineErrCode, t.arcadeOnlineErrConnect],
+    [buildGomokuIdentity, ensureClient, roomCodeInput, t.arcadeOnlineErrCode, t.arcadeOnlineErrConnect],
   );
 
   const leaveOnlineRoom = useCallback(() => {

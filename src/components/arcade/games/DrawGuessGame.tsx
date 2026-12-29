@@ -6,6 +6,7 @@ import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import DeleteSweepOutlinedIcon from '@mui/icons-material/DeleteSweepOutlined';
 import EmojiEventsOutlinedIcon from '@mui/icons-material/EmojiEventsOutlined';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined';
 import LinkRoundedIcon from '@mui/icons-material/LinkRounded';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
@@ -30,8 +31,9 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { alpha } from '@mui/material/styles';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
+import { api } from '../../../api/client';
 import { useSession } from '../../../hooks/usePermission';
 import { useI18n } from '../../../i18n';
 import { useArcadeStore } from '../../../store/arcade';
@@ -66,6 +68,14 @@ type ChatEntry = {
   kind: 'chat' | 'system' | 'correct' | 'hint';
   author?: string;
   text: string;
+  at?: string;
+};
+
+type SavedRoundSummary = {
+  turnIndex: number;
+  drawerName: string;
+  word: string;
+  solvedNames: string[];
 };
 
 type RoundInfo = {
@@ -165,7 +175,7 @@ function PlayerAvatar({ player, size = 26 }: { player: RoomPlayer; size?: number
 }
 
 export default function DrawGuessGame() {
-  const { locale, t } = useI18n();
+  const { locale, t, path } = useI18n();
   const isEn = locale === 'en';
   const session = useSession();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -208,6 +218,7 @@ export default function DrawGuessGame() {
   // Chat state
   const [chats, setChats] = useState<ChatEntry[]>([]);
   const [guessText, setGuessText] = useState('');
+  const [matchSaved, setMatchSaved] = useState(false);
 
   // Refs for smooth 60fps canvas & WS synchronization
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -216,6 +227,10 @@ export default function DrawGuessGame() {
   const pendingPointsRef = useRef<[number, number][]>([]);
   const flushTimerRef = useRef<number | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatsRef = useRef<ChatEntry[]>([]);
+  const roundsHistoryRef = useRef<SavedRoundSummary[]>([]);
+  const matchStartedAtRef = useRef<string>(new Date().toISOString());
+  const matchSavedRef = useRef(false);
   const clientRef = useRef<ArcadeRoomClient | null>(null);
   const roomRef = useRef<RoomState | null>(null);
   const phaseRef = useRef<GamePhase>('lobby');
@@ -231,6 +246,7 @@ export default function DrawGuessGame() {
   roundInfoRef.current = roundInfo;
   secretWordRef.current = secretWord;
   scoresRef.current = scores;
+  chatsRef.current = chats;
 
   useEffect(() => {
     markPlayed('draw-guess');
@@ -246,11 +262,17 @@ export default function DrawGuessGame() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [chats.length]);
 
-  const appendChat = useCallback((entry: Omit<ChatEntry, 'id'>) => {
-    setChats((prev) => [
-      ...prev.slice(-80),
-      { ...entry, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` },
-    ]);
+  const appendChat = useCallback((entry: Omit<ChatEntry, 'id' | 'at'>) => {
+    const nextEntry: ChatEntry = {
+      ...entry,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      at: new Date().toISOString(),
+    };
+    setChats((prev) => {
+      const updated = [...prev.slice(-150), nextEntry];
+      chatsRef.current = updated;
+      return updated;
+    });
   }, []);
 
   const clearLocalCanvas = useCallback(() => {
@@ -465,6 +487,12 @@ export default function DrawGuessGame() {
           const totalTurns = Number(p.totalTurns) || 1;
           const drawerId = String(p.drawerId || '');
           const durationSec = Number(p.durationSec) || 75;
+          if (turnIndex === 0) {
+            roundsHistoryRef.current = [];
+            matchStartedAtRef.current = new Date().toISOString();
+            matchSavedRef.current = false;
+            setMatchSaved(false);
+          }
           if (p.scores && typeof p.scores === 'object') {
             setScores(p.scores as Record<string, number>);
           }
@@ -668,6 +696,19 @@ export default function DrawGuessGame() {
           if (p.scores && typeof p.scores === 'object') {
             setScores(p.scores as Record<string, number>);
           }
+          const info = roundInfoRef.current;
+          const curRoom = roomRef.current;
+          if (info && curRoom) {
+            const drawerName =
+              curRoom.players.find((pl) => pl.id === info.drawerId)?.name ?? 'P1';
+            const solvedNames = info.solvedIds
+              .map((sid) => curRoom.players.find((pl) => pl.id === sid)?.name)
+              .filter((n): n is string => Boolean(n));
+            roundsHistoryRef.current = [
+              ...roundsHistoryRef.current.filter((r) => r.turnIndex !== info.turnIndex),
+              { turnIndex: info.turnIndex, drawerName, word: answer, solvedNames },
+            ];
+          }
           setRevealedAnswer(answer);
           setPhase('round_end');
           setTimeLeft(4);
@@ -679,17 +720,66 @@ export default function DrawGuessGame() {
         }
 
         case 'game_over': {
-          if (p.scores && typeof p.scores === 'object') {
-            const finalScores = p.scores as Record<string, number>;
-            setScores(finalScores);
-            const selfId = roomRef.current?.selfId;
-            if (selfId) {
-              const topScore = Math.max(0, ...Object.values(finalScores));
-              if (topScore > 0 && (finalScores[selfId] ?? 0) === topScore) {
-                recordDrawGuessWin();
-                fireCelebration();
-              }
+          const finalScores =
+            p.scores && typeof p.scores === 'object'
+              ? (p.scores as Record<string, number>)
+              : scoresRef.current;
+          setScores(finalScores);
+          const curRoom = roomRef.current;
+          const selfId = curRoom?.selfId;
+          if (selfId) {
+            const topScore = Math.max(0, ...Object.values(finalScores));
+            if (topScore > 0 && (finalScores[selfId] ?? 0) === topScore) {
+              recordDrawGuessWin();
+              fireCelebration();
             }
+          }
+          // Host persists full match record + chat logs once
+          if (curRoom && curRoom.selfId === curRoom.hostId && !matchSavedRef.current) {
+            matchSavedRef.current = true;
+            const ranked = [...curRoom.players].sort(
+              (a, b) => (finalScores[b.id] ?? 0) - (finalScores[a.id] ?? 0) || a.slot - b.slot,
+            );
+            const topScore = ranked.length > 0 ? (finalScores[ranked[0].id] ?? 0) : 0;
+            const winner = ranked[0];
+            const playersPayload = ranked.map((pl, idx) => ({
+              id: pl.id,
+              name: pl.name,
+              username: typeof pl.meta?.username === 'string' ? pl.meta.username : undefined,
+              avatarConfig: typeof pl.meta?.avatarConfig === 'string' ? pl.meta.avatarConfig : undefined,
+              score: finalScores[pl.id] ?? 0,
+              rank: idx + 1,
+              slot: pl.slot,
+              isWinner: idx === 0 && topScore > 0,
+            }));
+            const chatLogsPayload = chatsRef.current.slice(-160).map((c) => ({
+              kind: c.kind,
+              author: c.author,
+              text: c.text,
+              at: c.at,
+            }));
+            const summaryText = winner
+              ? `${ranked.length} 人对局 · 共 ${roundsHistoryRef.current.length} 轮 · 冠军 ${winner.name} (${topScore} 分)`
+              : `${ranked.length} 人对局`;
+            void api
+              .post('/arcade/matches', {
+                game: 'draw-guess',
+                roomCode: curRoom.code,
+                winnerName: winner?.name ?? '',
+                summary: summaryText,
+                players: playersPayload,
+                chatLogs: chatLogsPayload,
+                result: {
+                  rounds: roundsHistoryRef.current,
+                  totalRounds: roundsHistoryRef.current.length,
+                },
+                startedAt: matchStartedAtRef.current,
+                endedAt: new Date().toISOString(),
+              })
+              .then(() => setMatchSaved(true))
+              .catch(() => {
+                /* non-blocking */
+              });
           }
           setPhase('game_over');
           playArcadeSound('win');
@@ -1187,15 +1277,26 @@ export default function DrawGuessGame() {
                 </Button>
               </Stack>
 
-              <Button
-                size="small"
-                color="error"
-                variant="text"
-                startIcon={<LogoutRoundedIcon fontSize="small" />}
-                onClick={handleLeaveRoom}
-              >
-                {t.arcadeOnlineLeave}
-              </Button>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Button
+                  component={Link}
+                  to={path('/arcade/history')}
+                  size="small"
+                  variant="text"
+                  startIcon={<HistoryRoundedIcon fontSize="small" />}
+                >
+                  {isEn ? 'Match History' : '对局记录'}
+                </Button>
+                <Button
+                  size="small"
+                  color="error"
+                  variant="text"
+                  startIcon={<LogoutRoundedIcon fontSize="small" />}
+                  onClick={handleLeaveRoom}
+                >
+                  {t.arcadeOnlineLeave}
+                </Button>
+              </Stack>
             </Stack>
           ) : null}
 
@@ -1510,15 +1611,34 @@ export default function DrawGuessGame() {
                             </Stack>
                           ))}
                         </Stack>
-                        {isHost ? (
-                          <Button variant="contained" startIcon={<PlayArrowRoundedIcon />} onClick={handleStartMatch}>
-                            {isEn ? 'Play Again' : '再来一局'}
+                        {matchSaved ? (
+                          <Chip
+                            size="small"
+                            color="success"
+                            variant="outlined"
+                            label={isEn ? 'Match & chat saved' : '本局战绩与聊天记录已保存'}
+                          />
+                        ) : null}
+                        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
+                          {isHost ? (
+                            <Button variant="contained" startIcon={<PlayArrowRoundedIcon />} onClick={handleStartMatch}>
+                              {isEn ? 'Play Again' : '再来一局'}
+                            </Button>
+                          ) : (
+                            <Typography variant="caption" color="text.secondary">
+                              {isEn ? 'Waiting for host to restart...' : '等待房主开启下一局...'}
+                            </Typography>
+                          )}
+                          <Button
+                            component={Link}
+                            to={path('/arcade/history')}
+                            size="small"
+                            variant="outlined"
+                            startIcon={<HistoryRoundedIcon fontSize="small" />}
+                          >
+                            {isEn ? 'View History' : '查看历史记录'}
                           </Button>
-                        ) : (
-                          <Typography variant="caption" color="text.secondary">
-                            {isEn ? 'Waiting for host to restart...' : '等待房主开启下一局...'}
-                          </Typography>
-                        )}
+                        </Stack>
                       </Stack>
                     ) : null}
                   </Box>

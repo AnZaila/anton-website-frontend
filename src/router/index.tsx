@@ -3,6 +3,7 @@ import { Navigate, createBrowserRouter, RouterProvider } from 'react-router';
 
 import { SiteShell } from '../layouts/SiteShell';
 import { ArcadeGamePage } from '../pages/ArcadeGamePage';
+import { ArcadeHistoryPage } from '../pages/ArcadeHistoryPage';
 import { ArcadePage } from '../pages/ArcadePage';
 import { AuthPage } from '../pages/AuthPage';
 import { ForbiddenPage } from '../pages/ForbiddenPage';
@@ -102,6 +103,7 @@ function publicPages() {
     { path: 'u/:username', element: <UserProfilePage /> },
     { path: 'notifications', element: <NotificationsPage /> },
     { path: 'arcade', element: <ArcadePage /> },
+    { path: 'arcade/history', element: <ArcadeHistoryPage /> },
     { path: 'arcade/:slug', element: <ArcadeGamePage /> },
     { path: '403', element: <ForbiddenPage /> },
   ];

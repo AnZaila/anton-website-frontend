@@ -8,6 +8,7 @@ import FlagRoundedIcon from '@mui/icons-material/FlagRounded';
 import FlightRoundedIcon from '@mui/icons-material/FlightRounded';
 import GridOnRoundedIcon from '@mui/icons-material/GridOnRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import NorthEastRoundedIcon from '@mui/icons-material/NorthEastRounded';
 import RocketLaunchRoundedIcon from '@mui/icons-material/RocketLaunchRounded';
@@ -15,6 +16,7 @@ import RouteRoundedIcon from '@mui/icons-material/RouteRounded';
 import StyleRoundedIcon from '@mui/icons-material/StyleRounded';
 import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
 import CardContent from '@mui/material/CardContent';
@@ -43,7 +45,8 @@ type GameMeta = {
 };
 
 export function ArcadePage() {
-  const { t, path } = useI18n();
+  const { locale, t, path } = useI18n();
+  const isEn = locale === 'en';
   useTitle(t.arcade);
   const bestScores = useArcadeStore((state) => state.bestScores);
   const bestTimes = useArcadeStore((state) => state.bestTimes);
@@ -52,6 +55,8 @@ export function ArcadePage() {
   const gomokuWins = useArcadeStore((state) => state.gomokuWins);
   const drawGuessWins = useArcadeStore((state) => state.drawGuessWins);
   const sokobanCleared = useArcadeStore((state) => state.sokobanCleared);
+  const storeDawnBayBest = useArcadeStore((state) => state.dawnBayBestLap);
+  const playCounts = useArcadeStore((state) => state.playCounts);
 
   const fastestMine = [bestTimes.easy, bestTimes.medium, bestTimes.hard].find(
     (item): item is number => typeof item === 'number' && item > 0,
@@ -59,7 +64,11 @@ export function ArcadePage() {
   const fewestMoves = [bestMemoryMoves['4x4'], bestMemoryMoves['6x4']].find(
     (item): item is number => typeof item === 'number' && item > 0,
   );
-  const dawnBayBest = readDawnBayBestLap();
+  const localDawnBay = readDawnBayBestLap();
+  const dawnBayBest =
+    storeDawnBayBest != null && localDawnBay != null
+      ? Math.min(storeDawnBayBest, localDawnBay)
+      : storeDawnBayBest ?? localDawnBay;
 
   const games: GameMeta[] = [
     {
@@ -195,7 +204,22 @@ export function ArcadePage() {
 
   return (
     <Stack spacing={3}>
-      <PageHeader title={t.arcade} subtitle={t.arcadeTagline} count={games.length} />
+      <PageHeader
+        title={t.arcade}
+        subtitle={t.arcadeTagline}
+        count={games.length}
+        action={
+          <Button
+            component={Link}
+            to={path('/arcade/history')}
+            size="small"
+            variant="outlined"
+            startIcon={<HistoryRoundedIcon fontSize="small" />}
+          >
+            {isEn ? 'Match & Play History' : '对局与游玩记录'}
+          </Button>
+        }
+      />
 
       <Box
         className="reveal-up"
@@ -260,7 +284,12 @@ export function ArcadePage() {
                     color={game.record ? 'primary.main' : 'text.disabled'}
                     sx={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}
                   >
-                    {game.record ?? t.arcadeNoRecord}
+                    {game.record ??
+                      ((playCounts[game.id] ?? 0) > 0
+                        ? isEn
+                          ? `${playCounts[game.id]} plays`
+                          : `玩过 ${playCounts[game.id]} 次`
+                        : t.arcadeNoRecord)}
                   </Typography>
                 </Stack>
               </CardContent>
