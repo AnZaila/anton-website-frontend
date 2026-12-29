@@ -22,6 +22,7 @@ import type { AuthResponse } from '../api/types';
 import { useSession } from '../hooks/usePermission';
 import { useI18n } from '../i18n';
 import { setToken } from '../store/auth';
+import { loadArcadeForUser } from '../store/arcade';
 import { loadPinyinForUser } from '../store/pinyin';
 import { useTitle } from '../utils/format';
 
@@ -62,6 +63,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'r
     setToken(res.token);
     await Promise.all([
       res.user ? loadPinyinForUser(res.user.id) : Promise.resolve(),
+      res.user ? loadArcadeForUser(res.user.id) : Promise.resolve(),
       client.invalidateQueries({ queryKey: ['menus'] }),
       client.invalidateQueries({ queryKey: ['session'] }),
     ]);

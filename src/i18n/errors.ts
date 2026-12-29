@@ -94,6 +94,8 @@ export const apiErrorEn: Record<string, string> = {
   头像配置过长: 'Avatar configuration is too large',
   头像配置格式不正确: 'Invalid avatar configuration',
   通知不存在: 'Notification not found',
+  对局记录不存在: 'Match record not found',
+  对局结果数据过大: 'Match payload is too large',
   没有权限: 'You do not have access',
   路径不正确: 'That path is not valid',
   '只接收 jpg、png、webp、gif': 'Only jpg, png, webp, and gif are accepted',

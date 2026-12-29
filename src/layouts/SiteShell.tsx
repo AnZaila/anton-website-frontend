@@ -43,6 +43,7 @@ import { useSession } from '../hooks/usePermission';
 import { useWeather } from '../hooks/useWeather';
 import { barePath, localizedPath, menuLabel, useI18n, type Locale } from '../i18n';
 import { isReducedMotion, useAppearanceStore } from '../store/appearance';
+import { enterArcadeGuestMode, loadArcadeForUser } from '../store/arcade';
 import { enterGuestMode, loadPinyinForUser } from '../store/pinyin';
 import { childMenus, currentItem, navMenus, sameBranch } from '../utils/menus';
 import { cacheSunTimes, isSolarDaytime } from '../utils/weather';
@@ -354,8 +355,10 @@ export function SiteShell() {
     syncedUserRef.current = uid;
     if (uid) {
       void loadPinyinForUser(uid);
+      void loadArcadeForUser(uid);
     } else {
       enterGuestMode();
+      enterArcadeGuestMode();
     }
   }, [session.isPending, session.data?.user?.id]);
   const name = profile.data?.name || t.siteName;

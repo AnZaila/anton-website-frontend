@@ -112,6 +112,43 @@ export type NotificationFeed = Page<NotificationItem> & {
   unreadComments: number;
 };
 
+export type ArcadeMatchPlayer = {
+  id: string;
+  name: string;
+  username?: string;
+  avatarConfig?: string;
+  score?: number;
+  rank?: number;
+  slot?: number;
+  stone?: 1 | 2;
+  isWinner?: boolean;
+};
+
+export type ArcadeMatchChatEntry = {
+  kind: 'chat' | 'system' | 'correct' | 'hint';
+  author?: string;
+  text: string;
+  at?: string;
+};
+
+export type ArcadeMatchSummary = {
+  id: string;
+  game: 'draw-guess' | 'gomoku' | 'dawn-bay';
+  roomCode: string;
+  winnerName: string;
+  summary: string;
+  players: ArcadeMatchPlayer[];
+  chatCount: number;
+  result: Record<string, unknown>;
+  startedAt: string;
+  endedAt: string;
+  canDelete: boolean;
+};
+
+export type ArcadeMatchDetail = Omit<ArcadeMatchSummary, 'chatCount'> & {
+  chatLogs: ArcadeMatchChatEntry[];
+};
+
 export type UserPublicProfile = {
   user: {
     id: string;

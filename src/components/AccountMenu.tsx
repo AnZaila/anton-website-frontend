@@ -27,6 +27,7 @@ import { UserGeneratedAvatar } from './ColorAvatar';
 import { usePermission } from '../hooks/usePermission';
 import { roleLabel, useI18n } from '../i18n';
 import { setToken } from '../store/auth';
+import { enterArcadeGuestMode } from '../store/arcade';
 import { showNotice } from '../store/notice';
 import { enterGuestMode } from '../store/pinyin';
 
@@ -198,6 +199,7 @@ export function AccountMenu() {
             setAnchor(null);
             setToken(null);
             enterGuestMode();
+            enterArcadeGuestMode();
             void client.invalidateQueries({ queryKey: ['menus'] });
             void client.invalidateQueries({ queryKey: ['session'] });
             showNotice(t.loggedOut);

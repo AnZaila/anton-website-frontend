@@ -26,18 +26,31 @@ export default function DawnBayGame() {
   const initialRoom = (searchParams.get('room') ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
   const gameUrl = initialRoom ? `${GAME_URL}?room=${encodeURIComponent(initialRoom)}` : GAME_URL;
   const markPlayed = useArcadeStore((state) => state.markPlayed);
+  const storeBestLap = useArcadeStore((state) => state.dawnBayBestLap);
+  const recordDawnBayLap = useArcadeStore((state) => state.recordDawnBayLap);
   const stageRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [bestLap, setBestLap] = useState<number | null>(() => readDawnBayBestLap());
+  const [localLap, setLocalLap] = useState<number | null>(() => readDawnBayBestLap());
+  const bestLap =
+    storeBestLap != null && localLap != null
+      ? Math.min(storeBestLap, localLap)
+      : storeBestLap ?? localLap;
 
   useEffect(() => {
     markPlayed('dawn-bay');
   }, [markPlayed]);
 
   useEffect(() => {
-    const syncBest = () => setBestLap(readDawnBayBestLap());
+    const syncBest = () => {
+      const latest = readDawnBayBestLap();
+      setLocalLap(latest);
+      if (latest != null) {
+        recordDawnBayLap(latest);
+      }
+    };
+    syncBest();
     const onFullscreenChange = () => {
       setIsFullscreen(document.fullscreenElement === stageRef.current);
       iframeRef.current?.focus();
@@ -52,7 +65,7 @@ export default function DawnBayGame() {
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       window.clearInterval(timer);
     };
-  }, []);
+  }, [recordDawnBayLap]);
 
   const focusGame = useCallback(() => {
     iframeRef.current?.focus();

@@ -1,5 +1,9 @@
 import { create } from 'zustand';
 
+import { api, getJson } from '../api/client';
+import { getToken } from '../store/auth';
+import { formatLapTime } from '../utils/dawnBay';
+
 export type ArcadeGameId =
   | '2048'
   | 'snake'
@@ -21,7 +25,15 @@ export type MinesweeperLevel = 'easy' | 'medium' | 'hard';
 export type MemoryLevel = '4x4' | '6x4';
 export type GomokuDifficulty = 'easy' | 'medium' | 'hard';
 
-type ArcadeData = {
+export type ArcadePlayEntry = {
+  id: string;
+  game: ArcadeGameId;
+  metric: string;
+  detail?: string;
+  playedAt: string;
+};
+
+export type ArcadeData = {
   bestScores: Record<ScoreGameId, number>;
   bestTimes: Partial<Record<MinesweeperLevel, number>>;
   bestMemoryMoves: Partial<Record<MemoryLevel, number>>;
@@ -29,11 +41,19 @@ type ArcadeData = {
   gomokuWins: number;
   drawGuessWins: number;
   sokobanCleared: number[];
+  dawnBayBestLap: number | null;
+  playCounts: Partial<Record<ArcadeGameId, number>>;
+  recentPlays: ArcadePlayEntry[];
   soundEnabled: boolean;
   lastPlayed: ArcadeGameId | null;
 };
 
-const STORAGE_KEY = 'anton-arcade';
+const LEGACY_STORAGE_KEY = 'anton-arcade';
+const GUEST_STORAGE_KEY = 'anton-arcade:guest';
+
+function userStorageKey(userId: string) {
+  return `anton-arcade:user:${userId}`;
+}
 
 const DEFAULT_SCORES: Record<ScoreGameId, number> = {
   '2048': 0,
@@ -45,17 +65,22 @@ const DEFAULT_SCORES: Record<ScoreGameId, number> = {
   invaders: 0,
 };
 
-const DEFAULT_DATA: ArcadeData = {
-  bestScores: { ...DEFAULT_SCORES },
-  bestTimes: {},
-  bestMemoryMoves: {},
-  bestReactionMs: null,
-  gomokuWins: 0,
-  drawGuessWins: 0,
-  sokobanCleared: [],
-  soundEnabled: true,
-  lastPlayed: null,
-};
+function makeEmptyData(soundEnabled = true): ArcadeData {
+  return {
+    bestScores: { ...DEFAULT_SCORES },
+    bestTimes: {},
+    bestMemoryMoves: {},
+    bestReactionMs: null,
+    gomokuWins: 0,
+    drawGuessWins: 0,
+    sokobanCleared: [],
+    dawnBayBestLap: null,
+    playCounts: {},
+    recentPlays: [],
+    soundEnabled,
+    lastPlayed: null,
+  };
+}
 
 const VALID_GAMES: ReadonlySet<string> = new Set<ArcadeGameId>([
   '2048',
@@ -78,93 +103,189 @@ function readNumber(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
-function loadArcade(): ArcadeData {
+function parseArcadeRaw(raw: Record<string, unknown> | null, fallbackSound = true): ArcadeData {
+  if (!raw || typeof raw !== 'object') {
+    return makeEmptyData(fallbackSound);
+  }
+  const scores = (raw.bestScores && typeof raw.bestScores === 'object'
+    ? raw.bestScores
+    : {}) as Record<string, unknown>;
+  const times = (raw.bestTimes && typeof raw.bestTimes === 'object'
+    ? raw.bestTimes
+    : {}) as Record<string, unknown>;
+  const moves = (raw.bestMemoryMoves && typeof raw.bestMemoryMoves === 'object'
+    ? raw.bestMemoryMoves
+    : {}) as Record<string, unknown>;
+  const countsRaw = (raw.playCounts && typeof raw.playCounts === 'object'
+    ? raw.playCounts
+    : {}) as Record<string, unknown>;
+
+  const bestTimes: Partial<Record<MinesweeperLevel, number>> = {};
+  for (const level of ['easy', 'medium', 'hard'] as const) {
+    if (typeof times[level] === 'number' && Number.isFinite(times[level]) && (times[level] as number) > 0) {
+      bestTimes[level] = times[level] as number;
+    }
+  }
+
+  const bestMemoryMoves: Partial<Record<MemoryLevel, number>> = {};
+  for (const level of ['4x4', '6x4'] as const) {
+    if (typeof moves[level] === 'number' && Number.isFinite(moves[level]) && (moves[level] as number) > 0) {
+      bestMemoryMoves[level] = moves[level] as number;
+    }
+  }
+
+  const bestReactionMs =
+    typeof raw.bestReactionMs === 'number' && Number.isFinite(raw.bestReactionMs) && raw.bestReactionMs > 0
+      ? raw.bestReactionMs
+      : null;
+
+  const dawnBayBestLap =
+    typeof raw.dawnBayBestLap === 'number' && Number.isFinite(raw.dawnBayBestLap) && raw.dawnBayBestLap > 0
+      ? raw.dawnBayBestLap
+      : null;
+
+  const sokobanCleared = Array.isArray(raw.sokobanCleared)
+    ? [...new Set(raw.sokobanCleared.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0))]
+    : [];
+
+  const playCounts: Partial<Record<ArcadeGameId, number>> = {};
+  for (const [k, v] of Object.entries(countsRaw)) {
+    if (VALID_GAMES.has(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      playCounts[k as ArcadeGameId] = Math.floor(v);
+    }
+  }
+
+  const recentPlays: ArcadePlayEntry[] = Array.isArray(raw.recentPlays)
+    ? raw.recentPlays
+        .filter(
+          (item): item is ArcadePlayEntry =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            typeof (item as ArcadePlayEntry).id === 'string' &&
+            typeof (item as ArcadePlayEntry).game === 'string' &&
+            VALID_GAMES.has((item as ArcadePlayEntry).game) &&
+            typeof (item as ArcadePlayEntry).metric === 'string' &&
+            typeof (item as ArcadePlayEntry).playedAt === 'string',
+        )
+        .slice(0, 40)
+    : [];
+
+  return {
+    bestScores: {
+      '2048': readNumber(scores['2048']),
+      snake: readNumber(scores.snake),
+      suika: readNumber(scores.suika),
+      tetris: readNumber(scores.tetris),
+      breakout: readNumber(scores.breakout),
+      flappy: readNumber(scores.flappy),
+      invaders: readNumber(scores.invaders),
+    },
+    bestTimes,
+    bestMemoryMoves,
+    bestReactionMs,
+    gomokuWins: readNumber(raw.gomokuWins),
+    drawGuessWins: readNumber(raw.drawGuessWins),
+    sokobanCleared,
+    dawnBayBestLap,
+    playCounts,
+    recentPlays,
+    soundEnabled: typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : fallbackSound,
+    lastPlayed:
+      typeof raw.lastPlayed === 'string' && VALID_GAMES.has(raw.lastPlayed)
+        ? (raw.lastPlayed as ArcadeGameId)
+        : null,
+  };
+}
+
+function loadFromStorage(key: string): ArcadeData {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as Record<string, unknown> | null;
-    if (!raw || typeof raw !== 'object') {
-      return {
-        ...DEFAULT_DATA,
-        bestScores: { ...DEFAULT_SCORES },
-        bestTimes: {},
-        bestMemoryMoves: {},
-        sokobanCleared: [],
-      };
+    let rawStr = localStorage.getItem(key);
+    // One-time migration from legacy key for guest mode
+    if (!rawStr && key === GUEST_STORAGE_KEY) {
+      rawStr = localStorage.getItem(LEGACY_STORAGE_KEY);
     }
-    const scores = (raw.bestScores && typeof raw.bestScores === 'object'
-      ? raw.bestScores
-      : {}) as Record<string, unknown>;
-    const times = (raw.bestTimes && typeof raw.bestTimes === 'object'
-      ? raw.bestTimes
-      : {}) as Record<string, unknown>;
-    const moves = (raw.bestMemoryMoves && typeof raw.bestMemoryMoves === 'object'
-      ? raw.bestMemoryMoves
-      : {}) as Record<string, unknown>;
-
-    const bestTimes: Partial<Record<MinesweeperLevel, number>> = {};
-    for (const level of ['easy', 'medium', 'hard'] as const) {
-      if (typeof times[level] === 'number' && Number.isFinite(times[level]) && (times[level] as number) > 0) {
-        bestTimes[level] = times[level] as number;
-      }
-    }
-
-    const bestMemoryMoves: Partial<Record<MemoryLevel, number>> = {};
-    for (const level of ['4x4', '6x4'] as const) {
-      if (typeof moves[level] === 'number' && Number.isFinite(moves[level]) && (moves[level] as number) > 0) {
-        bestMemoryMoves[level] = moves[level] as number;
-      }
-    }
-
-    const bestReactionMs =
-      typeof raw.bestReactionMs === 'number' && Number.isFinite(raw.bestReactionMs) && raw.bestReactionMs > 0
-        ? raw.bestReactionMs
-        : null;
-
-    const sokobanCleared = Array.isArray(raw.sokobanCleared)
-      ? [...new Set(raw.sokobanCleared.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0))]
-      : [];
-
-    return {
-      bestScores: {
-        '2048': readNumber(scores['2048']),
-        snake: readNumber(scores.snake),
-        suika: readNumber(scores.suika),
-        tetris: readNumber(scores.tetris),
-        breakout: readNumber(scores.breakout),
-        flappy: readNumber(scores.flappy),
-        invaders: readNumber(scores.invaders),
-      },
-      bestTimes,
-      bestMemoryMoves,
-      bestReactionMs,
-      gomokuWins: readNumber(raw.gomokuWins),
-      drawGuessWins: readNumber(raw.drawGuessWins),
-      sokobanCleared,
-      soundEnabled: typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : true,
-      lastPlayed:
-        typeof raw.lastPlayed === 'string' && VALID_GAMES.has(raw.lastPlayed)
-          ? (raw.lastPlayed as ArcadeGameId)
-          : null,
-    };
+    const raw = JSON.parse(rawStr || 'null') as Record<string, unknown> | null;
+    return parseArcadeRaw(raw);
   } catch {
-    return {
-      ...DEFAULT_DATA,
-      bestScores: { ...DEFAULT_SCORES },
-      bestTimes: {},
-      bestMemoryMoves: {},
-      sokobanCleared: [],
-    };
+    return makeEmptyData();
   }
 }
 
-function saveArcade(data: ArcadeData) {
+let activeUserId: string | null = null;
+let syncTimer: number | null = null;
+const sessionCountedGames = new Set<string>();
+
+function currentStorageKey() {
+  return activeUserId ? userStorageKey(activeUserId) : GUEST_STORAGE_KEY;
+}
+
+function saveLocal(data: ArcadeData) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(currentStorageKey(), JSON.stringify(data));
   } catch {
     /* ignore storage quota or privacy mode errors */
   }
 }
 
+function toCloudPayload(data: ArcadeData) {
+  return {
+    bestScores: data.bestScores,
+    bestTimes: data.bestTimes,
+    bestMemoryMoves: data.bestMemoryMoves,
+    bestReactionMs: data.bestReactionMs,
+    gomokuWins: data.gomokuWins,
+    drawGuessWins: data.drawGuessWins,
+    sokobanCleared: data.sokobanCleared,
+    dawnBayBestLap: data.dawnBayBestLap,
+    playCounts: data.playCounts,
+    recentPlays: data.recentPlays,
+    lastPlayed: data.lastPlayed,
+  };
+}
+
+function scheduleCloudSync() {
+  if (!activeUserId || !getToken()) return;
+  if (syncTimer !== null) window.clearTimeout(syncTimer);
+  syncTimer = window.setTimeout(() => {
+    syncTimer = null;
+    if (!activeUserId || !getToken()) return;
+    const state = useArcadeStore.getState();
+    void api
+      .put('/arcade/records', toCloudPayload(state))
+      .then(() => {
+        useArcadeStore.setState({ cloudSynced: true });
+      })
+      .catch(() => {
+        /* non-blocking */
+      });
+  }, 1200);
+}
+
+function addPlayLog(
+  prev: ArcadePlayEntry[],
+  game: ArcadeGameId,
+  metric: string,
+  detail?: string,
+): ArcadePlayEntry[] {
+  const entry: ArcadePlayEntry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    game,
+    metric,
+    ...(detail ? { detail } : {}),
+    playedAt: new Date().toISOString(),
+  };
+  return [entry, ...prev].slice(0, 40);
+}
+
+function bumpPlayCount(
+  prev: Partial<Record<ArcadeGameId, number>>,
+  game: ArcadeGameId,
+): Partial<Record<ArcadeGameId, number>> {
+  return { ...prev, [game]: (prev[game] ?? 0) + 1 };
+}
+
 type ArcadeStore = ArcadeData & {
+  cloudSynced: boolean;
   recordScore: (game: ScoreGameId, score: number) => boolean;
   recordTime: (level: MinesweeperLevel, seconds: number) => boolean;
   recordMemoryMoves: (level: MemoryLevel, moves: number) => boolean;
@@ -172,11 +293,12 @@ type ArcadeStore = ArcadeData & {
   recordGomokuWin: () => number;
   recordDrawGuessWin: () => number;
   recordSokobanClear: (levelIndex: number) => boolean;
+  recordDawnBayLap: (seconds: number) => boolean;
   markPlayed: (game: ArcadeGameId) => void;
   setSoundEnabled: (enabled: boolean) => void;
 };
 
-const initial = loadArcade();
+const initial = loadFromStorage(GUEST_STORAGE_KEY);
 
 function snapshot(state: ArcadeStore, patch: Partial<ArcadeData>): ArcadeData {
   return {
@@ -187,6 +309,9 @@ function snapshot(state: ArcadeStore, patch: Partial<ArcadeData>): ArcadeData {
     gomokuWins: patch.gomokuWins ?? state.gomokuWins,
     drawGuessWins: patch.drawGuessWins ?? state.drawGuessWins,
     sokobanCleared: patch.sokobanCleared ?? state.sokobanCleared,
+    dawnBayBestLap: patch.dawnBayBestLap !== undefined ? patch.dawnBayBestLap : state.dawnBayBestLap,
+    playCounts: patch.playCounts ?? state.playCounts,
+    recentPlays: patch.recentPlays ?? state.recentPlays,
     soundEnabled: patch.soundEnabled ?? state.soundEnabled,
     lastPlayed: patch.lastPlayed !== undefined ? patch.lastPlayed : state.lastPlayed,
   };
@@ -194,97 +319,205 @@ function snapshot(state: ArcadeStore, patch: Partial<ArcadeData>): ArcadeData {
 
 export const useArcadeStore = create<ArcadeStore>((set, get) => ({
   ...initial,
+  cloudSynced: false,
   recordScore: (game, score) => {
-    const prev = get().bestScores[game];
-    if (score <= prev) return false;
-    const next = snapshot(get(), {
-      bestScores: { ...get().bestScores, [game]: score },
+    if (!Number.isFinite(score) || score <= 0) return false;
+    const state = get();
+    const prev = state.bestScores[game];
+    const isRecord = score > prev;
+    const next = snapshot(state, {
+      bestScores: isRecord ? { ...state.bestScores, [game]: score } : state.bestScores,
+      playCounts: bumpPlayCount(state.playCounts, game),
+      recentPlays: addPlayLog(state.recentPlays, game, `${score} 分`, isRecord ? '新纪录' : undefined),
       lastPlayed: game,
     });
-    saveArcade(next);
+    saveLocal(next);
     set(next);
-    return true;
+    scheduleCloudSync();
+    return isRecord;
   },
   recordTime: (level, seconds) => {
-    const prev = get().bestTimes[level];
-    if (prev != null && seconds >= prev) return false;
-    const next = snapshot(get(), {
-      bestTimes: { ...get().bestTimes, [level]: seconds },
+    if (!Number.isFinite(seconds) || seconds <= 0) return false;
+    const state = get();
+    const prev = state.bestTimes[level];
+    const isRecord = prev == null || seconds < prev;
+    const next = snapshot(state, {
+      bestTimes: isRecord ? { ...state.bestTimes, [level]: seconds } : state.bestTimes,
+      playCounts: bumpPlayCount(state.playCounts, 'minesweeper'),
+      recentPlays: addPlayLog(
+        state.recentPlays,
+        'minesweeper',
+        `${seconds}s`,
+        `${level.toUpperCase()}${isRecord ? ' · 新纪录' : ''}`,
+      ),
       lastPlayed: 'minesweeper',
     });
-    saveArcade(next);
+    saveLocal(next);
     set(next);
-    return true;
+    scheduleCloudSync();
+    return isRecord;
   },
   recordMemoryMoves: (level, moves) => {
-    const prev = get().bestMemoryMoves[level];
-    if (prev != null && moves >= prev) return false;
-    const next = snapshot(get(), {
-      bestMemoryMoves: { ...get().bestMemoryMoves, [level]: moves },
+    if (!Number.isFinite(moves) || moves <= 0) return false;
+    const state = get();
+    const prev = state.bestMemoryMoves[level];
+    const isRecord = prev == null || moves < prev;
+    const next = snapshot(state, {
+      bestMemoryMoves: isRecord ? { ...state.bestMemoryMoves, [level]: moves } : state.bestMemoryMoves,
+      playCounts: bumpPlayCount(state.playCounts, 'memory'),
+      recentPlays: addPlayLog(
+        state.recentPlays,
+        'memory',
+        `${moves} 步`,
+        `${level}${isRecord ? ' · 新纪录' : ''}`,
+      ),
       lastPlayed: 'memory',
     });
-    saveArcade(next);
+    saveLocal(next);
     set(next);
-    return true;
+    scheduleCloudSync();
+    return isRecord;
   },
   recordReactionMs: (ms) => {
-    const prev = get().bestReactionMs;
-    if (prev != null && ms >= prev) return false;
-    const next = snapshot(get(), {
-      bestReactionMs: ms,
+    if (!Number.isFinite(ms) || ms <= 0) return false;
+    const state = get();
+    const prev = state.bestReactionMs;
+    const isRecord = prev == null || ms < prev;
+    const next = snapshot(state, {
+      bestReactionMs: isRecord ? ms : prev,
+      playCounts: bumpPlayCount(state.playCounts, 'reaction'),
+      recentPlays: addPlayLog(state.recentPlays, 'reaction', `${ms}ms`, isRecord ? '新纪录' : undefined),
       lastPlayed: 'reaction',
     });
-    saveArcade(next);
+    saveLocal(next);
     set(next);
-    return true;
+    scheduleCloudSync();
+    return isRecord;
   },
   recordGomokuWin: () => {
-    const nextWins = get().gomokuWins + 1;
-    const next = snapshot(get(), {
+    const state = get();
+    const nextWins = state.gomokuWins + 1;
+    const next = snapshot(state, {
       gomokuWins: nextWins,
+      playCounts: bumpPlayCount(state.playCounts, 'gomoku'),
+      recentPlays: addPlayLog(state.recentPlays, 'gomoku', `获胜（累计 ${nextWins} 胜）`),
       lastPlayed: 'gomoku',
     });
-    saveArcade(next);
+    saveLocal(next);
     set(next);
+    scheduleCloudSync();
     return nextWins;
   },
   recordDrawGuessWin: () => {
-    const nextWins = get().drawGuessWins + 1;
-    const next = snapshot(get(), {
+    const state = get();
+    const nextWins = state.drawGuessWins + 1;
+    const next = snapshot(state, {
       drawGuessWins: nextWins,
+      playCounts: bumpPlayCount(state.playCounts, 'draw-guess'),
+      recentPlays: addPlayLog(state.recentPlays, 'draw-guess', `夺冠（累计 ${nextWins} 胜）`),
       lastPlayed: 'draw-guess',
     });
-    saveArcade(next);
+    saveLocal(next);
     set(next);
+    scheduleCloudSync();
     return nextWins;
   },
   recordSokobanClear: (levelIndex) => {
-    if (get().sokobanCleared.includes(levelIndex)) return false;
-    const nextCleared = [...get().sokobanCleared, levelIndex].sort((a, b) => a - b);
-    const next = snapshot(get(), {
+    const state = get();
+    const isNew = !state.sokobanCleared.includes(levelIndex);
+    const nextCleared = isNew
+      ? [...state.sokobanCleared, levelIndex].sort((a, b) => a - b)
+      : state.sokobanCleared;
+    const next = snapshot(state, {
       sokobanCleared: nextCleared,
+      playCounts: bumpPlayCount(state.playCounts, 'sokoban'),
+      recentPlays: addPlayLog(
+        state.recentPlays,
+        'sokoban',
+        `通关第 ${levelIndex + 1} 关`,
+        isNew ? '首次通关' : undefined,
+      ),
       lastPlayed: 'sokoban',
     });
-    saveArcade(next);
+    saveLocal(next);
     set(next);
+    scheduleCloudSync();
+    return isNew;
+  },
+  recordDawnBayLap: (seconds) => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return false;
+    const state = get();
+    const prev = state.dawnBayBestLap;
+    const isRecord = prev == null || seconds < prev;
+    if (!isRecord) return false;
+    const next = snapshot(state, {
+      dawnBayBestLap: seconds,
+      playCounts: bumpPlayCount(state.playCounts, 'dawn-bay'),
+      recentPlays: addPlayLog(state.recentPlays, 'dawn-bay', `圈速 ${formatLapTime(seconds)}`, '新纪录'),
+      lastPlayed: 'dawn-bay',
+    });
+    saveLocal(next);
+    set(next);
+    scheduleCloudSync();
     return true;
   },
   markPlayed: (game) => {
-    if (get().lastPlayed === game) return;
-    const next = snapshot(get(), { lastPlayed: game });
-    saveArcade(next);
-    set({ lastPlayed: game });
+    const state = get();
+    const sessionKey = `${activeUserId ?? 'guest'}:${game}`;
+    const shouldBump = !sessionCountedGames.has(sessionKey);
+    if (!shouldBump && state.lastPlayed === game) return;
+    if (shouldBump) sessionCountedGames.add(sessionKey);
+    const next = snapshot(state, {
+      lastPlayed: game,
+      playCounts: shouldBump ? bumpPlayCount(state.playCounts, game) : state.playCounts,
+    });
+    saveLocal(next);
+    set(next);
+    if (shouldBump) scheduleCloudSync();
   },
   setSoundEnabled: (soundEnabled) => {
     const next = snapshot(get(), { soundEnabled });
-    saveArcade(next);
+    saveLocal(next);
     set({ soundEnabled });
   },
 }));
 
+export async function loadArcadeForUser(userId: string) {
+  activeUserId = userId;
+  sessionCountedGames.clear();
+  const cached = loadFromStorage(userStorageKey(userId));
+  useArcadeStore.setState({ ...cached, cloudSynced: false });
+
+  if (!getToken()) return;
+  try {
+    const res = await getJson<{ records: Record<string, unknown> | null }>('/arcade/records');
+    if (activeUserId !== userId) return;
+    if (res.records) {
+      const parsed = parseArcadeRaw(res.records, useArcadeStore.getState().soundEnabled);
+      saveLocal(parsed);
+      useArcadeStore.setState({ ...parsed, cloudSynced: true });
+    } else {
+      useArcadeStore.setState({ cloudSynced: true });
+    }
+  } catch {
+    /* keep cached local data */
+  }
+}
+
+export function enterArcadeGuestMode() {
+  if (syncTimer !== null) {
+    window.clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+  activeUserId = null;
+  sessionCountedGames.clear();
+  const guest = loadFromStorage(GUEST_STORAGE_KEY);
+  useArcadeStore.setState({ ...guest, cloudSynced: false });
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key !== STORAGE_KEY) return;
-    useArcadeStore.setState(loadArcade());
+    if (event.key !== currentStorageKey()) return;
+    useArcadeStore.setState(loadFromStorage(currentStorageKey()));
   });
 }

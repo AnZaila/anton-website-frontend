@@ -24,6 +24,7 @@ import { ConfirmAction } from '../../components/manage/Bits';
 import { usePermission } from '../../hooks/usePermission';
 import { barePath, menuLabel, useI18n } from '../../i18n';
 import { setToken, useAuthToken } from '../../store/auth';
+import { enterArcadeGuestMode, loadArcadeForUser } from '../../store/arcade';
 import { showNotice } from '../../store/notice';
 import { enterGuestMode, loadPinyinForUser } from '../../store/pinyin';
 import { useTitle } from '../../utils/format';
@@ -53,7 +54,9 @@ function LoginGate() {
     onSuccess: async (data) => {
       setError(null);
       setToken(data.token);
-      if (data.user) await loadPinyinForUser(data.user.id);
+      if (data.user) {
+        await Promise.all([loadPinyinForUser(data.user.id), loadArcadeForUser(data.user.id)]);
+      }
       void client.invalidateQueries({ queryKey: ['menus'] });
       void client.invalidateQueries({ queryKey: ['session'] });
     },
@@ -275,6 +278,7 @@ export function ManageLayout() {
           setConfirmLogout(false);
           setToken(null);
           enterGuestMode();
+          enterArcadeGuestMode();
           void client.invalidateQueries({ queryKey: ['menus'] });
           void client.invalidateQueries({ queryKey: ['session'] });
           showNotice(t.loggedOut);
