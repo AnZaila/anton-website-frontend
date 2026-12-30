@@ -227,6 +227,13 @@ export type HudSnapshot = {
   difficulty: DifficultyId;
   downed: boolean;
   isCoop: boolean;
+  spectatingId: string | null;
+  spectatingName: string;
+  spectatingHp: number;
+  spectatingMaxHp: number;
+  spectatingKills: number;
+  spectatingLevel: number;
+  spectatingWeapon: WeaponId | null;
   squad: CoopSquadMemberHud[];
   skills: Partial<Record<RunSkillId, number>>;
 };
@@ -388,6 +395,8 @@ export class ZombieGameEngine3D {
   private hp = 100;
   private maxHp = 100;
   private downed = false;
+  private spectateTargetId: string | null = null;
+  private spectateSelfLock = false;
   private yaw = 0;
   private walkPhase = 0;
   private moving = false;
@@ -645,6 +654,8 @@ export class ZombieGameEngine3D {
     this.running = false;
     this.paused = false;
     this.downed = false;
+    this.spectateTargetId = null;
+    this.spectateSelfLock = false;
     this.coop = null;
     this.mode = 'lobby';
     for (const z of this.zombies) this.scene.remove(z.rig.root);
@@ -776,6 +787,8 @@ export class ZombieGameEngine3D {
     this.maxHp = this.computeMaxHp(this.outfit, this.skills);
     this.hp = checkpoint ? Math.min(this.maxHp, Math.max(20, checkpoint.hp)) : this.maxHp;
     this.downed = false;
+    this.spectateTargetId = null;
+    this.spectateSelfLock = false;
     this.selfDownRing.visible = false;
 
     // Spawn slightly offset in co-op so squadmates don't stack on top of each other
@@ -1082,6 +1095,8 @@ export class ZombieGameEngine3D {
     if (pkt.t === 'revive_evt') {
       if (pkt.targetId === this.coop.selfId && this.downed) {
         this.downed = false;
+        this.spectateTargetId = null;
+        this.spectateSelfLock = false;
         this.hp = Math.max(30, Math.round(this.maxHp * 0.5));
         this.invuln = 2.0;
         this.selfDownRing.visible = false;
@@ -1089,6 +1104,7 @@ export class ZombieGameEngine3D {
         this.statusBanner = `${pkt.rescuerName} 扶起了你！`;
         this.statusBannerTimer = 2.4;
         playReviveSound();
+        this.emitHud();
       }
       return;
     }
@@ -1165,8 +1181,57 @@ export class ZombieGameEngine3D {
     return list;
   }
 
+  /** Resolves the active spectate teammate when downed in Co-op, auto-switching if they go down or leave. */
+  private resolveSpectatePeer(): RemotePeer3D | null {
+    if (!this.downed || !this.coop) {
+      this.spectateTargetId = null;
+      this.spectateSelfLock = false;
+      return null;
+    }
+    if (this.spectateSelfLock) return null;
+
+    if (this.spectateTargetId) {
+      const cur = this.remotePeers.get(this.spectateTargetId);
+      if (cur && !cur.downed) return cur;
+    }
+    for (const rp of this.remotePeers.values()) {
+      if (!rp.downed) {
+        this.spectateTargetId = rp.id;
+        return rp;
+      }
+    }
+    this.spectateTargetId = null;
+    return null;
+  }
+
+  /** Directly focuses the spectator camera on a teammate (or null to view own downed position). */
+  public setSpectateTarget(peerId: string | null) {
+    if (!this.downed || !this.coop) return;
+    if (peerId === null) {
+      this.spectateTargetId = null;
+      this.spectateSelfLock = true;
+    } else if (this.remotePeers.has(peerId)) {
+      this.spectateTargetId = peerId;
+      this.spectateSelfLock = false;
+    }
+    this.emitHud();
+  }
+
+  /** Cycles spectator camera across alive teammates (and own downed spot). */
+  public cycleSpectateTarget(delta: 1 | -1) {
+    if (!this.downed || !this.coop) return;
+    const aliveIds = [...this.remotePeers.values()].filter((p) => !p.downed).map((p) => p.id);
+    if (aliveIds.length === 0) return;
+    const options: (string | null)[] = [...aliveIds, null];
+    const current: string | null = this.spectateSelfLock ? null : this.spectateTargetId;
+    const curIdx = options.indexOf(current);
+    const nextIdx = curIdx === -1 ? 0 : (curIdx + delta + options.length) % options.length;
+    this.setSpectateTarget(options[nextIdx]);
+  }
+
   private emitHud() {
     const activeBoss = this.zombies.find((z) => z.kind === 'boss' && z.hp > 0);
+    const specPeer = this.resolveSpectatePeer();
     this.callbacks.onHudUpdate({
       hp: Math.ceil(this.hp),
       maxHp: Math.ceil(this.maxHp),
@@ -1182,6 +1247,13 @@ export class ZombieGameEngine3D {
       difficulty: this.difficulty,
       downed: this.downed,
       isCoop: Boolean(this.coop),
+      spectatingId: specPeer ? specPeer.id : null,
+      spectatingName: specPeer ? specPeer.name : '',
+      spectatingHp: specPeer ? Math.ceil(specPeer.hp) : 0,
+      spectatingMaxHp: specPeer ? Math.ceil(specPeer.maxHp) : 0,
+      spectatingKills: specPeer ? specPeer.kills : 0,
+      spectatingLevel: specPeer ? specPeer.level : 1,
+      spectatingWeapon: specPeer ? specPeer.weapon : null,
       squad: this.buildSquadSnapshot(),
       skills: { ...this.skills },
     });
@@ -1696,11 +1768,11 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // Periodic ambient zombie groans & growls when zombies are nearby!
+    // Periodic ambient zombie groans & growls near active camera (works while spectating too!)
     this.groanCd -= dt;
     if (this.groanCd <= 0 && this.zombies.length > 0) {
       this.groanCd = 2.0 + Math.random() * 2.2;
-      const nearby = this.zombies.filter((z) => z.hp > 0 && Math.hypot(z.x - this.px, z.z - this.pz) < 19);
+      const nearby = this.zombies.filter((z) => z.hp > 0 && Math.hypot(z.x - this.camX, z.z - this.camZ) < 19);
       if (nearby.length > 0) {
         const picked = nearby[Math.floor(Math.random() * nearby.length)];
         playZombieGroan(picked.kind);
@@ -2167,10 +2239,14 @@ export class ZombieGameEngine3D {
 
           if (this.hp <= 0) {
             if (this.coop && this.remotePeers.size > 0) {
-              // Enter Downed state if teammates exist in Co-op!
+              // Enter Downed state & auto-spectate an alive teammate in Co-op!
               this.downed = true;
+              this.spectateSelfLock = false;
               this.selfDownRing.visible = true;
-              this.statusBanner = '你已倒地，等待队友靠近救援！';
+              const spec = this.resolveSpectatePeer();
+              this.statusBanner = spec
+                ? `已倒地 · 正在观战 ${spec.name}（Q/E 切换视角）`
+                : '你已倒地，等待队友靠近救援！';
               this.statusBannerTimer = 3.2;
               this.emitHud();
             } else {
@@ -2339,8 +2415,11 @@ export class ZombieGameEngine3D {
       }
     }
 
-    this.camX += (this.px - this.camX) * Math.min(1, dt * 7.5);
-    this.camZ += (this.pz - this.camZ) * Math.min(1, dt * 7.5);
+    const specPeer = this.resolveSpectatePeer();
+    const camTargetX = specPeer ? specPeer.x : this.px;
+    const camTargetZ = specPeer ? specPeer.z : this.pz;
+    this.camX += (camTargetX - this.camX) * Math.min(1, dt * 7.5);
+    this.camZ += (camTargetZ - this.camZ) * Math.min(1, dt * 7.5);
 
     this.floatDmgs = this.floatDmgs.filter((f) => {
       f.life -= dt;
@@ -2508,9 +2587,10 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // 6. Low-HP / Hurt Red Vignette
+    // 6. Low-HP / Hurt Red Vignette (keep view clear while actively spectating a teammate!)
+    const spectatingAlly = this.downed && this.resolveSpectatePeer() !== null;
     const lowHp = !this.downed && this.hp / Math.max(1, this.maxHp) < 0.32 ? 0.24 + 0.12 * Math.sin(this.time * 8) : 0;
-    const hurtAmt = Math.min(0.45, this.hurtFlash * 0.9 + lowHp + (this.downed ? 0.25 : 0));
+    const hurtAmt = Math.min(0.45, this.hurtFlash * 0.9 + lowHp + (this.downed && !spectatingAlly ? 0.22 : 0));
     if (hurtAmt > 0.04) {
       const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.72);
       vig.addColorStop(0, 'rgba(0,0,0,0)');

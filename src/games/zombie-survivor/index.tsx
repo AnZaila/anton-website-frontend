@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import CheckroomRoundedIcon from '@mui/icons-material/CheckroomRounded';
+import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import FullscreenExitRoundedIcon from '@mui/icons-material/FullscreenExitRounded';
@@ -124,6 +126,13 @@ const INITIAL_HUD: HudSnapshot = {
   difficulty: 'normal',
   downed: false,
   isCoop: false,
+  spectatingId: null,
+  spectatingName: '',
+  spectatingHp: 0,
+  spectatingMaxHp: 0,
+  spectatingKills: 0,
+  spectatingLevel: 1,
+  spectatingWeapon: null,
   squad: [],
   skills: {},
 };
@@ -192,6 +201,7 @@ export default function ZombieSurvivorGame() {
   const roomClientRef = useRef<ArcadeRoomClient | null>(null);
   const roomRef = useRef<RoomState | null>(null);
   const phaseRef = useRef<Phase>(phase);
+  const hudRef = useRef<HudSnapshot>(hud);
   const settingsRef = useRef<ZombieGraphicsSettings>(settings);
   const difficultyRef = useRef<DifficultyId>(difficulty);
   const effectiveNameRef = useRef(effectiveName);
@@ -214,6 +224,7 @@ export default function ZombieSurvivorGame() {
 
   roomRef.current = room;
   phaseRef.current = phase;
+  hudRef.current = hud;
   settingsRef.current = settings;
   difficultyRef.current = difficulty;
   effectiveNameRef.current = effectiveName;
@@ -691,6 +702,20 @@ export default function ZombieSurvivorGame() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       const k = e.key.toLowerCase();
+      if (phaseRef.current === 'playing' && hudRef.current.isCoop && hudRef.current.downed && !settingsOpen) {
+        if (k === 'q' || k === 'arrowleft') {
+          e.preventDefault();
+          engineRef.current?.cycleSpectateTarget(-1);
+          playArcadeSound('click');
+          return;
+        }
+        if (k === 'e' || k === 'arrowright') {
+          e.preventDefault();
+          engineRef.current?.cycleSpectateTarget(1);
+          playArcadeSound('click');
+          return;
+        }
+      }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         engineRef.current?.setKey(k, true);
         if (phaseRef.current === 'playing' && !settingsOpen) e.preventDefault();
@@ -1775,40 +1800,53 @@ export default function ZombieSurvivorGame() {
             ) : null}
 
             {hud.isCoop && hud.squad.length > 1 ? (
-              <Stack spacing={0.4} sx={{ pt: 0.35 }}>
+              <Stack spacing={0.4} sx={{ pt: 0.35, pointerEvents: hud.downed ? 'auto' : 'none' }}>
                 {hud.squad
                   .filter((m) => !m.isSelf)
-                  .map((m) => (
-                    <Box
-                      key={m.id}
-                      sx={{
-                        width: 126,
-                        px: 0.75,
-                        py: 0.35,
-                        borderRadius: 0.75,
-                        bgcolor: HUD_BG,
-                        border: m.downed ? '1px solid #E5A93C' : BORDER_SUBTLE,
-                      }}
-                    >
-                      <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.2 }}>
-                        <Typography sx={{ fontSize: '0.64rem', fontWeight: 700, color: m.downed ? ACCENT : '#E5E7EB' }} noWrap>
-                          {m.name}
-                        </Typography>
-                        <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: '#9CA3AF' }}>
-                          {m.downed ? '倒地' : `${m.kills}杀`}
-                        </Typography>
-                      </Stack>
-                      <Box sx={{ height: 3, bgcolor: 'rgba(255,255,255,0.14)' }}>
-                        <Box
-                          sx={{
-                            height: '100%',
-                            width: `${Math.min(100, (m.hp / Math.max(1, m.maxHp)) * 100)}%`,
-                            bgcolor: m.downed ? '#EF4444' : '#38BDF8',
-                          }}
-                        />
+                  .map((m) => {
+                    const watching = hud.downed && hud.spectatingId === m.id;
+                    return (
+                      <Box
+                        key={m.id}
+                        onClick={
+                          hud.downed && !m.downed
+                            ? () => {
+                                engineRef.current?.setSpectateTarget(m.id);
+                                playArcadeSound('click');
+                              }
+                            : undefined
+                        }
+                        sx={{
+                          width: 134,
+                          px: 0.75,
+                          py: 0.35,
+                          borderRadius: 0.75,
+                          bgcolor: HUD_BG,
+                          border: watching ? BORDER_ACTIVE : m.downed ? '1px solid rgba(239, 68, 68, 0.5)' : BORDER_SUBTLE,
+                          cursor: hud.downed && !m.downed ? 'pointer' : 'default',
+                          '&:hover': hud.downed && !m.downed ? { borderColor: ACCENT } : undefined,
+                        }}
+                      >
+                        <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.2 }}>
+                          <Typography sx={{ fontSize: '0.64rem', fontWeight: 700, color: watching ? ACCENT : m.downed ? '#F87171' : '#E5E7EB' }} noWrap>
+                            {watching ? `▶ ${m.name}` : m.name}
+                          </Typography>
+                          <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.6rem', color: '#9CA3AF' }}>
+                            {m.downed ? '倒地' : `${m.kills}杀`}
+                          </Typography>
+                        </Stack>
+                        <Box sx={{ height: 3, bgcolor: 'rgba(255,255,255,0.14)' }}>
+                          <Box
+                            sx={{
+                              height: '100%',
+                              width: `${Math.min(100, (m.hp / Math.max(1, m.maxHp)) * 100)}%`,
+                              bgcolor: m.downed ? '#EF4444' : '#38BDF8',
+                            }}
+                          />
+                        </Box>
                       </Box>
-                    </Box>
-                  ))}
+                    );
+                  })}
               </Stack>
             ) : null}
           </Stack>
@@ -1987,6 +2025,99 @@ export default function ZombieSurvivorGame() {
               />
             </Box>
           </Box>
+
+          {/* Bottom-Center Co-op Spectator Bar (appears automatically when downed while teammates are alive) */}
+          {hud.isCoop && hud.downed && phase !== 'gameover' ? (
+            <Stack
+              direction="row"
+              spacing={1.25}
+              sx={{
+                position: 'absolute',
+                left: '50%',
+                bottom: { xs: 56, sm: 14 },
+                transform: 'translateX(-50%)',
+                zIndex: 13,
+                px: 1.5,
+                py: 0.75,
+                borderRadius: 1,
+                bgcolor: PANEL_BG,
+                border: BORDER_ACTIVE,
+                alignItems: 'center',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <IconButton
+                size="small"
+                onClick={() => {
+                  engineRef.current?.cycleSpectateTarget(-1);
+                  playArcadeSound('click');
+                }}
+                aria-label={isEn ? 'Previous Teammate' : '上一位队友'}
+                sx={{ width: 28, height: 28, borderRadius: 0.75, bgcolor: SURFACE_BG, color: '#E5E7EB' }}
+              >
+                <ChevronLeftRoundedIcon fontSize="small" />
+              </IconButton>
+
+              <Box sx={{ textAlign: 'center', minWidth: 165 }}>
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', justifyContent: 'center' }}>
+                  <Typography sx={{ fontSize: '0.68rem', fontWeight: 800, color: ACCENT }}>
+                    {hud.spectatingId ? (isEn ? 'SPECTATING' : '观战中') : isEn ? 'DOWNED' : '倒地视角'}
+                  </Typography>
+                  <Typography sx={{ fontSize: '0.82rem', fontWeight: 800, color: '#F3F4F6' }}>
+                    {hud.spectatingId ? hud.spectatingName : effectiveName}
+                  </Typography>
+                </Stack>
+                <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: '#9CA3AF' }}>
+                  {hud.spectatingId
+                    ? `LV.${hud.spectatingLevel} · HP ${hud.spectatingHp}/${hud.spectatingMaxHp} · ${hud.spectatingKills}${isEn ? 'K' : '杀'}${
+                        hud.spectatingWeapon
+                          ? ` · ${isEn ? WEAPON_MAP[hud.spectatingWeapon].nameEn : WEAPON_MAP[hud.spectatingWeapon].nameZh}`
+                          : ''
+                      }`
+                    : isEn
+                      ? 'Waiting for teammate rescue · Q/E switch view'
+                      : '等待队友靠近救援 · Q / E 切观战'}
+                </Typography>
+              </Box>
+
+              <IconButton
+                size="small"
+                onClick={() => {
+                  engineRef.current?.cycleSpectateTarget(1);
+                  playArcadeSound('click');
+                }}
+                aria-label={isEn ? 'Next Teammate' : '下一位队友'}
+                sx={{ width: 28, height: 28, borderRadius: 0.75, bgcolor: SURFACE_BG, color: '#E5E7EB' }}
+              >
+                <ChevronRightRoundedIcon fontSize="small" />
+              </IconButton>
+
+              <Button
+                size="small"
+                onClick={() => {
+                  if (hud.spectatingId) {
+                    engineRef.current?.setSpectateTarget(null);
+                  } else {
+                    engineRef.current?.cycleSpectateTarget(1);
+                  }
+                  playArcadeSound('click');
+                }}
+                sx={{
+                  height: 28,
+                  px: 1.1,
+                  borderRadius: 0.75,
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  color: '#E5E7EB',
+                  bgcolor: SURFACE_BG,
+                  border: BORDER_SUBTLE,
+                  '&:hover': { borderColor: ACCENT },
+                }}
+              >
+                {hud.spectatingId ? (isEn ? 'Self' : '看自己') : isEn ? 'Watch Ally' : '观战队友'}
+              </Button>
+            </Stack>
+          ) : null}
         </>
       )}
 
