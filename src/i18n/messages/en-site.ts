@@ -114,7 +114,7 @@ export const enSite: SiteMessages = {
   openOriginal: "Open original",
   arcade: "Arcade",
   arcadeTagline: "A handful of minimalist mini-games for a quick break.",
-  arcadeAsideHint: "16 minimalist mini-games to play",
+  arcadeAsideHint: "17 minimalist mini-games to play",
   arcadeNotFoundBtn: "Play a quick game",
   arcadeScore: "Score",
   arcadeBest: "Best",
@@ -265,6 +265,9 @@ export const enSite: SiteMessages = {
   arcadeArrowClearTitle: "Arrow Escape",
   arcadeArrowClearDesc: "Tap directional arrow blocks to zip them off the board along clear lanes — 10 themed patterns + Hint, Shuffle & Bomb boosters.",
   arcadeArrowClearHint: "Tap an arrow with a clear lane ahead to launch it off the board · Hitting a blocker bounces back and costs 1 heart!",
+  arcadeZombieTitle: "Zombie Survivor 3D",
+  arcadeZombieDesc: "Three.js isometric 3D zombie horde roguelite: articulated 3D models & textured city block, shootable fuel barrels, 5 3D guns, 6 outfits with 360° turntable & cloud save.",
+  arcadeZombieHint: "WASD / Arrows or drag anywhere for virtual joystick · Auto-aim & shoot · Collect XP gems for 3-pick upgrades (keys 1/2/3, P to save & pause)",
   siteSupport: "Supported by",
   gameStatus: {
     playing: "Playing",

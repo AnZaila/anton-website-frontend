@@ -185,6 +185,7 @@ export function ArcadeHistoryPage() {
   const sokobanCleared = useArcadeStore((s) => s.sokobanCleared);
   const screwBestLevel = useArcadeStore((s) => s.screwBestLevel);
   const arrowBestLevel = useArcadeStore((s) => s.arrowBestLevel);
+  const zombieProgress = useArcadeStore((s) => s.zombieProgress);
   const storeDawnBayBest = useArcadeStore((s) => s.dawnBayBestLap);
   const playCounts = useArcadeStore((s) => s.playCounts);
   const recentPlays = useArcadeStore((s) => s.recentPlays);
@@ -262,6 +263,7 @@ export function ArcadeHistoryPage() {
       'draw-guess': t.arcadeDrawGuessTitle,
       'screw-jam': t.arcadeScrewJamTitle,
       'arrow-clear': t.arcadeArrowClearTitle,
+      'zombie-survivor': t.arcadeZombieTitle,
       '2048': t.arcade2048Title,
       snake: t.arcadeSnakeTitle,
       minesweeper: t.arcadeMinesTitle,
@@ -295,6 +297,17 @@ export function ArcadeHistoryPage() {
     { id: 'draw-guess', title: gameTitles['draw-guess'], record: drawGuessWins > 0 ? t.arcadeGomokuWinsBadge(drawGuessWins) : null, plays: playCounts['draw-guess'] ?? 0 },
     { id: 'screw-jam', title: gameTitles['screw-jam'], record: screwBestLevel > 0 ? t.arcadeScrewLevelBadge(screwBestLevel) : null, plays: playCounts['screw-jam'] ?? 0 },
     { id: 'arrow-clear', title: gameTitles['arrow-clear'], record: arrowBestLevel > 0 ? t.arcadeScrewLevelBadge(arrowBestLevel) : null, plays: playCounts['arrow-clear'] ?? 0 },
+    {
+      id: 'zombie-survivor',
+      title: gameTitles['zombie-survivor'],
+      record:
+        zombieProgress.bestKills > 0
+          ? isEn
+            ? `${zombieProgress.bestKills} kills · W${zombieProgress.bestWave}`
+            : `${zombieProgress.bestKills} 杀 · W${zombieProgress.bestWave}`
+          : null,
+      plays: playCounts['zombie-survivor'] ?? 0,
+    },
     { id: 'gomoku', title: gameTitles.gomoku, record: gomokuWins > 0 ? t.arcadeGomokuWinsBadge(gomokuWins) : null, plays: playCounts.gomoku ?? 0 },
     { id: '2048', title: gameTitles['2048'], record: bestScores['2048'] > 0 ? t.arcadeBestBadge(bestScores['2048']) : null, plays: playCounts['2048'] ?? 0 },
     { id: 'snake', title: gameTitles.snake, record: bestScores.snake > 0 ? t.arcadeBestBadge(bestScores.snake) : null, plays: playCounts.snake ?? 0 },

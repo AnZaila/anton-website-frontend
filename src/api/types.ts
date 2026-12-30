@@ -133,7 +133,7 @@ export type ArcadeMatchChatEntry = {
 
 export type ArcadeMatchSummary = {
   id: string;
-  game: 'draw-guess' | 'gomoku' | 'dawn-bay';
+  game: 'draw-guess' | 'gomoku' | 'dawn-bay' | 'zombie-survivor';
   roomCode: string;
   winnerName: string;
   summary: string;
@@ -164,6 +164,12 @@ export type ManageArcadeRecordRow = {
     sokobanCleared?: number[];
     screwBestLevel?: number;
     arrowBestLevel?: number;
+    zombieProgress?: {
+      gold?: number;
+      bestTimeSec?: number;
+      bestKills?: number;
+      bestWave?: number;
+    };
     dawnBayBestLap?: number | null;
     playCounts?: Record<string, number>;
     recentPlays?: {

@@ -8,6 +8,7 @@ import DoubleArrowRoundedIcon from '@mui/icons-material/DoubleArrowRounded';
 import ExtensionRoundedIcon from '@mui/icons-material/ExtensionRounded';
 import FlagRoundedIcon from '@mui/icons-material/FlagRounded';
 import FlightRoundedIcon from '@mui/icons-material/FlightRounded';
+import GpsFixedRoundedIcon from '@mui/icons-material/GpsFixedRounded';
 import GridOnRoundedIcon from '@mui/icons-material/GridOnRounded';
 import GridViewRoundedIcon from '@mui/icons-material/GridViewRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
@@ -59,6 +60,7 @@ export function ArcadePage() {
   const sokobanCleared = useArcadeStore((state) => state.sokobanCleared);
   const screwBestLevel = useArcadeStore((state) => state.screwBestLevel);
   const arrowBestLevel = useArcadeStore((state) => state.arrowBestLevel);
+  const zombieProgress = useArcadeStore((state) => state.zombieProgress);
   const storeDawnBayBest = useArcadeStore((state) => state.dawnBayBestLap);
   const playCounts = useArcadeStore((state) => state.playCounts);
 
@@ -83,6 +85,20 @@ export function ArcadePage() {
       accent: '#EA580C',
       icon: <DirectionsCarFilledRoundedIcon sx={{ fontSize: 26 }} />,
       record: dawnBayBest != null ? t.arcadeBestFastBadge(formatLapTime(dawnBayBest)) : null,
+    },
+    {
+      id: 'zombie-survivor',
+      title: t.arcadeZombieTitle,
+      desc: t.arcadeZombieDesc,
+      genre: t.arcadeGenreShooter,
+      accent: '#EF4444',
+      icon: <GpsFixedRoundedIcon sx={{ fontSize: 26 }} />,
+      record:
+        zombieProgress.bestKills > 0
+          ? isEn
+            ? `${zombieProgress.bestKills} kills · W${zombieProgress.bestWave}`
+            : `最高 ${zombieProgress.bestKills} 杀 · W${zombieProgress.bestWave}`
+          : null,
     },
     {
       id: 'draw-guess',

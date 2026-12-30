@@ -110,7 +110,7 @@ export const zhSite = {
   openOriginal: '查看原图',
   arcade: '游乐场',
   arcadeTagline: '几款轻量小游戏，随时摸鱼放松一下。',
-  arcadeAsideHint: '16 款轻量小游戏，随时开玩',
+  arcadeAsideHint: '17 款轻量小游戏，随时开玩',
   arcadeNotFoundBtn: '顺便玩一局',
   arcadeScore: '得分',
   arcadeBest: '最高',
@@ -261,6 +261,9 @@ export const zhSite = {
   arcadeArrowClearTitle: '箭头乐消除',
   arcadeArrowClearDesc: '经典方向箭头飞出消除：点击前方无阻挡的彩色箭头即可疾驰飞出，10 关主题图案造型 + 提示/洗牌/炸弹道具。',
   arcadeArrowClearHint: '点击箭头沿所指方向飞出消除 · 若前方有方块阻挡则会撞回并扣 1 颗心 · 清空全部箭头即通关！',
+  arcadeZombieTitle: '丧尸围城 · 幸存者 3D',
+  arcadeZombieDesc: 'Three.js 俯视 3D 丧尸割草肉鸽：立体建模与废土街区光影、自动索敌枪战、可打爆红油桶、三选一强化，支持 5 把 3D 枪械、6 套服饰 360° 预览与云端存档。',
+  arcadeZombieHint: 'WASD / 方向键或按住画面拖拽虚拟摇杆走位 · 角色自动瞄准射击 · 拾取经验球三选一强化（可按 1/2/3 快选，P 键暂存暂停）',
   siteSupport: '本站技术支持',
   gameStatus: {
     playing: '在玩',

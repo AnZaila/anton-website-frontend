@@ -1,0 +1,500 @@
+import * as THREE from 'three';
+
+import { WEAPON_MAP, type WeaponId } from '../data/config';
+import {
+  getGlowTexture,
+  getGunMetalTexture,
+  getHazardTexture,
+  getSawbladeTexture,
+  getWoodGrainTexture,
+} from './TextureFactory';
+
+export type Weapon3DModel = {
+  group: THREE.Group;
+  muzzle: THREE.Object3D;
+  spinner?: THREE.Object3D;
+  muzzleFlash: THREE.Group;
+};
+
+function makeMat(
+  color: string,
+  opts: {
+    metal?: number;
+    rough?: number;
+    emissive?: string;
+    emissiveIntensity?: number;
+    map?: THREE.Texture;
+  } = {},
+) {
+  return new THREE.MeshStandardMaterial({
+    color: opts.map ? '#FFFFFF' : color,
+    map: opts.map ?? null,
+    metalness: opts.metal ?? 0.55,
+    roughness: opts.rough ?? 0.36,
+    ...(opts.emissive ? { emissive: opts.emissive, emissiveIntensity: opts.emissiveIntensity ?? 1.5 } : {}),
+  });
+}
+
+/**
+ * Builds detailed multi-part textured 3D firearms oriented along +Z (forward).
+ */
+export function buildWeapon3D(weaponId: WeaponId): Weapon3DModel {
+  const spec = WEAPON_MAP[weaponId];
+  const group = new THREE.Group();
+
+  const gunMetalTex = getGunMetalTexture();
+  const darkMetal = makeMat('#1E293B', { metal: 0.82, rough: 0.28 });
+  const brushedSteel = makeMat('#FFFFFF', { map: gunMetalTex, metal: 0.85, rough: 0.3 });
+  const brightSteel = makeMat('#94A3B8', { metal: 0.9, rough: 0.24 });
+  const bodyMat = makeMat(spec.bodyColor, { metal: 0.62, rough: 0.36 });
+  const accentGlow = makeMat(spec.accentColor, {
+    metal: 0.2,
+    rough: 0.22,
+    emissive: spec.accentColor,
+    emissiveIntensity: 1.8,
+  });
+
+  let spinner: THREE.Object3D | undefined;
+  let muzzleZ = 1.1;
+
+  if (weaponId === 'rifle') {
+    // Detailed M4 Tactical Carbine
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.21, 0.66), brushedSteel);
+    receiver.position.set(0, 0.01, 0.24);
+    receiver.castShadow = true;
+    group.add(receiver);
+
+    // Side brass ejection port + trigger guard
+    const port = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.14), brightSteel);
+    port.position.set(0.082, 0.05, 0.28);
+    group.add(port);
+
+    // Collapsible tactical stock + rubber buttpad
+    const bufferTube = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.32, 8), darkMetal);
+    bufferTube.rotation.x = Math.PI / 2;
+    bufferTube.position.set(0, 0.03, -0.18);
+    group.add(bufferTube);
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.24, 0.26), darkMetal);
+    stock.position.set(0, -0.02, -0.25);
+    group.add(stock);
+
+    // Curved ribbed magazine + angled foregrip
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.3, 0.14), darkMetal);
+    mag.position.set(0, -0.21, 0.3);
+    mag.rotation.x = 0.22;
+    group.add(mag);
+
+    const foregrip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.18, 8), darkMetal);
+    foregrip.position.set(0, -0.15, 0.72);
+    group.add(foregrip);
+
+    // Vented rail handguard + barrel + suppressor muzzle brake
+    const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.16, 0.44), darkMetal);
+    handguard.position.set(0, 0.015, 0.76);
+    handguard.castShadow = true;
+    group.add(handguard);
+
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.036, 0.46, 10), brightSteel);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.025, 1.06);
+    group.add(barrel);
+
+    const brake = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.048, 0.14, 8), darkMetal);
+    brake.rotation.x = Math.PI / 2;
+    brake.position.set(0, 0.025, 1.24);
+    group.add(brake);
+
+    // Top Picatinny rail + Holographic sight with glowing reticle + side laser box
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.78), darkMetal);
+    rail.position.set(0, 0.125, 0.52);
+    group.add(rail);
+
+    const optic = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.12, 0.2), darkMetal);
+    optic.position.set(0, 0.18, 0.24);
+    group.add(optic);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.025), accentGlow);
+    lens.position.set(0, 0.18, 0.345);
+    group.add(lens);
+
+    const laserBox = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.16), darkMetal);
+    laserBox.position.set(0.095, 0.02, 0.8);
+    group.add(laserBox);
+    const laserLens = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), makeMat('#EF4444', { emissive: '#EF4444', emissiveIntensity: 2 }));
+    laserLens.position.set(0.095, 0.02, 0.885);
+    group.add(laserLens);
+
+    muzzleZ = 1.32;
+  } else if (weaponId === 'shotgun') {
+    // Detailed Walnut & Brass Double-Barrel Heavy Shotgun with side shell carrier!
+    const woodMat = makeMat('#FFFFFF', { map: getWoodGrainTexture(), metal: 0.08, rough: 0.65 });
+    const brassMat = makeMat('#D97706', { metal: 0.88, rough: 0.24 });
+    const shellRed = makeMat('#DC2626', { metal: 0.2, rough: 0.45 });
+
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.23, 0.48), woodMat);
+    stock.position.set(0, -0.05, -0.16);
+    stock.rotation.x = 0.14;
+    stock.castShadow = true;
+    group.add(stock);
+
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.21, 0.4), brassMat);
+    receiver.position.set(0, 0.01, 0.22);
+    receiver.castShadow = true;
+    group.add(receiver);
+
+    // 4 visible red 12-gauge shells strapped to side carrier!
+    for (let s = 0; s < 4; s += 1) {
+      const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.11, 6), shellRed);
+      sh.position.set(0.125, 0.01, 0.1 + s * 0.068);
+      group.add(sh);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.03, 6), brassMat);
+      cap.position.set(0.125, 0.065, 0.1 + s * 0.068);
+      group.add(cap);
+    }
+
+    // Twin heavy parallel steel barrels + front brass bead sight
+    for (const bx of [-0.058, 0.058]) {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.054, 0.84, 12), brushedSteel);
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(bx, 0.045, 0.78);
+      barrel.castShadow = true;
+      group.add(barrel);
+    }
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), brassMat);
+    bead.position.set(0, 0.11, 1.15);
+    group.add(bead);
+
+    // Ribbed wooden pump forend
+    const pump = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.34), woodMat);
+    pump.position.set(0, -0.05, 0.74);
+    group.add(pump);
+
+    muzzleZ = 1.24;
+  } else if (weaponId === 'minigun') {
+    // Detailed 6-Barrel Rotary Minigun with brass ammo belt & glowing muzzle clamp!
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.58), brushedSteel);
+    housing.position.set(0, 0, 0.18);
+    housing.castShadow = true;
+    group.add(housing);
+
+    // Top chainsaw carry bar
+    const barTop = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.055), darkMetal);
+    barTop.position.set(0, 0.25, 0.18);
+    group.add(barTop);
+    for (const px of [-0.11, 0.11]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.05), darkMetal);
+      post.position.set(px, 0.19, 0.18);
+      group.add(post);
+    }
+
+    // Underslung crimson ammo drum + brass bullet feed chute
+    const drum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.2, 0.26, 16),
+      makeMat('#DC2626', { metal: 0.48, rough: 0.35 }),
+    );
+    drum.rotation.z = Math.PI / 2;
+    drum.position.set(0, -0.24, 0.24);
+    group.add(drum);
+
+    const chute = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.22, 0.18),
+      makeMat('#F59E0B', { metal: 0.85, rough: 0.25 }),
+    );
+    chute.position.set(0.14, -0.12, 0.24);
+    chute.rotation.z = -0.35;
+    group.add(chute);
+
+    // 6 real rotating barrels + 3 perforated clamp discs
+    const spinGroup = new THREE.Group();
+    spinGroup.position.set(0, 0, 0.47);
+    const ringRadius = 0.1;
+    for (let i = 0; i < 6; i += 1) {
+      const a = (Math.PI * 2 * i) / 6;
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.94, 8), brightSteel);
+      b.rotation.x = Math.PI / 2;
+      b.position.set(Math.cos(a) * ringRadius, Math.sin(a) * ringRadius, 0.47);
+      b.castShadow = true;
+      spinGroup.add(b);
+    }
+    const clampMat = makeMat('#F59E0B', { metal: 0.78, rough: 0.3 });
+    for (const cz of [0.24, 0.56, 0.84]) {
+      const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.065, 14), clampMat);
+      clamp.rotation.x = Math.PI / 2;
+      clamp.position.set(0, 0, cz);
+      spinGroup.add(clamp);
+    }
+    group.add(spinGroup);
+    spinner = spinGroup;
+    muzzleZ = 1.44;
+  } else if (weaponId === 'railgun') {
+    // Detailed Futuristic Twin-Rail Electromagnetic Sniper
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.42), darkMetal);
+    stock.position.set(0, -0.02, -0.2);
+    group.add(stock);
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.24, 0.74), brushedSteel);
+    chassis.position.set(0, 0, 0.24);
+    chassis.castShadow = true;
+    group.add(chassis);
+
+    // Dual parallel magnetic accelerator rails
+    for (const ry of [-0.068, 0.075]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.98), brightSteel);
+      rail.position.set(0, ry, 1.0);
+      rail.castShadow = true;
+      group.add(rail);
+    }
+
+    // Glowing cyan plasma core spine + 4 capacitor fin rings
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.072, 1.02), accentGlow);
+    core.position.set(0, 0.005, 0.94);
+    group.add(core);
+
+    for (const cz of [0.66, 0.88, 1.1, 1.32]) {
+      const coil = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.055), darkMetal);
+      coil.position.set(0, 0.005, cz);
+      group.add(coil);
+    }
+
+    // High-power sniper optic with glowing front lens
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.048, 0.48, 12), darkMetal);
+    scope.rotation.x = Math.PI / 2;
+    scope.position.set(0, 0.2, 0.28);
+    group.add(scope);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 12), accentGlow);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(0, 0.2, 0.525);
+    group.add(lens);
+
+    muzzleZ = 1.5;
+  } else {
+    // Detailed Shoulder-Mounted Plasma Rocket Launcher
+    const hazardMat = makeMat('#FFFFFF', { map: getHazardTexture(), metal: 0.45, rough: 0.45 });
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.16, 1.44, 14), bodyMat);
+    tube.rotation.x = Math.PI / 2;
+    tube.position.set(0, 0.05, 0.42);
+    tube.castShadow = true;
+    group.add(tube);
+
+    const stripeBand = new THREE.Mesh(new THREE.CylinderGeometry(0.178, 0.178, 0.24, 14), hazardMat);
+    stripeBand.rotation.x = Math.PI / 2;
+    stripeBand.position.set(0, 0.05, 0.78);
+    group.add(stripeBand);
+
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.17, 0.26, 14), darkMetal);
+    bell.rotation.x = Math.PI / 2;
+    bell.position.set(0, 0.05, -0.34);
+    group.add(bell);
+
+    const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.2, 0.16, 14), accentGlow);
+    emitter.rotation.x = Math.PI / 2;
+    emitter.position.set(0, 0.05, 1.15);
+    group.add(emitter);
+
+    // Side optical targeting pod & glowing plasma cell
+    const sightPod = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.28), darkMetal);
+    sightPod.position.set(-0.2, 0.1, 0.56);
+    group.add(sightPod);
+    const pod = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), accentGlow);
+    pod.position.set(0.16, 0.08, 0.42);
+    group.add(pod);
+
+    muzzleZ = 1.28;
+  }
+
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, weaponId === 'plasma' ? 0.05 : 0.025, muzzleZ);
+  group.add(muzzle);
+
+  // Additive glowing 3D Muzzle Flash Starburst
+  const muzzleFlash = new THREE.Group();
+  muzzleFlash.position.copy(muzzle.position);
+  const flashMat = new THREE.MeshBasicMaterial({
+    color: spec.muzzleColor,
+    transparent: true,
+    opacity: 0.96,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 6), flashMat);
+  cone.rotation.x = Math.PI / 2;
+  cone.position.z = 0.3;
+  muzzleFlash.add(cone);
+
+  const glowSprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: getGlowTexture(spec.color),
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  glowSprite.scale.set(1.25, 1.25, 1);
+  glowSprite.position.z = 0.12;
+  muzzleFlash.add(glowSprite);
+  muzzleFlash.visible = false;
+  group.add(muzzleFlash);
+
+  return { group, muzzle, spinner, muzzleFlash };
+}
+
+// Cached Extruded 16-Tooth Curved Sawblade Geometry!
+let cachedSawToothGeo: THREE.ExtrudeGeometry | null = null;
+
+function getSawToothGeometry(): THREE.ExtrudeGeometry {
+  if (cachedSawToothGeo) return cachedSawToothGeo;
+  const shape = new THREE.Shape();
+  const teeth = 16;
+  const innerR = 0.44;
+  const outerR = 0.76;
+  for (let i = 0; i < teeth; i += 1) {
+    const a0 = (Math.PI * 2 * i) / teeth;
+    const aTip = a0 + (Math.PI * 2) / (teeth * 2.6);
+    const aBack = a0 + (Math.PI * 2) / (teeth * 1.15);
+    const x0 = Math.cos(a0) * innerR;
+    const y0 = Math.sin(a0) * innerR;
+    const xTip = Math.cos(aTip) * outerR;
+    const yTip = Math.sin(aTip) * outerR;
+    const xBack = Math.cos(aBack) * innerR;
+    const yBack = Math.sin(aBack) * innerR;
+    if (i === 0) shape.moveTo(x0, y0);
+    else shape.lineTo(x0, y0);
+    shape.lineTo(xTip, yTip);
+    shape.lineTo(xBack, yBack);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.06,
+    bevelEnabled: true,
+    bevelThickness: 0.015,
+    bevelSize: 0.015,
+    bevelSegments: 1,
+  });
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, 0.03, 0);
+  cachedSawToothGeo = geo;
+  return geo;
+}
+
+/**
+ * High-detail 16-tooth Curved Metallic Plasma Sawblade with central bolted hub,
+ * glowing plasma cutting halo, and translucent spin-blur motion disc!
+ */
+export function buildSawblade3D(): THREE.Group {
+  const group = new THREE.Group();
+
+  // Real 16-tooth curved metallic saw blade
+  const teethMat = new THREE.MeshStandardMaterial({
+    color: '#CBD5E1',
+    metalness: 0.92,
+    roughness: 0.22,
+    emissive: '#F43F5E',
+    emissiveIntensity: 0.45,
+  });
+  const teethMesh = new THREE.Mesh(getSawToothGeometry(), teethMat);
+  teethMesh.castShadow = true;
+  group.add(teethMesh);
+
+  // Textured inner brushed steel disc with cooling vents
+  const innerDisc = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.45, 0.085, 20),
+    new THREE.MeshStandardMaterial({
+      map: getSawbladeTexture(),
+      metalness: 0.82,
+      roughness: 0.28,
+    }),
+  );
+  group.add(innerDisc);
+
+  // Central bolted crimson-and-gold axle hub
+  const hub = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.19, 0.16, 12),
+    new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.85, roughness: 0.3 }),
+  );
+  group.add(hub);
+  const coreCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.08, 0.19, 8),
+    new THREE.MeshStandardMaterial({ color: '#FACC15', emissive: '#F59E0B', emissiveIntensity: 1.2, metalness: 0.8 }),
+  );
+  group.add(coreCap);
+
+  // Additive glowing plasma edge blur ring
+  const blurRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.56, 0.84, 28),
+    new THREE.MeshBasicMaterial({
+      color: '#FB7185',
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  blurRing.rotation.x = -Math.PI / 2;
+  blurRing.position.y = 0.01;
+  group.add(blurRing);
+
+  return group;
+}
+
+/**
+ * High-detail Quad-Rotor Armed Combat Drone with 4 spinning rotor discs,
+ * glowing cyan targeting sensor, and dual underslung micro-barrels!
+ */
+export function buildCombatDrone3D(): THREE.Group {
+  const group = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({
+    map: getGunMetalTexture(),
+    metalness: 0.78,
+    roughness: 0.3,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#0F172A', metalness: 0.8, roughness: 0.35 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: '#22D3EE' });
+  const rotorMat = new THREE.MeshBasicMaterial({
+    color: '#67E8F9',
+    transparent: true,
+    opacity: 0.38,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+
+  // Armored fuselage body
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.5), hullMat);
+  body.castShadow = true;
+  group.add(body);
+
+  // Glowing cyan sensor eye
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), glowMat);
+  eye.position.set(0, -0.02, 0.25);
+  group.add(eye);
+
+  // Dual underslung micro-barrels
+  for (const bx of [-0.12, 0.12]) {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.28, 6), darkMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(bx, -0.14, 0.22);
+    group.add(barrel);
+  }
+
+  // 4 Quad-Rotor Outrigger Arms + Spinning Translucent Rotor Discs
+  for (const ax of [-1, 1]) {
+    for (const az of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.06), darkMat);
+      arm.position.set(ax * 0.28, 0.06, az * 0.26);
+      arm.rotation.y = (ax * az > 0 ? -1 : 1) * (Math.PI / 4);
+      group.add(arm);
+
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.09, 8), darkMat);
+      pod.position.set(ax * 0.4, 0.08, az * 0.36);
+      group.add(pod);
+
+      const rotor = new THREE.Mesh(new THREE.CircleGeometry(0.22, 14), rotorMat);
+      rotor.rotation.x = -Math.PI / 2;
+      rotor.position.set(ax * 0.4, 0.14, az * 0.36);
+      group.add(rotor);
+    }
+  }
+
+  return group;
+}

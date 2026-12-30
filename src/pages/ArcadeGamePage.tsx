@@ -23,6 +23,7 @@ const DawnBayGame = lazy(() => import('../components/arcade/games/DawnBayGame'))
 const DrawGuessGame = lazy(() => import('../components/arcade/games/DrawGuessGame'));
 const ScrewJamGame = lazy(() => import('../components/arcade/games/ScrewJamGame'));
 const ArrowClearGame = lazy(() => import('../components/arcade/games/ArrowClearGame'));
+const ZombieSurvivorGame = lazy(() => import('../games/zombie-survivor'));
 
 function ArcadeLoading() {
   return (
@@ -54,6 +55,7 @@ export function ArcadeGamePage() {
     'draw-guess': t.arcadeDrawGuessTitle,
     'screw-jam': t.arcadeScrewJamTitle,
     'arrow-clear': t.arcadeArrowClearTitle,
+    'zombie-survivor': t.arcadeZombieTitle,
   };
   const pageTitle = titles[slug];
   useTitle(pageTitle ? `${pageTitle} · ${t.arcade}` : t.arcade);
@@ -79,6 +81,7 @@ export function ArcadeGamePage() {
         {slug === 'draw-guess' ? <DrawGuessGame /> : null}
         {slug === 'screw-jam' ? <ScrewJamGame /> : null}
         {slug === 'arrow-clear' ? <ArrowClearGame /> : null}
+        {slug === 'zombie-survivor' ? <ZombieSurvivorGame /> : null}
       </Suspense>
     </Box>
   );

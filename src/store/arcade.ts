@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 
 import { api, getJson } from '../api/client';
+import {
+  makeDefaultZombieProgress,
+  sanitizeZombieProgress,
+  type ZombieMetaProgress,
+} from '../games/zombie-survivor/data/config';
 import { getToken } from '../store/auth';
 import { formatLapTime } from '../utils/dawnBay';
 
@@ -20,7 +25,8 @@ export type ArcadeGameId =
   | 'dawn-bay'
   | 'draw-guess'
   | 'screw-jam'
-  | 'arrow-clear';
+  | 'arrow-clear'
+  | 'zombie-survivor';
 
 export type ScoreGameId = '2048' | 'snake' | 'suika' | 'tetris' | 'breakout' | 'flappy' | 'invaders';
 export type MinesweeperLevel = 'easy' | 'medium' | 'hard';
@@ -45,6 +51,7 @@ export type ArcadeData = {
   sokobanCleared: number[];
   screwBestLevel: number;
   arrowBestLevel: number;
+  zombieProgress: ZombieMetaProgress;
   dawnBayBestLap: number | null;
   playCounts: Partial<Record<ArcadeGameId, number>>;
   recentPlays: ArcadePlayEntry[];
@@ -80,6 +87,7 @@ function makeEmptyData(soundEnabled = true): ArcadeData {
     sokobanCleared: [],
     screwBestLevel: 0,
     arrowBestLevel: 0,
+    zombieProgress: makeDefaultZombieProgress(),
     dawnBayBestLap: null,
     playCounts: {},
     recentPlays: [],
@@ -105,6 +113,7 @@ const VALID_GAMES: ReadonlySet<string> = new Set<ArcadeGameId>([
   'draw-guess',
   'screw-jam',
   'arrow-clear',
+  'zombie-survivor',
 ]);
 
 function readNumber(value: unknown, fallback = 0): number {
@@ -196,6 +205,7 @@ function parseArcadeRaw(raw: Record<string, unknown> | null, fallbackSound = tru
     sokobanCleared,
     screwBestLevel: Math.floor(readNumber(raw.screwBestLevel)),
     arrowBestLevel: Math.floor(readNumber(raw.arrowBestLevel)),
+    zombieProgress: sanitizeZombieProgress(raw.zombieProgress),
     dawnBayBestLap,
     playCounts,
     recentPlays,
@@ -248,6 +258,7 @@ function toCloudPayload(data: ArcadeData) {
     sokobanCleared: data.sokobanCleared,
     screwBestLevel: data.screwBestLevel,
     arrowBestLevel: data.arrowBestLevel,
+    zombieProgress: data.zombieProgress,
     dawnBayBestLap: data.dawnBayBestLap,
     playCounts: data.playCounts,
     recentPlays: data.recentPlays,
@@ -308,6 +319,8 @@ type ArcadeStore = ArcadeData & {
   recordSokobanClear: (levelIndex: number) => boolean;
   recordScrewLevel: (level: number) => boolean;
   recordArrowLevel: (level: number) => boolean;
+  saveZombieProgress: (nextProgress: ZombieMetaProgress) => void;
+  recordZombieRun: (elapsedSec: number, kills: number, wave: number, goldGain: number, tag?: string) => boolean;
   recordDawnBayLap: (seconds: number) => boolean;
   markPlayed: (game: ArcadeGameId) => void;
   setSoundEnabled: (enabled: boolean) => void;
@@ -326,6 +339,7 @@ function snapshot(state: ArcadeStore, patch: Partial<ArcadeData>): ArcadeData {
     sokobanCleared: patch.sokobanCleared ?? state.sokobanCleared,
     screwBestLevel: patch.screwBestLevel ?? state.screwBestLevel,
     arrowBestLevel: patch.arrowBestLevel ?? state.arrowBestLevel,
+    zombieProgress: patch.zombieProgress ?? state.zombieProgress,
     dawnBayBestLap: patch.dawnBayBestLap !== undefined ? patch.dawnBayBestLap : state.dawnBayBestLap,
     playCounts: patch.playCounts ?? state.playCounts,
     recentPlays: patch.recentPlays ?? state.recentPlays,
@@ -509,6 +523,50 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
         isRecord ? '新纪录' : undefined,
       ),
       lastPlayed: 'arrow-clear',
+    });
+    saveLocal(next);
+    set(next);
+    scheduleCloudSync();
+    return isRecord;
+  },
+  saveZombieProgress: (nextProgress) => {
+    const state = get();
+    const cleaned = sanitizeZombieProgress(nextProgress);
+    const next = snapshot(state, {
+      zombieProgress: cleaned,
+      lastPlayed: 'zombie-survivor',
+    });
+    saveLocal(next);
+    set(next);
+    scheduleCloudSync();
+  },
+  recordZombieRun: (elapsedSec, kills, wave, goldGain, tag) => {
+    const state = get();
+    const prev = state.zombieProgress;
+    const sec = Math.max(0, Math.floor(elapsedSec));
+    const k = Math.max(0, Math.floor(kills));
+    const w = Math.max(1, Math.floor(wave));
+    const g = Math.max(0, Math.floor(goldGain));
+    const isRecord = sec > prev.bestTimeSec || k > prev.bestKills;
+    const nextProg: ZombieMetaProgress = {
+      ...prev,
+      gold: prev.gold + g,
+      bestTimeSec: Math.max(prev.bestTimeSec, sec),
+      bestKills: Math.max(prev.bestKills, k),
+      bestWave: Math.max(prev.bestWave, w),
+    };
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+    const ss = String(sec % 60).padStart(2, '0');
+    const next = snapshot(state, {
+      zombieProgress: nextProg,
+      playCounts: bumpPlayCount(state.playCounts, 'zombie-survivor'),
+      recentPlays: addPlayLog(
+        state.recentPlays,
+        'zombie-survivor',
+        `${tag ? `${tag} · ` : ''}存活 ${mm}:${ss} · ${k} 击杀`,
+        `第 ${w} 波 · +${g}G${isRecord ? ' · 新纪录' : ''}`,
+      ),
+      lastPlayed: 'zombie-survivor',
     });
     saveLocal(next);
     set(next);
