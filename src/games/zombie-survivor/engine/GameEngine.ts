@@ -18,7 +18,7 @@ import {
 } from '../data/config';
 import { buildSurvivor3D, updateSurvivorRig3D, type SurvivorRig3D } from '../models/CharacterBuilder';
 import { buildCityArena3D, type CityArena3D, type ExplosiveBarrel3D } from '../models/EnvironmentBuilder';
-import { buildZombie3D, updateZombieRig3D, type ZombieKind, type ZombieRig3D } from '../models/ZombieBuilder';
+import { acquireZombieRig3D, releaseZombieRig3D, updateZombieRig3D, type ZombieKind, type ZombieRig3D } from '../models/ZombieBuilder';
 import {
   playBossSiren,
   playExplosionSound,
@@ -61,7 +61,19 @@ type ActiveZombie = {
   targetYaw: number;
   bossChargeCd: number;
   bossTelegraph: number;
+  spitCd: number;
   rig: ZombieRig3D;
+};
+
+type EnemyProjectile = {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  damage: number;
+  r: number;
+  life: number;
+  mesh: THREE.Mesh;
 };
 
 type ActiveBullet = {
@@ -78,6 +90,7 @@ type ActiveBullet = {
   life: number;
   cosmetic?: boolean;
   heavy?: boolean;
+  isOrb?: boolean;
   mesh: THREE.Mesh;
 };
 
@@ -259,6 +272,19 @@ export type EngineCallbacks = {
 
 const geoBullet = new THREE.CapsuleGeometry(0.11, 0.56, 4, 6);
 const geoPlasmaOrb = new THREE.SphereGeometry(0.28, 10, 10);
+const geoAcidOrb = new THREE.SphereGeometry(0.27, 8, 8);
+const matAcidOrb = new THREE.MeshBasicMaterial({ color: '#A3E635' });
+const matBossOrb = new THREE.MeshBasicMaterial({ color: '#FB923C' });
+const bulletMatCache = new Map<string, THREE.MeshBasicMaterial>();
+
+function getBulletMat(colorHex: string): THREE.MeshBasicMaterial {
+  let m = bulletMatCache.get(colorHex);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color: colorHex });
+    bulletMatCache.set(colorHex, m);
+  }
+  return m;
+}
 
 function buildProceduralEnvMap(renderer: THREE.WebGLRenderer, mood: LightingMood): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -343,6 +369,10 @@ export class ZombieGameEngine3D {
   private selfDownRing: THREE.Mesh;
   private zombies: ActiveZombie[] = [];
   private bullets: ActiveBullet[] = [];
+  private bulletPool: THREE.Mesh[] = [];
+  private orbPool: THREE.Mesh[] = [];
+  private enemyBullets: EnemyProjectile[] = [];
+  private enemyOrbPool: THREE.Mesh[] = [];
   private pickups: ActivePickup[] = [];
   private floatDmgs: FloatDmg[] = [];
   private hitMarkers: HitMarker[] = [];
@@ -414,7 +444,9 @@ export class ZombieGameEngine3D {
   private camZ = 0;
   private shakeMag = 0;
   private hitstopTimer = 0;
+  private hitstopCd = 0;
   private spawnCd = 0.4;
+  private surgeCd = 10;
   private groanCd = 1.8;
   private nextBossAt = 60;
   private bossBannerTimer = 0;
@@ -650,6 +682,66 @@ export class ZombieGameEngine3D {
     this.remotePeers.clear();
   }
 
+  private acquireBulletMesh(colorHex: string, isOrb: boolean): THREE.Mesh {
+    const mat = getBulletMat(colorHex);
+    const pool = isOrb ? this.orbPool : this.bulletPool;
+    const mesh = pool.pop() ?? new THREE.Mesh(isOrb ? geoPlasmaOrb : geoBullet, mat);
+    mesh.material = mat;
+    mesh.visible = true;
+    if (!mesh.parent) this.scene.add(mesh);
+    return mesh;
+  }
+
+  private releaseBulletMesh(mesh: THREE.Mesh, isOrb = false) {
+    mesh.visible = false;
+    const pool = isOrb ? this.orbPool : this.bulletPool;
+    if (pool.length < 180) pool.push(mesh);
+    else this.scene.remove(mesh);
+  }
+
+  private spawnEnemyProjectile(x: number, z: number, vx: number, vz: number, damage: number, isBoss = false) {
+    if (this.enemyBullets.length >= 42) return;
+    const mat = isBoss ? matBossOrb : matAcidOrb;
+    const mesh = this.enemyOrbPool.pop() ?? new THREE.Mesh(geoAcidOrb, mat);
+    mesh.material = mat;
+    mesh.scale.setScalar(isBoss ? 1.35 : 1.0);
+    mesh.position.set(x, 1.05, z);
+    mesh.visible = true;
+    if (!mesh.parent) this.scene.add(mesh);
+    this.enemyBullets.push({ x, z, vx, vz, damage, r: isBoss ? 0.46 : 0.34, life: 3.4, mesh });
+  }
+
+  private releaseEnemyProjectile(ep: EnemyProjectile) {
+    ep.mesh.visible = false;
+    if (this.enemyOrbPool.length < 48) this.enemyOrbPool.push(ep.mesh);
+    else this.scene.remove(ep.mesh);
+  }
+
+  private applySelfDamage(amount: number) {
+    if (this.downed || this.invuln > 0) return;
+    this.hp = Math.max(0, this.hp - amount);
+    this.hurtFlash = 0.55;
+    this.invuln = this.difficulty === 'nightmare' ? 0.24 : this.difficulty === 'hard' ? 0.32 : 0.42;
+    this.addShake(0.45);
+    playHurtSound();
+
+    if (this.hp <= 0) {
+      if (this.coop && this.remotePeers.size > 0) {
+        this.downed = true;
+        this.spectateSelfLock = false;
+        this.selfDownRing.visible = true;
+        const spec = this.resolveSpectatePeer();
+        this.statusBanner = spec
+          ? `已倒地 · 正在观战 ${spec.name}（Q/E 切换视角）`
+          : '你已倒地，等待队友靠近救援！';
+        this.statusBannerTimer = 3.2;
+        this.emitHud();
+      } else {
+        this.finishRun();
+      }
+    }
+  }
+
   public returnToLobby() {
     this.running = false;
     this.paused = false;
@@ -658,14 +750,16 @@ export class ZombieGameEngine3D {
     this.spectateSelfLock = false;
     this.coop = null;
     this.mode = 'lobby';
-    for (const z of this.zombies) this.scene.remove(z.rig.root);
-    this.zombies = [];
-    for (const b of this.bullets) {
-      this.scene.remove(b.mesh);
-      (b.mesh.material as THREE.Material).dispose();
+    for (const z of this.zombies) {
+      this.scene.remove(z.rig.root);
+      releaseZombieRig3D(z.rig);
     }
+    this.zombies = [];
+    for (const b of this.bullets) this.releaseBulletMesh(b.mesh, b.isOrb);
     this.bullets = [];
-    for (const pk of this.pickups) this.scene.remove(pk.mesh);
+    for (const ep of this.enemyBullets) this.releaseEnemyProjectile(ep);
+    this.enemyBullets = [];
+    for (const pk of this.pickups) this.vfx.releasePickupMesh(pk.kind, pk.mesh);
     this.pickups = [];
     this.clearRemotePeers();
     this.floatDmgs = [];
@@ -746,14 +840,16 @@ export class ZombieGameEngine3D {
   ) {
     for (const lp of this.lobbyPeerRigs) this.scene.remove(lp.rig.root);
     this.lobbyPeerRigs = [];
-    for (const z of this.zombies) this.scene.remove(z.rig.root);
-    this.zombies = [];
-    for (const b of this.bullets) {
-      this.scene.remove(b.mesh);
-      (b.mesh.material as THREE.Material).dispose();
+    for (const z of this.zombies) {
+      this.scene.remove(z.rig.root);
+      releaseZombieRig3D(z.rig);
     }
+    this.zombies = [];
+    for (const b of this.bullets) this.releaseBulletMesh(b.mesh, b.isOrb);
     this.bullets = [];
-    for (const pk of this.pickups) this.scene.remove(pk.mesh);
+    for (const ep of this.enemyBullets) this.releaseEnemyProjectile(ep);
+    this.enemyBullets = [];
+    for (const pk of this.pickups) this.vfx.releasePickupMesh(pk.kind, pk.mesh);
     this.pickups = [];
     this.clearRemotePeers();
     this.floatDmgs = [];
@@ -820,9 +916,11 @@ export class ZombieGameEngine3D {
     this.droneCd = 0.4;
     this.molotovCd = 1.8;
     this.teslaCd = 1.4;
-    this.spawnCd = 0.25;
+    this.spawnCd = 0.2;
+    this.surgeCd = this.difficulty === 'nightmare' ? 6.5 : this.difficulty === 'hard' ? 9.5 : 13.5;
     this.groanCd = 1.5;
     this.hitstopTimer = 0;
+    this.hitstopCd = 0;
     this.nextBossAt = Math.floor(this.elapsedSec / diffSpec.bossIntervalSec + 1) * diffSpec.bossIntervalSec;
     this.bossBannerTimer = 0;
     this.statusBanner = '';
@@ -842,6 +940,23 @@ export class ZombieGameEngine3D {
     this.mode = 'combat';
     this.running = true;
     this.paused = false;
+
+    // Immediate opening surround pack so Hard/Nightmare apply real pressure right away!
+    if (this.isHostOrSolo()) {
+      const openingCount = this.difficulty === 'nightmare' ? 10 : this.difficulty === 'hard' ? 7 : 4;
+      for (let i = 0; i < openingCount; i += 1) {
+        const a = (i / openingCount) * Math.PI * 2 + Math.random() * 0.25;
+        const kind: ZombieKind =
+          this.difficulty === 'nightmare' && i % 3 === 0
+            ? 'runner'
+            : this.difficulty === 'nightmare' && i === 1
+              ? 'bloater'
+              : this.difficulty === 'hard' && i % 3 === 0
+                ? 'runner'
+                : 'walker';
+        this.spawnZombie(kind, a, 14.5 + Math.random() * 3.5);
+      }
+    }
     this.emitHud();
   }
 
@@ -934,13 +1049,10 @@ export class ZombieGameEngine3D {
         for (let i = 0; i < count; i += 1) {
           const fan = count > 1 ? (i - (count - 1) / 2) * 0.16 : 0;
           const a = pkt.yaw + fan;
-          const bMesh = new THREE.Mesh(
-            spec.splashRadius > 0 ? geoPlasmaOrb : geoBullet,
-            new THREE.MeshBasicMaterial({ color: spec.color }),
-          );
+          const isOrb = spec.splashRadius > 0;
+          const bMesh = this.acquireBulletMesh(spec.color, isOrb);
           bMesh.position.set(pkt.x, pkt.y, pkt.z);
           bMesh.rotation.set(Math.PI / 2, 0, -a);
-          this.scene.add(bMesh);
           this.bullets.push({
             x: pkt.x,
             z: pkt.z,
@@ -954,6 +1066,7 @@ export class ZombieGameEngine3D {
             splashRadius: 0,
             life: Math.min(0.65, spec.range / spec.bulletSpeed),
             cosmetic: true,
+            isOrb,
             mesh: bMesh,
           });
         }
@@ -991,12 +1104,12 @@ export class ZombieGameEngine3D {
           existing.hp = hp;
           existing.maxHp = maxHp;
         } else {
-          const rig = buildZombie3D(kind);
+          const rig = acquireZombieRig3D(kind);
           rig.root.position.set(wx, 0, wz);
           rig.root.rotation.y = wyaw;
           this.scene.add(rig.root);
           const rMap: Record<ZombieKind, number> = { walker: 0.65, runner: 0.56, brute: 1.05, bloater: 0.85, boss: 1.55 };
-          const dmgMap: Record<ZombieKind, number> = { walker: 10, runner: 9, brute: 18, bloater: 15, boss: 26 };
+          const dmgMap: Record<ZombieKind, number> = { walker: 14, runner: 13, brute: 24, bloater: 20, boss: 34 };
           const diffSpec = DIFFICULTY_MAP[this.difficulty];
           if (kind === 'boss') {
             this.bossBannerTimer = 3.2;
@@ -1015,7 +1128,7 @@ export class ZombieGameEngine3D {
             hp,
             maxHp,
             speed: 3.5,
-            damage: Math.round(dmgMap[kind] * diffSpec.dmgMult * (1 + (this.wave - 1) * 0.1)),
+            damage: Math.round(dmgMap[kind] * diffSpec.dmgMult * (1 + (this.wave - 1) * 0.14)),
             xpValue: 10,
             goldChance: 0.25,
             hitFlash: 0,
@@ -1025,6 +1138,7 @@ export class ZombieGameEngine3D {
             targetYaw: wyaw,
             bossChargeCd: 5,
             bossTelegraph: 0,
+            spitCd: 3.0,
             rig,
           });
         }
@@ -1033,6 +1147,7 @@ export class ZombieGameEngine3D {
       for (let i = this.zombies.length - 1; i >= 0; i -= 1) {
         if (!seen.has(this.zombies[i].id)) {
           this.scene.remove(this.zombies[i].rig.root);
+          releaseZombieRig3D(this.zombies[i].rig);
           this.zombies.splice(i, 1);
         }
       }
@@ -1061,6 +1176,7 @@ export class ZombieGameEngine3D {
       const idx = this.zombies.findIndex((z) => z.id === pkt.id);
       if (idx >= 0) {
         this.scene.remove(this.zombies[idx].rig.root);
+        releaseZombieRig3D(this.zombies[idx].rig);
         this.zombies.splice(idx, 1);
       }
       if (pkt.killerId === this.coop.selfId) {
@@ -1303,11 +1419,11 @@ export class ZombieGameEngine3D {
   }
 
   private spawnPickup(kind: PickupKind3D, x: number, z: number, value: number) {
-    if (this.pickups.length > 130 && kind === 'xp') {
+    if (this.pickups.length > 105 && kind === 'xp') {
       this.pickups[0].value += value;
       return;
     }
-    const mesh = this.vfx.createPickupMesh(kind);
+    const mesh = this.vfx.acquirePickupMesh(kind);
     mesh.position.set(x, 0, z);
     this.scene.add(mesh);
     this.pickups.push({
@@ -1327,9 +1443,11 @@ export class ZombieGameEngine3D {
     this.shakeMag = Math.max(this.shakeMag, mag);
   }
 
+  /** Rate-limited micro-hitstop reserved ONLY for big explosions & Boss kills (never gunfire crits!). */
   private triggerHitstop(sec: number) {
-    if (this.coop) return; // Keep co-op timing crisp without client drift
+    if (this.coop || this.hitstopCd > 0) return;
     this.hitstopTimer = Math.max(this.hitstopTimer, sec);
+    this.hitstopCd = 0.95;
   }
 
   private explodeAt(x: number, z: number, radius: number, damage: number, colorHex: string, leaveFire = true) {
@@ -1399,9 +1517,13 @@ export class ZombieGameEngine3D {
     if (kind === 'bloater') {
       this.vfx.spawnShockwave(x, z, 3.8, '#A3E635', 0.34);
       playExplosionSound();
+      if (!this.downed && Math.hypot(this.px - x, this.pz - z) < 3.6) {
+        const blastDmg = Math.round(18 * DIFFICULTY_MAP[this.difficulty].dmgMult);
+        this.applySelfDamage(blastDmg);
+      }
     } else if (kind === 'boss') {
       this.addShake(0.75);
-      this.triggerHitstop(0.055);
+      this.triggerHitstop(0.045);
       playLevelUpFanfare();
     }
   }
@@ -1416,9 +1538,6 @@ export class ZombieGameEngine3D {
 
   private showLocalHitFeedback(z: ActiveZombie, dmg: number, isCrit: boolean, kbX: number, kbZ: number, heavy = false) {
     playHitImpact(isCrit, heavy);
-    if (isCrit) {
-      this.triggerHitstop(0.02);
-    }
 
     if (this.hitMarkers.length < 18) {
       this.hitMarkers.push({
@@ -1485,7 +1604,11 @@ export class ZombieGameEngine3D {
     z.hp -= dmg;
     z.hitFlash = 0.105;
     z.hitSquash = isCrit || heavy ? 1.0 : 0.75;
-    const kbMult = z.kind === 'boss' ? 0.14 : z.kind === 'brute' ? 0.48 : 1.15;
+    // Realistic anti-stunlock knockback resistance scaling with difficulty!
+    const diffKb = this.difficulty === 'nightmare' ? 0.42 : this.difficulty === 'hard' ? 0.65 : 0.92;
+    const baseKb =
+      z.kind === 'boss' ? 0.05 : z.kind === 'brute' ? 0.16 : z.kind === 'bloater' ? 0.28 : z.kind === 'runner' ? 0.36 : 0.55;
+    const kbMult = baseKb * diffKb;
     z.vx += kbX * kbMult;
     z.vz += kbZ * kbMult;
 
@@ -1500,6 +1623,7 @@ export class ZombieGameEngine3D {
         this.kills += 1;
       }
       this.scene.remove(z.rig.root);
+      releaseZombieRig3D(z.rig);
       this.spawnDeathEffects(z.kind, z.x, z.z);
 
       let dropKind: 'gold' | 'medkit' | 'magnet' | 'chest' | undefined;
@@ -1555,35 +1679,39 @@ export class ZombieGameEngine3D {
     return out;
   }
 
-  private spawnZombie(forceKind?: ZombieKind) {
+  private spawnZombie(forceKind?: ZombieKind, forceAngle?: number, forceDist?: number) {
     const alive = this.getAlivePlayers();
     const anchor = alive.length > 0 ? alive[Math.floor(Math.random() * alive.length)] : { x: this.px, z: this.pz };
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 20 + Math.random() * 6;
+    const angle = forceAngle ?? Math.random() * Math.PI * 2;
+    const dist = forceDist ?? (14.5 + Math.random() * 5.5);
     const [x, z] = this.pushOutOfObstacles(anchor.x + Math.cos(angle) * dist, anchor.z + Math.sin(angle) * dist, 1.0);
 
     const diffSpec = DIFFICULTY_MAP[this.difficulty];
-    const coopScale = this.coop ? 1 + this.remotePeers.size * 0.35 : 1;
-    const waveScale = (1 + (this.wave - 1) * 0.24) * diffSpec.hpMult * coopScale;
+    const coopScale = this.coop ? 1 + this.remotePeers.size * 0.4 : 1;
+    const wIdx = Math.max(0, this.wave - 1);
+    const waveScale = (1 + wIdx * 0.44 + wIdx * wIdx * 0.085) * diffSpec.hpMult * coopScale;
 
     let kind: ZombieKind = forceKind ?? 'walker';
     if (!forceKind) {
       const r = Math.random();
-      if (this.wave >= 3 && r < 0.14) kind = 'bloater';
-      else if (this.wave >= 2 && r < 0.28) kind = 'brute';
-      else if (this.wave >= 2 && r < 0.56) kind = 'runner';
+      const allowBloater = this.wave >= 2 || this.difficulty !== 'normal';
+      const allowBrute = this.wave >= 2 || this.difficulty === 'nightmare';
+      const allowRunner = this.wave >= 2 || this.difficulty !== 'normal' || this.elapsedSec > 10;
+      if (allowBloater && r < (this.difficulty === 'nightmare' ? 0.2 : 0.14)) kind = 'bloater';
+      else if (allowBrute && r < (this.difficulty === 'nightmare' ? 0.38 : 0.28)) kind = 'brute';
+      else if (allowRunner && r < (this.difficulty === 'nightmare' ? 0.72 : 0.56)) kind = 'runner';
       else kind = 'walker';
     }
 
     const cfgMap: Record<ZombieKind, { r: number; hp: number; speed: number; dmg: number; xp: number; gold: number }> = {
-      walker: { r: 0.65, hp: 38, speed: 3.1, dmg: 10, xp: 8, gold: 0.2 },
-      runner: { r: 0.56, hp: 26, speed: 5.3, dmg: 9, xp: 10, gold: 0.24 },
-      brute: { r: 1.05, hp: 165, speed: 2.35, dmg: 18, xp: 24, gold: 0.55 },
-      bloater: { r: 0.85, hp: 75, speed: 2.75, dmg: 15, xp: 18, gold: 0.35 },
-      boss: { r: 1.55, hp: 1350, speed: 3.45, dmg: 26, xp: 90, gold: 1 },
+      walker: { r: 0.65, hp: 58, speed: 3.5, dmg: 14, xp: 9, gold: 0.22 },
+      runner: { r: 0.56, hp: 44, speed: 6.1, dmg: 13, xp: 11, gold: 0.25 },
+      brute: { r: 1.05, hp: 255, speed: 2.75, dmg: 24, xp: 28, gold: 0.55 },
+      bloater: { r: 0.85, hp: 120, speed: 3.15, dmg: 20, xp: 20, gold: 0.38 },
+      boss: { r: 1.55, hp: 2200, speed: 3.85, dmg: 34, xp: 100, gold: 1 },
     };
     const cfg = cfgMap[kind];
-    const rig = buildZombie3D(kind);
+    const rig = acquireZombieRig3D(kind);
     rig.root.position.set(x, 0, z);
     this.scene.add(rig.root);
 
@@ -1600,8 +1728,8 @@ export class ZombieGameEngine3D {
       r: cfg.r,
       hp: maxHp,
       maxHp,
-      speed: (cfg.speed + Math.min(1.6, this.wave * 0.14)) * diffSpec.speedMult,
-      damage: Math.round(cfg.dmg * diffSpec.dmgMult * (1 + (this.wave - 1) * 0.1)),
+      speed: (cfg.speed + Math.min(2.2, wIdx * 0.2)) * diffSpec.speedMult,
+      damage: Math.round(cfg.dmg * diffSpec.dmgMult * (1 + wIdx * 0.14)),
       xpValue: cfg.xp,
       goldChance: cfg.gold,
       hitFlash: 0,
@@ -1609,8 +1737,9 @@ export class ZombieGameEngine3D {
       walkPhase: Math.random() * Math.PI * 2,
       yaw: 0,
       targetYaw: 0,
-      bossChargeCd: 4.5,
+      bossChargeCd: 4.0,
       bossTelegraph: 0,
+      spitCd: 2.2 + Math.random() * 1.6,
       rig,
     });
   }
@@ -1661,6 +1790,7 @@ export class ZombieGameEngine3D {
     this.muzzleFlash = Math.max(0, this.muzzleFlash - dt * 15);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 4);
     this.invuln = Math.max(0, this.invuln - dt);
+    this.hitstopCd = Math.max(0, this.hitstopCd - dt);
     this.shakeMag = Math.max(0, this.shakeMag - dt * 2.4);
     this.bossBannerTimer = Math.max(0, this.bossBannerTimer - dt);
     this.statusBannerTimer = Math.max(0, this.statusBannerTimer - dt);
@@ -1751,15 +1881,33 @@ export class ZombieGameEngine3D {
         }
       }
 
-      // 2. Host/Solo Spawns Zombies & Periodic Boss
+      // 2. Host/Solo Spawns Zombies, 360° Encirclement Surges & Periodic Boss
       this.spawnCd -= dt;
-      const coopCapBoost = this.coop ? this.remotePeers.size * 14 : 0;
-      const maxZombies = Math.min(110, Math.round((24 + this.wave * 9) * diffSpec.spawnMult) + coopCapBoost);
+      const coopCapBoost = this.coop ? this.remotePeers.size * 12 : 0;
+      const maxZombies = Math.min(92, Math.round((26 + this.wave * 9) * diffSpec.spawnMult) + coopCapBoost);
       if (this.spawnCd <= 0 && this.zombies.length < maxZombies) {
-        const batch = Math.min(5, Math.max(1, Math.round((1 + Math.floor(this.wave / 2)) * diffSpec.spawnMult)));
-        for (let b = 0; b < batch; b += 1) this.spawnZombie();
-        this.spawnCd = Math.max(0.2, (1.05 - this.wave * 0.08) / diffSpec.spawnMult);
+        const batch = Math.min(6, Math.max(1, Math.round((1.5 + Math.floor(this.wave / 2)) * diffSpec.spawnMult)));
+        for (let b = 0; b < batch; b += 1) {
+          if (this.zombies.length >= maxZombies) break;
+          this.spawnZombie();
+        }
+        this.spawnCd = Math.max(0.22, (0.95 - this.wave * 0.07) / diffSpec.spawnMult);
       }
+
+      // 360° Anti-AFK Encirclement Surge: spawns a coordinated ring from all directions!
+      this.surgeCd -= dt;
+      if (this.surgeCd <= 0) {
+        this.surgeCd = this.difficulty === 'nightmare' ? 7.5 : this.difficulty === 'hard' ? 10.5 : 14.5;
+        const ringCount = Math.min(12, Math.round((5 + this.wave) * (this.difficulty === 'nightmare' ? 1.35 : 1)));
+        const baseA = Math.random() * Math.PI * 2;
+        for (let r = 0; r < ringCount; r += 1) {
+          if (this.zombies.length >= maxZombies + 6) break;
+          const ang = baseA + (r / ringCount) * Math.PI * 2;
+          const rk: ZombieKind = r % 3 === 0 ? 'runner' : r % 5 === 0 ? 'bloater' : 'walker';
+          this.spawnZombie(rk, ang, 14.5 + (r % 2) * 1.5);
+        }
+      }
+
       if (this.elapsedSec >= this.nextBossAt) {
         this.nextBossAt += diffSpec.bossIntervalSec;
         this.bossBannerTimer = 3.4;
@@ -1904,13 +2052,10 @@ export class ZombieGameEngine3D {
           const a = this.yaw + fan;
           const ux = Math.sin(a);
           const uz = Math.cos(a);
-          const bMesh = new THREE.Mesh(
-            weaponSpec.splashRadius > 0 ? geoPlasmaOrb : geoBullet,
-            new THREE.MeshBasicMaterial({ color: weaponSpec.color }),
-          );
+          const isOrb = weaponSpec.splashRadius > 0;
+          const bMesh = this.acquireBulletMesh(weaponSpec.color, isOrb);
           bMesh.position.set(mx0, my0, mz0);
           bMesh.rotation.set(Math.PI / 2, 0, -a);
-          this.scene.add(bMesh);
 
           this.bullets.push({
             x: mx0,
@@ -1925,6 +2070,7 @@ export class ZombieGameEngine3D {
             splashRadius: weaponSpec.splashRadius,
             life: weaponSpec.range / weaponSpec.bulletSpeed,
             heavy: isHeavyGun,
+            isOrb,
             mesh: bMesh,
           });
         }
@@ -1972,10 +2118,9 @@ export class ZombieGameEngine3D {
           const dx = nearest.x - dp.x;
           const dz = nearest.z - dp.z;
           const dLen = Math.hypot(dx, dz) || 1;
-          const bMesh = new THREE.Mesh(geoBullet, new THREE.MeshBasicMaterial({ color: '#22D3EE' }));
+          const bMesh = this.acquireBulletMesh('#22D3EE', false);
           bMesh.position.set(dp.x, dp.y, dp.z);
           bMesh.rotation.set(Math.PI / 2, 0, -Math.atan2(dx, dz));
-          this.scene.add(bMesh);
           this.bullets.push({
             x: dp.x,
             z: dp.z,
@@ -1988,6 +2133,7 @@ export class ZombieGameEngine3D {
             knockback: 2.5,
             splashRadius: 0,
             life: 0.75,
+            isOrb: false,
             mesh: bMesh,
           });
         }
@@ -2118,9 +2264,29 @@ export class ZombieGameEngine3D {
       }
 
       if (remove) {
-        this.scene.remove(b.mesh);
-        (b.mesh.material as THREE.Material).dispose();
+        this.releaseBulletMesh(b.mesh, b.isOrb);
         this.bullets.splice(i, 1);
+      }
+    }
+
+    // 6b. Enemy Ranged Acid / Boss Projectiles (punishes standing still!)
+    for (let i = this.enemyBullets.length - 1; i >= 0; i -= 1) {
+      const ep = this.enemyBullets[i];
+      ep.x += ep.vx * dt;
+      ep.z += ep.vz * dt;
+      ep.life -= dt;
+      ep.mesh.position.x = ep.x;
+      ep.mesh.position.z = ep.z;
+
+      let rm = ep.life <= 0 || Math.abs(ep.x) > ARENA_HALF || Math.abs(ep.z) > ARENA_HALF;
+      if (!rm && !this.downed && Math.hypot(this.px - ep.x, this.pz - ep.z) <= ep.r + 0.6) {
+        this.vfx.spawnBurst(ep.x, 1.0, ep.z, '#A3E635', 6, 6, 0.9);
+        this.applySelfDamage(ep.damage);
+        rm = true;
+      }
+      if (rm) {
+        this.releaseEnemyProjectile(ep);
+        this.enemyBullets.splice(i, 1);
       }
     }
 
@@ -2154,19 +2320,35 @@ export class ZombieGameEngine3D {
         let spd = z.speed;
         if (z.kind === 'boss') {
           z.bossChargeCd -= dt;
+          z.spitCd -= dt;
           if (z.bossTelegraph > 0) {
             z.bossTelegraph -= dt;
             spd = z.speed * 0.2;
             if (z.bossTelegraph <= 0) {
-              z.vx += (dx / dist) * 16;
-              z.vz += (dz / dist) * 16;
+              z.vx += (dx / dist) * 18;
+              z.vz += (dz / dist) * 18;
               this.vfx.spawnShockwave(z.x, z.z, 4.5, '#EF4444', 0.36);
               this.addShake(0.4);
               playZombieGroan('boss');
             }
-          } else if (z.bossChargeCd <= 0 && dist < 15) {
-            z.bossTelegraph = 0.8;
-            z.bossChargeCd = 5.4;
+          } else if (z.bossChargeCd <= 0 && dist < 16) {
+            z.bossTelegraph = 0.75;
+            z.bossChargeCd = 4.6;
+          } else if (z.spitCd <= 0 && dist < 18) {
+            z.spitCd = this.difficulty === 'nightmare' ? 2.1 : 2.8;
+            const baseA = Math.atan2(dz, dx);
+            for (const spread of [-0.24, 0, 0.24]) {
+              const a = baseA + spread;
+              const pSpd = 10.5 * diffSpec.speedMult;
+              this.spawnEnemyProjectile(z.x, z.z, Math.cos(a) * pSpd, Math.sin(a) * pSpd, Math.round(z.damage * 0.75), true);
+            }
+          }
+        } else if (z.kind === 'bloater') {
+          z.spitCd -= dt;
+          if (z.spitCd <= 0 && dist < 16 && dist > 3.5) {
+            z.spitCd = this.difficulty === 'nightmare' ? 2.4 : this.difficulty === 'hard' ? 3.1 : 3.9;
+            const pSpd = 9.2 * diffSpec.speedMult;
+            this.spawnEnemyProjectile(z.x, z.z, (dx / dist) * pSpd, (dz / dist) * pSpd, Math.round(z.damage * 0.8), false);
           }
         }
 
@@ -2231,29 +2413,8 @@ export class ZombieGameEngine3D {
       for (const z of this.zombies) {
         if (z.hp <= 0) continue;
         if (Math.hypot(this.px - z.x, this.pz - z.z) < z.r + 0.65) {
-          this.hp = Math.max(0, this.hp - z.damage);
-          this.hurtFlash = 0.55;
-          this.invuln = 0.52;
-          this.addShake(0.45);
-          playHurtSound();
-
-          if (this.hp <= 0) {
-            if (this.coop && this.remotePeers.size > 0) {
-              // Enter Downed state & auto-spectate an alive teammate in Co-op!
-              this.downed = true;
-              this.spectateSelfLock = false;
-              this.selfDownRing.visible = true;
-              const spec = this.resolveSpectatePeer();
-              this.statusBanner = spec
-                ? `已倒地 · 正在观战 ${spec.name}（Q/E 切换视角）`
-                : '你已倒地，等待队友靠近救援！';
-              this.statusBannerTimer = 3.2;
-              this.emitHud();
-            } else {
-              this.finishRun();
-              return;
-            }
-          }
+          this.applySelfDamage(z.damage);
+          if (!this.running) return;
           break;
         }
       }
@@ -2308,7 +2469,7 @@ export class ZombieGameEngine3D {
             leveledUp = true;
             playPickupSound('chest');
           }
-          this.scene.remove(pk.mesh);
+          this.vfx.releasePickupMesh(pk.kind, pk.mesh);
           this.pickups.splice(i, 1);
         }
       }
