@@ -18,7 +18,8 @@ export type ArcadeGameId =
   | 'sokoban'
   | 'invaders'
   | 'dawn-bay'
-  | 'draw-guess';
+  | 'draw-guess'
+  | 'screw-jam';
 
 export type ScoreGameId = '2048' | 'snake' | 'suika' | 'tetris' | 'breakout' | 'flappy' | 'invaders';
 export type MinesweeperLevel = 'easy' | 'medium' | 'hard';
@@ -41,6 +42,7 @@ export type ArcadeData = {
   gomokuWins: number;
   drawGuessWins: number;
   sokobanCleared: number[];
+  screwBestLevel: number;
   dawnBayBestLap: number | null;
   playCounts: Partial<Record<ArcadeGameId, number>>;
   recentPlays: ArcadePlayEntry[];
@@ -74,6 +76,7 @@ function makeEmptyData(soundEnabled = true): ArcadeData {
     gomokuWins: 0,
     drawGuessWins: 0,
     sokobanCleared: [],
+    screwBestLevel: 0,
     dawnBayBestLap: null,
     playCounts: {},
     recentPlays: [],
@@ -97,6 +100,7 @@ const VALID_GAMES: ReadonlySet<string> = new Set<ArcadeGameId>([
   'invaders',
   'dawn-bay',
   'draw-guess',
+  'screw-jam',
 ]);
 
 function readNumber(value: unknown, fallback = 0): number {
@@ -186,6 +190,7 @@ function parseArcadeRaw(raw: Record<string, unknown> | null, fallbackSound = tru
     gomokuWins: readNumber(raw.gomokuWins),
     drawGuessWins: readNumber(raw.drawGuessWins),
     sokobanCleared,
+    screwBestLevel: Math.floor(readNumber(raw.screwBestLevel)),
     dawnBayBestLap,
     playCounts,
     recentPlays,
@@ -236,6 +241,7 @@ function toCloudPayload(data: ArcadeData) {
     gomokuWins: data.gomokuWins,
     drawGuessWins: data.drawGuessWins,
     sokobanCleared: data.sokobanCleared,
+    screwBestLevel: data.screwBestLevel,
     dawnBayBestLap: data.dawnBayBestLap,
     playCounts: data.playCounts,
     recentPlays: data.recentPlays,
@@ -294,6 +300,7 @@ type ArcadeStore = ArcadeData & {
   recordGomokuWin: () => number;
   recordDrawGuessWin: () => number;
   recordSokobanClear: (levelIndex: number) => boolean;
+  recordScrewLevel: (level: number) => boolean;
   recordDawnBayLap: (seconds: number) => boolean;
   markPlayed: (game: ArcadeGameId) => void;
   setSoundEnabled: (enabled: boolean) => void;
@@ -310,6 +317,7 @@ function snapshot(state: ArcadeStore, patch: Partial<ArcadeData>): ArcadeData {
     gomokuWins: patch.gomokuWins ?? state.gomokuWins,
     drawGuessWins: patch.drawGuessWins ?? state.drawGuessWins,
     sokobanCleared: patch.sokobanCleared ?? state.sokobanCleared,
+    screwBestLevel: patch.screwBestLevel ?? state.screwBestLevel,
     dawnBayBestLap: patch.dawnBayBestLap !== undefined ? patch.dawnBayBestLap : state.dawnBayBestLap,
     playCounts: patch.playCounts ?? state.playCounts,
     recentPlays: patch.recentPlays ?? state.recentPlays,
@@ -456,6 +464,27 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     set(next);
     scheduleCloudSync();
     return isNew;
+  },
+  recordScrewLevel: (level) => {
+    if (!Number.isFinite(level) || level <= 0) return false;
+    const lvl = Math.floor(level);
+    const state = get();
+    const isRecord = lvl > state.screwBestLevel;
+    const next = snapshot(state, {
+      screwBestLevel: Math.max(state.screwBestLevel, lvl),
+      playCounts: bumpPlayCount(state.playCounts, 'screw-jam'),
+      recentPlays: addPlayLog(
+        state.recentPlays,
+        'screw-jam',
+        `第 ${lvl} 关通关`,
+        isRecord ? '新纪录' : undefined,
+      ),
+      lastPlayed: 'screw-jam',
+    });
+    saveLocal(next);
+    set(next);
+    scheduleCloudSync();
+    return isRecord;
   },
   recordDawnBayLap: (seconds) => {
     if (!Number.isFinite(seconds) || seconds <= 0) return false;

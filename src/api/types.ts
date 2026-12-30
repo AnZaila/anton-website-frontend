@@ -162,6 +162,7 @@ export type ManageArcadeRecordRow = {
     gomokuWins?: number;
     drawGuessWins?: number;
     sokobanCleared?: number[];
+    screwBestLevel?: number;
     dawnBayBestLap?: number | null;
     playCounts?: Record<string, number>;
     recentPlays?: {
