@@ -110,7 +110,7 @@ export const zhSite = {
   openOriginal: '查看原图',
   arcade: '游乐场',
   arcadeTagline: '几款轻量小游戏，随时摸鱼放松一下。',
-  arcadeAsideHint: '15 款轻量小游戏，随时开玩',
+  arcadeAsideHint: '16 款轻量小游戏，随时开玩',
   arcadeNotFoundBtn: '顺便玩一局',
   arcadeScore: '得分',
   arcadeBest: '最高',
@@ -258,6 +258,9 @@ export const zhSite = {
   arcadeScrewJamDesc: '经典拧螺丝拆解消除：按上方工具盒颜色拧下未遮挡螺丝，每满 3 颗自动封箱，内置扩孔、磁铁与砸板道具。',
   arcadeScrewJamHint: '点击未被上层压板遮挡的螺丝拧下 · 匹配顶部工具盒每 3 颗封箱 · 颜色不匹配会暂存到中间孔位，注意别塞满！',
   arcadeScrewLevelBadge: (level: number) => `最高第 ${level} 关`,
+  arcadeArrowClearTitle: '箭头乐消除',
+  arcadeArrowClearDesc: '经典方向箭头飞出消除：点击前方无阻挡的彩色箭头即可疾驰飞出，10 关主题图案造型 + 提示/洗牌/炸弹道具。',
+  arcadeArrowClearHint: '点击箭头沿所指方向飞出消除 · 若前方有方块阻挡则会撞回并扣 1 颗心 · 清空全部箭头即通关！',
   siteSupport: '本站技术支持',
   gameStatus: {
     playing: '在玩',

@@ -152,6 +152,7 @@ export function ArcadePanel() {
       'dawn-bay': t.arcadeDawnBayTitle,
       'draw-guess': t.arcadeDrawGuessTitle,
       'screw-jam': t.arcadeScrewJamTitle,
+      'arrow-clear': t.arcadeArrowClearTitle,
       '2048': t.arcade2048Title,
       snake: t.arcadeSnakeTitle,
       minesweeper: t.arcadeMinesTitle,
@@ -452,6 +453,7 @@ export function ArcadePanel() {
               if (r.dawnBayBestLap) highlights.push(`破晓海湾 ${formatLapTime(r.dawnBayBestLap)}`);
               if ((r.drawGuessWins ?? 0) > 0) highlights.push(`你画我猜 ${r.drawGuessWins} 胜`);
               if ((r.screwBestLevel ?? 0) > 0) highlights.push(`打个螺丝 第 ${r.screwBestLevel} 关`);
+              if ((r.arrowBestLevel ?? 0) > 0) highlights.push(`箭头乐消除 第 ${r.arrowBestLevel} 关`);
               if ((r.gomokuWins ?? 0) > 0) highlights.push(`五子棋 ${r.gomokuWins} 胜`);
               if ((r.bestScores?.['2048'] ?? 0) > 0) highlights.push(`2048 ${r.bestScores?.['2048']}`);
               if ((r.bestScores?.snake ?? 0) > 0) highlights.push(`贪吃蛇 ${r.bestScores?.snake}`);

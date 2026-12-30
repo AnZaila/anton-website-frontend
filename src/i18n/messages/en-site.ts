@@ -114,7 +114,7 @@ export const enSite: SiteMessages = {
   openOriginal: "Open original",
   arcade: "Arcade",
   arcadeTagline: "A handful of minimalist mini-games for a quick break.",
-  arcadeAsideHint: "15 minimalist mini-games to play",
+  arcadeAsideHint: "16 minimalist mini-games to play",
   arcadeNotFoundBtn: "Play a quick game",
   arcadeScore: "Score",
   arcadeBest: "Best",
@@ -262,6 +262,9 @@ export const enSite: SiteMessages = {
   arcadeScrewJamDesc: "Layered acrylic plate & screw sorting puzzle: unscrew unblocked bolts into matching 3-slot toolboxes, with Extra Hole, Magnet & Smash boosters.",
   arcadeScrewJamHint: "Tap unblocked screws to unscrew · Fill matching 3-slot boxes to clear · Non-matching screws wait in buffer holes — don't overflow!",
   arcadeScrewLevelBadge: (level: number) => `Lv.${level}`,
+  arcadeArrowClearTitle: "Arrow Escape",
+  arcadeArrowClearDesc: "Tap directional arrow blocks to zip them off the board along clear lanes — 10 themed patterns + Hint, Shuffle & Bomb boosters.",
+  arcadeArrowClearHint: "Tap an arrow with a clear lane ahead to launch it off the board · Hitting a blocker bounces back and costs 1 heart!",
   siteSupport: "Supported by",
   gameStatus: {
     playing: "Playing",

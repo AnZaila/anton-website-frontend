@@ -4,6 +4,7 @@ import BrushRoundedIcon from '@mui/icons-material/BrushRounded';
 import BuildRoundedIcon from '@mui/icons-material/BuildRounded';
 import BubbleChartRoundedIcon from '@mui/icons-material/BubbleChartRounded';
 import DirectionsCarFilledRoundedIcon from '@mui/icons-material/DirectionsCarFilledRounded';
+import DoubleArrowRoundedIcon from '@mui/icons-material/DoubleArrowRounded';
 import ExtensionRoundedIcon from '@mui/icons-material/ExtensionRounded';
 import FlagRoundedIcon from '@mui/icons-material/FlagRounded';
 import FlightRoundedIcon from '@mui/icons-material/FlightRounded';
@@ -57,6 +58,7 @@ export function ArcadePage() {
   const drawGuessWins = useArcadeStore((state) => state.drawGuessWins);
   const sokobanCleared = useArcadeStore((state) => state.sokobanCleared);
   const screwBestLevel = useArcadeStore((state) => state.screwBestLevel);
+  const arrowBestLevel = useArcadeStore((state) => state.arrowBestLevel);
   const storeDawnBayBest = useArcadeStore((state) => state.dawnBayBestLap);
   const playCounts = useArcadeStore((state) => state.playCounts);
 
@@ -99,6 +101,15 @@ export function ArcadePage() {
       accent: '#F59E0B',
       icon: <BuildRoundedIcon sx={{ fontSize: 26 }} />,
       record: screwBestLevel > 0 ? t.arcadeScrewLevelBadge(screwBestLevel) : null,
+    },
+    {
+      id: 'arrow-clear',
+      title: t.arcadeArrowClearTitle,
+      desc: t.arcadeArrowClearDesc,
+      genre: t.arcadeGenreLogic,
+      accent: '#F43F5E',
+      icon: <DoubleArrowRoundedIcon sx={{ fontSize: 26 }} />,
+      record: arrowBestLevel > 0 ? t.arcadeScrewLevelBadge(arrowBestLevel) : null,
     },
     {
       id: '2048',
