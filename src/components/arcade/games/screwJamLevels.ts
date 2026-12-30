@@ -141,6 +141,7 @@ export type ScrewPin = {
   plateId: string | null;
   layer: number;
   zIndex: number;
+  iceCount: number; // 0 = normal, >0 = frozen in ice (cracks by 1 on each normal unscrew)
   removed: boolean;
   shakeAt: number;
 };
@@ -421,7 +422,7 @@ function getLevelTemplate(level: number): LevelTemplate {
   const cx = BOARD_CX;
   const cy = BOARD_CY;
 
-  // Lv.1 — Crisp warm-up (5 plates, 15 screws, 3 colors)
+  // Lv.1 — Crisp warm-up (6 plates, 18 screws, 4 colors)
   if (level === 1) {
     return {
       titleZh: '初试身手',
@@ -429,18 +430,19 @@ function getLevelTemplate(level: number): LevelTemplate {
       themeTagZh: '入门',
       themeTagEn: 'Warm-up',
       accent: '#3B82F6',
-      colorCount: 3,
+      colorCount: 4,
       blueprints: [
         { layer: 0, shape: 'rect', cx: cx - 86, cy: cy - 40, w: 158, h: 112, tint: TINT_PRESETS.slate, screwOffsets: [[-48, -28], [48, -28], [-48, 28]] },
         { layer: 0, shape: 'rect', cx: cx + 86, cy: cy - 40, w: 158, h: 112, tint: TINT_PRESETS.sky, screwOffsets: [[-48, -28], [48, -28], [48, 28]] },
         { layer: 0, shape: 'pill', cx, cy: cy + 78, w: 280, h: 72, tint: TINT_PRESETS.amber, screwOffsets: [[-98, 0], [0, 0], [98, 0]] },
         { layer: 1, shape: 'rect', cx: cx - 4, cy: cy - 42, w: 196, h: 86, tint: TINT_PRESETS.emerald, screwOffsets: [[-64, 0], [64, 0], [0, -18]] },
         { layer: 1, shape: 'circle', cx, cy: cy + 44, w: 116, h: 116, tint: TINT_PRESETS.pink, screwOffsets: [[-26, -16], [26, -16], [0, 26]] },
+        { layer: 2, shape: 'diamond', cx, cy: cy - 6, w: 112, h: 86, tint: TINT_PRESETS.violet, screwOffsets: [[-28, 0], [28, 0], [0, -16]] },
       ],
     };
   }
 
-  // Lv.2 — 呆萌小熊 Teddy Bear (8 plates, 24 screws, 4 colors)
+  // Lv.2 — 呆萌小熊 Teddy Bear (9 plates, 27 screws, 5 colors)
   if (level === 2) {
     return {
       titleZh: '呆萌小熊',
@@ -448,16 +450,17 @@ function getLevelTemplate(level: number): LevelTemplate {
       themeTagZh: '萌宠',
       themeTagEn: 'Cute',
       accent: '#D97706',
-      colorCount: 4,
+      colorCount: 5,
       blueprints: [
         // Layer 0: Ears + Bear torso arch
         { layer: 0, shape: 'circle', cx: cx - 78, cy: cy - 94, w: 86, h: 86, tint: TINT_PRESETS.brown, screwOffsets: [[-16, -14], [18, -14], [-8, 18]] },
         { layer: 0, shape: 'circle', cx: cx + 78, cy: cy - 94, w: 86, h: 86, tint: TINT_PRESETS.brown, screwOffsets: [[-18, -14], [16, -14], [8, 18]] },
         { layer: 0, shape: 'arch', cx, cy: cy + 76, w: 214, h: 136, tint: TINT_PRESETS.amber, screwOffsets: [[-68, 32], [0, 38], [68, 32]] },
-        // Layer 1: Round head + twin paws
+        // Layer 1: Round head + twin paws + belly heart
         { layer: 1, shape: 'circle', cx, cy: cy - 38, w: 176, h: 168, tint: TINT_PRESETS.brown, screwOffsets: [[-44, -28], [44, -28], [0, -52]] },
         { layer: 1, shape: 'circle', cx: cx - 98, cy: cy + 74, w: 78, h: 78, tint: TINT_PRESETS.cream, screwOffsets: [[-14, -12], [14, -12], [0, 16]] },
         { layer: 1, shape: 'circle', cx: cx + 98, cy: cy + 74, w: 78, h: 78, tint: TINT_PRESETS.cream, screwOffsets: [[-14, -12], [14, -12], [0, 16]] },
+        { layer: 1, shape: 'heart', cx, cy: cy + 92, w: 98, h: 90, tint: TINT_PRESETS.pink, screwOffsets: [[-22, -14], [22, -14], [0, 22]] },
         // Layer 2: Cute cream snout + bow tie
         { layer: 2, shape: 'pill', cx, cy: cy - 12, w: 112, h: 66, tint: TINT_PRESETS.cream, screwOffsets: [[-30, 2], [0, -10], [30, 2]] },
         { layer: 2, shape: 'diamond', cx, cy: cy + 44, w: 118, h: 58, tint: TINT_PRESETS.rose, screwOffsets: [[-32, 0], [0, 0], [32, 0]] },
@@ -465,7 +468,7 @@ function getLevelTemplate(level: number): LevelTemplate {
     };
   }
 
-  // Lv.3 — 冲天火箭 Space Rocket (9 plates, 27 screws, 4 colors)
+  // Lv.3 — 冲天火箭 Space Rocket (10 plates, 30 screws, 5 colors)
   if (level === 3) {
     return {
       titleZh: '冲天火箭',
@@ -473,7 +476,7 @@ function getLevelTemplate(level: number): LevelTemplate {
       themeTagZh: '航天',
       themeTagEn: 'Space',
       accent: '#EF4444',
-      colorCount: 4,
+      colorCount: 5,
       blueprints: [
         // Layer 0: Left & right booster wings + exhaust flame
         { layer: 0, shape: 'triangle', cx: cx - 86, cy: cy + 56, w: 110, h: 120, angle: -0.25, tint: TINT_PRESETS.rose, screwOffsets: [[-14, 24], [24, 24], [8, -22]] },
@@ -483,15 +486,16 @@ function getLevelTemplate(level: number): LevelTemplate {
         { layer: 1, shape: 'rect', cx, cy: cy + 6, w: 126, h: 174, tint: TINT_PRESETS.slate, screwOffsets: [[-38, -56], [38, -56], [0, 58]] },
         { layer: 1, shape: 'triangle', cx, cy: cy - 102, w: 132, h: 92, tint: TINT_PRESETS.rose, screwOffsets: [[0, -16], [-32, 24], [32, 24]] },
         { layer: 1, shape: 'pill', cx, cy: cy + 84, w: 156, h: 52, tint: TINT_PRESETS.indigo, screwOffsets: [[-48, 0], [0, 0], [48, 0]] },
-        // Layer 2: Circular cabin window + twin armor stripes
+        // Layer 2: Circular cabin window + twin armor stripes + nose star lock
         { layer: 2, shape: 'circle', cx, cy: cy - 22, w: 94, h: 94, tint: TINT_PRESETS.sky, screwOffsets: [[-22, -12], [22, -12], [0, 22]] },
         { layer: 2, shape: 'pill', cx: cx - 54, cy: cy + 32, w: 72, h: 40, angle: Math.PI / 2, tint: TINT_PRESETS.amber, screwOffsets: [[-18, 0], [0, 0], [18, 0]] },
         { layer: 2, shape: 'pill', cx: cx + 54, cy: cy + 32, w: 72, h: 40, angle: Math.PI / 2, tint: TINT_PRESETS.amber, screwOffsets: [[-18, 0], [0, 0], [18, 0]] },
+        { layer: 3, shape: 'diamond', cx, cy: cy + 28, w: 92, h: 74, tint: TINT_PRESETS.violet, screwOffsets: [[-22, 0], [22, 0], [0, -16]] },
       ],
     };
   }
 
-  // Lv.4 — 疾风跑车 Turbo Car (9 plates, 27 screws, 4 colors)
+  // Lv.4 — 疾风跑车 Turbo Car (10 plates, 30 screws, 6 colors + ice)
   if (level === 4) {
     return {
       titleZh: '疾风跑车',
@@ -499,7 +503,7 @@ function getLevelTemplate(level: number): LevelTemplate {
       themeTagZh: '竞速',
       themeTagEn: 'Racer',
       accent: '#0EA5E9',
-      colorCount: 4,
+      colorCount: 6,
       blueprints: [
         // Layer 0: Roof dome + spoiler + underbody frame
         { layer: 0, shape: 'arch', cx: cx - 10, cy: cy - 52, w: 204, h: 108, tint: TINT_PRESETS.sky, screwOffsets: [[-62, 10], [0, -24], [62, 10]] },
@@ -517,7 +521,7 @@ function getLevelTemplate(level: number): LevelTemplate {
     };
   }
 
-  // Lv.5 — 机甲战神 Mecha Bot (10 plates, 30 screws, 5 colors)
+  // Lv.5 — 机甲战神 Mecha Bot (10 plates, 30 screws, 6 colors)
   if (level === 5) {
     return {
       titleZh: '机甲战神',
@@ -525,7 +529,7 @@ function getLevelTemplate(level: number): LevelTemplate {
       themeTagZh: '科幻',
       themeTagEn: 'Sci-Fi',
       accent: '#6366F1',
-      colorCount: 5,
+      colorCount: 6,
       blueprints: [
         // Layer 0: Twin legs + wide shoulders
         { layer: 0, shape: 'rect', cx: cx - 58, cy: cy + 92, w: 86, h: 108, tint: TINT_PRESETS.slate, screwOffsets: [[-18, -24], [18, -24], [0, 28]] },
@@ -544,7 +548,7 @@ function getLevelTemplate(level: number): LevelTemplate {
     };
   }
 
-  // Lv.6 — 甜蜜爱心 Crystal Heart (10 plates, 30 screws, 5 colors)
+  // Lv.6 — 甜蜜爱心 Crystal Heart (10 plates, 30 screws, 6 colors)
   if (level === 6) {
     return {
       titleZh: '甜蜜爱心',
@@ -552,7 +556,7 @@ function getLevelTemplate(level: number): LevelTemplate {
       themeTagZh: '浪漫',
       themeTagEn: 'Heart',
       accent: '#EC4899',
-      colorCount: 5,
+      colorCount: 6,
       blueprints: [
         // Layer 0: Outer wide heart + twin wings
         { layer: 0, shape: 'heart', cx, cy: cy + 6, w: 286, h: 258, tint: TINT_PRESETS.rose, screwOffsets: [[-82, -52], [82, -52], [0, 88]] },
@@ -571,7 +575,7 @@ function getLevelTemplate(level: number): LevelTemplate {
     };
   }
 
-  // Lv.7 — 招财猫咪 Lucky Cat (11 plates, 33 screws, 5 colors)
+  // Lv.7 — 招财猫咪 Lucky Cat (11 plates, 33 screws, 6 colors)
   if (level === 7) {
     return {
       titleZh: '招财猫咪',
@@ -579,7 +583,7 @@ function getLevelTemplate(level: number): LevelTemplate {
       themeTagZh: '萌宠',
       themeTagEn: 'Neko',
       accent: '#F59E0B',
-      colorCount: 5,
+      colorCount: 6,
       blueprints: [
         // Layer 0: Pointy cat ears + plump arch body
         { layer: 0, shape: 'triangle', cx: cx - 76, cy: cy - 100, w: 94, h: 98, angle: -0.22, tint: TINT_PRESETS.amber, screwOffsets: [[0, -18], [-22, 22], [22, 22]] },
@@ -600,7 +604,7 @@ function getLevelTemplate(level: number): LevelTemplate {
     };
   }
 
-  // Lv.8 — 皇家皇冠 Royal Crown (12 plates, 36 screws, 5 colors)
+  // Lv.8 — 皇家皇冠 Royal Crown (12 plates, 36 screws, 6 colors)
   if (level === 8) {
     return {
       titleZh: '皇家皇冠',
@@ -608,7 +612,7 @@ function getLevelTemplate(level: number): LevelTemplate {
       themeTagZh: '华丽',
       themeTagEn: 'Royal',
       accent: '#EAB308',
-      colorCount: 5,
+      colorCount: 6,
       blueprints: [
         // Layer 0: Shield backdrop + three crown peaks
         { layer: 0, shape: 'hexagon', cx, cy: cy + 16, w: 264, h: 224, tint: TINT_PRESETS.indigo, screwOffsets: [[-86, -42], [86, -42], [0, 78]] },
@@ -693,11 +697,11 @@ function getLevelTemplate(level: number): LevelTemplate {
     };
   }
 
-  // Level 11+ Procedural Solvable Multi-Layer Master Vaults (42 -> 48 screws, 6 colors, mixed exotic shapes!)
+  // Level 11+ Procedural Solvable Multi-Layer Master Vaults (45 -> 60 screws, 6 colors, 5-6 layers!)
   const rng = mulberry32(level * 9781 + 1337);
   const colorCount = 6;
-  const plateCount = Math.min(16, 13 + Math.floor((level - 10) / 2));
-  const maxLayer = 4;
+  const plateCount = Math.min(20, 15 + Math.floor((level - 10) / 2));
+  const maxLayer = level >= 13 ? 5 : 4;
   const blueprints: PlateBlueprint[] = [];
   const exoticPool: PlateShape[] = ['rect', 'circle', 'pill', 'triangle', 'diamond', 'hexagon', 'star', 'arch'];
 
@@ -851,16 +855,36 @@ export function generateScrewLevel(level: number): ScrewLevelData {
   });
   withDepth.sort((a, b) => a.score - b.score);
 
-  // Build flat triplet color pool matching boxQueue order, with light local swaps for puzzle depth
+  // Build flat triplet color pool matching boxQueue order, with deep strategic burial swaps
+  // so players must peel covering plates and manage buffer holes tactically!
   const flatColors: ScrewColorId[] = [];
   for (const c of boxColors) {
     flatColors.push(c, c, c);
   }
-  const windowSize = level <= 2 ? 4 : level <= 5 ? 6 : 8;
-  for (let i = 0; i < flatColors.length; i += 1) {
-    const swapIdx = Math.min(flatColors.length - 1, i + Math.floor(rng() * windowSize));
-    [flatColors[i], flatColors[swapIdx]] = [flatColors[swapIdx], flatColors[i]];
+  const windowSize = level === 1 ? 6 : level === 2 ? 10 : level <= 4 ? 14 : level <= 7 ? 18 : 24;
+  for (let pass = 0; pass < (level >= 4 ? 2 : 1); pass += 1) {
+    for (let i = 0; i < flatColors.length; i += 1) {
+      const swapIdx = Math.min(flatColors.length - 1, i + Math.floor(rng() * windowSize));
+      [flatColors[i], flatColors[swapIdx]] = [flatColors[swapIdx], flatColors[i]];
+    }
   }
+
+  // Deliberately bury 1 screw of early boxes slightly deeper (from Lv.2+) to create real puzzle tension
+  if (level >= 2 && flatColors.length >= 12) {
+    const buryCount = Math.min(4, Math.floor(level / 2) + 1);
+    for (let b = 0; b < buryCount; b += 1) {
+      const srcIdx = Math.min(flatColors.length - 1, b * 2);
+      const dstIdx = Math.min(
+        flatColors.length - 1,
+        Math.floor(flatColors.length * 0.42) + Math.floor(rng() * Math.floor(flatColors.length * 0.35)),
+      );
+      [flatColors[srcIdx], flatColors[dstIdx]] = [flatColors[dstIdx], flatColors[srcIdx]];
+    }
+  }
+
+  // Freeze selected screws with Ice Crystals starting from Lv.4+ (cracks by 1 on each normal unscrew)
+  const iceTargetCount =
+    level < 4 ? 0 : level <= 5 ? 3 : level <= 7 ? 5 : level <= 10 ? 7 : Math.min(10, 7 + Math.floor((level - 9) / 2));
 
   const screws: ScrewPin[] = withDepth.map((s, idx) => ({
     id: s.id,
@@ -870,9 +894,32 @@ export function generateScrewLevel(level: number): ScrewLevelData {
     plateId: s.plateId,
     layer: s.layer,
     zIndex: s.zIndex,
+    iceCount: 0,
     removed: false,
     shakeAt: 0,
   }));
+
+  if (iceTargetCount > 0) {
+    // Freeze a mix of mid/top screws while ALWAYS keeping at least 6 unblocked non-frozen screws open at start!
+    const unblocked = screws.filter((s) => !isScrewBlocked(s, plates));
+    const safeFreezeLimit = Math.max(0, unblocked.length - 6);
+    const pool = [...unblocked].sort(() => rng() - 0.5);
+    let frozen = 0;
+    for (const s of pool) {
+      if (frozen >= iceTargetCount || frozen >= safeFreezeLimit) break;
+      s.iceCount = level >= 8 ? 2 + (frozen % 2) : 2;
+      frozen += 1;
+    }
+    // Fill remaining ice quota on occluded screws (they crack too as you unscrew)
+    if (frozen < iceTargetCount) {
+      const blockedPool = screws.filter((s) => s.iceCount === 0 && isScrewBlocked(s, plates));
+      for (const s of blockedPool) {
+        if (frozen >= iceTargetCount) break;
+        s.iceCount = level >= 7 ? 3 : 2;
+        frozen += 1;
+      }
+    }
+  }
 
   return {
     level,

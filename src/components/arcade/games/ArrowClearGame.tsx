@@ -43,8 +43,7 @@ import {
 } from './arrowClearLevels';
 
 const CANVAS_SIZE = 500;
-const BOARD_PAD = 34;
-const MAX_HEARTS = 5;
+const BOARD_PAD = 28;
 
 type Spark = {
   x: number;
@@ -163,7 +162,8 @@ export default function ArrowClearGame() {
   const [level, setLevel] = useState<number>(() => Math.max(1, bestLevel + 1));
   const [levelTitle, setLevelTitle] = useState('');
   const [tilesLeft, setTilesLeft] = useState(0);
-  const [hearts, setHearts] = useState(MAX_HEARTS);
+  const [maxHearts, setMaxHearts] = useState(4);
+  const [hearts, setHearts] = useState(4);
   const [combo, setCombo] = useState(0);
   const [status, setStatus] = useState<'playing' | 'won' | 'lost'>('playing');
   const [bombMode, setBombMode] = useState(false);
@@ -187,6 +187,7 @@ export default function ArrowClearGame() {
     level: number;
     rows: number;
     cols: number;
+    walls: [number, number][];
     maskCells: [number, number][];
     tiles: ArrowTile[];
     sparks: Spark[];
@@ -200,8 +201,9 @@ export default function ArrowClearGame() {
     status: 'playing' | 'won' | 'lost';
   }>({
     level: 1,
-    rows: 4,
-    cols: 4,
+    rows: 5,
+    cols: 5,
+    walls: [],
     maskCells: [],
     tiles: [],
     sparks: [],
@@ -209,7 +211,7 @@ export default function ArrowClearGame() {
     floatTags: [],
     hintTileId: null,
     hintUntil: 0,
-    hearts: MAX_HEARTS,
+    hearts: 4,
     combo: 0,
     lastClearAt: 0,
     status: 'playing',
@@ -264,10 +266,14 @@ export default function ArrowClearGame() {
         }
       }
 
+      const startHearts = lv === 1 ? 4 : 3;
+      const startHints = lv <= 2 ? 2 : 1;
+
       gameRef.current = {
         level: lv,
         rows: data.rows,
         cols: data.cols,
+        walls: data.walls,
         maskCells: [...maskSet.values()],
         tiles: data.tiles,
         sparks: [],
@@ -275,7 +281,7 @@ export default function ArrowClearGame() {
         floatTags: [],
         hintTileId: null,
         hintUntil: 0,
-        hearts: MAX_HEARTS,
+        hearts: startHearts,
         combo: 0,
         lastClearAt: 0,
         status: 'playing',
@@ -285,11 +291,12 @@ export default function ArrowClearGame() {
       setLevel(lv);
       setLevelTitle(isEn ? data.titleEn : data.titleZh);
       setTilesLeft(data.tiles.length);
-      setHearts(MAX_HEARTS);
+      setMaxHearts(startHearts);
+      setHearts(startHearts);
       setCombo(0);
       setStatus('playing');
       setBombMode(false);
-      setHintLeft(2);
+      setHintLeft(startHints);
       setShuffleLeft(1);
       setBombLeft(1);
     },
@@ -310,7 +317,7 @@ export default function ArrowClearGame() {
   const useHint = () => {
     const g = gameRef.current;
     if (g.status !== 'playing' || hintLeft <= 0) return;
-    const freeTiles = g.tiles.filter((tile) => canTileEscape(tile, g.tiles, g.rows, g.cols));
+    const freeTiles = g.tiles.filter((tile) => canTileEscape(tile, g.tiles, g.rows, g.cols, g.walls));
     if (freeTiles.length === 0) return;
     // Prefer a tile that wasn't already highlighted
     const pick = freeTiles.find((tile) => tile.id !== g.hintTileId) ?? freeTiles[0];
@@ -326,7 +333,7 @@ export default function ArrowClearGame() {
     if (g.status !== 'playing' || shuffleLeft <= 0) return;
     const aliveCount = g.tiles.filter((tile) => tile.state === 'idle' || tile.state === 'bumping').length;
     if (aliveCount === 0) return;
-    g.tiles = reshuffleRemainingTiles(g.tiles, g.rows, g.cols);
+    g.tiles = reshuffleRemainingTiles(g.tiles, g.rows, g.cols, g.walls);
     g.hintTileId = null;
     spawnSparks(CANVAS_SIZE / 2, CANVAS_SIZE / 2, '#60A5FA', 24);
     setShuffleLeft((v) => v - 1);
@@ -401,7 +408,7 @@ export default function ArrowClearGame() {
       return;
     }
 
-    const block = findBlockingTile(tile, g.tiles, g.rows, g.cols);
+    const block = findBlockingTile(tile, g.tiles, g.rows, g.cols, g.walls);
     const now = performance.now();
 
     if (!block) {
@@ -434,11 +441,13 @@ export default function ArrowClearGame() {
       }
       syncCounts();
     } else {
-      // Blocked! Lunge forward into blocker, shake blocker, bounce back, lose 1 heart
+      // Blocked! Lunge forward into blocker/wall, shake blocker, bounce back, lose 1 heart
       tile.state = 'bumping';
       tile.bumpStartAt = now;
       tile.bumpDist = Math.max(cell * 0.28, block.distCells * cell + cell * 0.22);
-      block.blocker.shakeAt = now + 95;
+      if (block.blocker) {
+        block.blocker.shakeAt = now + 95;
+      }
 
       g.combo = 0;
       setCombo(0);
@@ -564,6 +573,43 @@ export default function ArrowClearGame() {
         ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.06)';
         ctx.lineWidth = 1;
         ctx.stroke();
+      }
+
+      // Draw Immovable Steel Bumper Walls ('X' obstacles on Lv.5+)
+      for (const [wr, wc] of g.walls) {
+        const wx = offsetX + wc * cell + pad;
+        const wy = offsetY + wr * cell + pad;
+        const ww = cell - pad * 2;
+        const wrad = Math.max(6, ww * 0.22);
+        const depth = Math.max(3, Math.min(5, cell * 0.085));
+
+        ctx.save();
+        drawRoundedRect(ctx, wx, wy + depth, ww, ww, wrad);
+        ctx.fillStyle = isDark ? '#0f172a' : '#475569';
+        ctx.fill();
+
+        drawRoundedRect(ctx, wx, wy, ww, ww, wrad);
+        const wg = ctx.createLinearGradient(wx, wy, wx + ww, wy + ww);
+        wg.addColorStop(0, isDark ? '#475569' : '#94a3b8');
+        wg.addColorStop(1, isDark ? '#1e293b' : '#64748b');
+        ctx.fillStyle = wg;
+        ctx.fill();
+        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.22)' : 'rgba(15,23,42,0.28)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // Subtle metallic X rivets
+        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        const m = ww * 0.28;
+        ctx.beginPath();
+        ctx.moveTo(wx + m, wy + m);
+        ctx.lineTo(wx + ww - m, wy + ww - m);
+        ctx.moveTo(wx + ww - m, wy + m);
+        ctx.lineTo(wx + m, wy + ww - m);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // Draw Hint escape trajectory ray behind active tiles
@@ -783,7 +829,7 @@ export default function ArrowClearGame() {
             bgcolor: hearts <= 1 ? 'rgba(239, 68, 68, 0.08)' : 'transparent',
           }}
         >
-          {Array.from({ length: MAX_HEARTS }, (_, idx) =>
+          {Array.from({ length: maxHearts }, (_, idx) =>
             idx < hearts ? (
               <FavoriteRoundedIcon key={idx} sx={{ fontSize: 18, color: '#F43F5E' }} />
             ) : (

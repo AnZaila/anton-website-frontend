@@ -61,8 +61,8 @@ export type ArrowTile = {
   id: string;
   r: number; // top-left grid row
   c: number; // top-left grid col
-  w: number; // width in cells (1 or 2)
-  h: number; // height in cells (1 or 2)
+  w: number; // width in cells (1, 2, or 3)
+  h: number; // height in cells (1, 2, or 3)
   dir: ArrowDir;
   color: ArrowColorId;
   state: 'idle' | 'flying' | 'bumping' | 'cleared';
@@ -86,6 +86,7 @@ export type ArrowLevelData = {
   accent: string;
   rows: number;
   cols: number;
+  walls: [number, number][]; // Immovable steel bumper obstacles ('X' in mask)
   tiles: ArrowTile[];
 };
 
@@ -132,7 +133,7 @@ export function tileCells(t: { r: number; c: number; w: number; h: number }): [n
 }
 
 /**
- * Checks along tile's forward ray whether any other active tile blocks it.
+ * Checks along tile's forward ray whether any other active tile or steel wall blocks it.
  * Returns { blocker, distCells } where distCells is the gap in grid cells before impact,
  * or null if the path all the way to the board boundary is completely clear!
  */
@@ -141,7 +142,8 @@ export function findBlockingTile(
   allTiles: ArrowTile[],
   rows: number,
   cols: number,
-): { blocker: ArrowTile; distCells: number } | null {
+  walls: [number, number][] = [],
+): { blocker: ArrowTile | null; distCells: number } | null {
   const { dr, dc } = DIR_VEC[tile.dir];
   const cellMap = new Map<string, ArrowTile>();
   for (const other of allTiles) {
@@ -151,6 +153,7 @@ export function findBlockingTile(
       cellMap.set(`${r},${c}`, other);
     }
   }
+  const wallSet = new Set(walls.map(([r, c]) => `${r},${c}`));
 
   // Front edge cells of this tile facing `dir`
   const frontCells: [number, number][] = [];
@@ -172,7 +175,11 @@ export function findBlockingTile(
       const nc = fc + dc * step;
       if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
       anyInBounds = true;
-      const hit = cellMap.get(`${nr},${nc}`);
+      const key = `${nr},${nc}`;
+      if (wallSet.has(key)) {
+        return { blocker: null, distCells: step - 1 };
+      }
+      const hit = cellMap.get(key);
       if (hit) {
         return { blocker: hit, distCells: step - 1 };
       }
@@ -182,9 +189,15 @@ export function findBlockingTile(
   return null;
 }
 
-export function canTileEscape(tile: ArrowTile, allTiles: ArrowTile[], rows: number, cols: number): boolean {
+export function canTileEscape(
+  tile: ArrowTile,
+  allTiles: ArrowTile[],
+  rows: number,
+  cols: number,
+  walls: [number, number][] = [],
+): boolean {
   if (tile.state !== 'idle' && tile.state !== 'bumping') return false;
-  return findBlockingTile(tile, allTiles, rows, cols) === null;
+  return findBlockingTile(tile, allTiles, rows, cols, walls) === null;
 }
 
 type RawShapeBox = {
@@ -201,154 +214,173 @@ type CuratedBlueprint = {
   themeTagZh: string;
   themeTagEn: string;
   accent: string;
-  capsuleRatio: number; // fraction of cells paired into 1x2 / 2x1 arrow capsules
-  mask: string[]; // '#' = occupied cell, '.' = empty space
+  capsuleRatio: number; // fraction of cells paired into 1x2 / 2x1 capsules
+  bar3Ratio: number; // fraction of cells grouped into 1x3 / 3x1 long arrow bars
+  mask: string[]; // '#' = arrow cell, 'X' = steel wall obstacle, '.' = empty
 };
 
 const CURATED_BLUEPRINTS: CuratedBlueprint[] = [
-  // Lv.1 — 初来乍到 (4x4, 16 cells)
+  // Lv.1 — 初来乍到 (5x5, tight starter)
   {
     titleZh: '初来乍到',
     titleEn: 'First Arrow',
     themeTagZh: '入门',
     themeTagEn: 'Warm-up',
     accent: '#3B82F6',
-    capsuleRatio: 0.25,
+    capsuleRatio: 0.34,
+    bar3Ratio: 0,
     mask: [
-      '####',
-      '####',
-      '####',
-      '####',
+      '#####',
+      '#####',
+      '#####',
+      '#####',
+      '#####',
     ],
   },
-  // Lv.2 — 心动信号 (7x7 Heart)
+  // Lv.2 — 心动信号 (7x8 Fuller Heart)
   {
     titleZh: '心动信号',
     titleEn: 'Sweet Heart',
     themeTagZh: '浪漫',
     themeTagEn: 'Heart',
     accent: '#F43F5E',
-    capsuleRatio: 0.28,
+    capsuleRatio: 0.38,
+    bar3Ratio: 0.12,
     mask: [
-      '.##.##.',
-      '#######',
-      '#######',
-      '.#####.',
-      '..###..',
-      '...#...',
+      '.##..##.',
+      '########',
+      '########',
+      '########',
+      '.######.',
+      '..####..',
+      '...##...',
     ],
   },
-  // Lv.3 — 钻石切面 (7x7 Diamond)
+  // Lv.3 — 钻石切面 (9x9 Large Diamond + 3-bars)
   {
     titleZh: '钻石切面',
     titleEn: 'Crystal Gem',
     themeTagZh: '宝石',
     themeTagEn: 'Gem',
     accent: '#06B6D4',
-    capsuleRatio: 0.32,
+    capsuleRatio: 0.36,
+    bar3Ratio: 0.2,
     mask: [
-      '...#...',
-      '..###..',
-      '.#####.',
-      '#######',
-      '.#####.',
-      '..###..',
-      '...#...',
+      '....#....',
+      '...###...',
+      '..#####..',
+      '.#######.',
+      '#########',
+      '.#######.',
+      '..#####..',
+      '...###...',
+      '....#....',
     ],
   },
-  // Lv.4 — 蝴蝶展翅 (7x8 Butterfly)
+  // Lv.4 — 蝴蝶展翅 (8x9 Butterfly)
   {
     titleZh: '蝴蝶展翅',
     titleEn: 'Butterfly',
     themeTagZh: '自然',
     themeTagEn: 'Nature',
     accent: '#8B5CF6',
-    capsuleRatio: 0.34,
+    capsuleRatio: 0.38,
+    bar3Ratio: 0.22,
     mask: [
-      '##....##',
-      '###..###',
-      '########',
-      '.######.',
-      '########',
-      '###..###',
-      '##....##',
+      '###...###',
+      '####.####',
+      '#########',
+      '.#######.',
+      '.#######.',
+      '#########',
+      '####.####',
+      '###...###',
     ],
   },
-  // Lv.5 — 萌猫头像 (7x7 Cute Cat)
+  // Lv.5 — 萌猫头像 (8x9 Cute Cat + Steel Eyes!)
   {
     titleZh: '萌猫头像',
     titleEn: 'Cute Cat',
     themeTagZh: '萌宠',
     themeTagEn: 'Cat',
     accent: '#F59E0B',
-    capsuleRatio: 0.34,
+    capsuleRatio: 0.38,
+    bar3Ratio: 0.22,
     mask: [
-      '#.....#',
-      '##...##',
-      '#######',
-      '#######',
-      '#######',
-      '.#####.',
-      '..###..',
+      '##.....##',
+      '###...###',
+      '#########',
+      '##X###X##',
+      '#########',
+      '#########',
+      '.#######.',
+      '..#####..',
     ],
   },
-  // Lv.6 — 沙漏迷局 (8x7 Hourglass)
+  // Lv.6 — 沙漏迷局 (9x9 Hourglass + Steel Pinch)
   {
     titleZh: '沙漏迷局',
     titleEn: 'Hourglass',
     themeTagZh: '时光',
     themeTagEn: 'Time',
     accent: '#10B981',
-    capsuleRatio: 0.38,
+    capsuleRatio: 0.4,
+    bar3Ratio: 0.24,
     mask: [
-      '#######',
-      '.#####.',
-      '..###..',
-      '...#...',
-      '...#...',
-      '..###..',
-      '.#####.',
-      '#######',
+      '#########',
+      '#########',
+      '.#######.',
+      '..##X##..',
+      '...###...',
+      '..##X##..',
+      '.#######.',
+      '#########',
+      '#########',
     ],
   },
-  // Lv.7 — 冲天火箭 (8x7 Rocket)
+  // Lv.7 — 冲天火箭 (10x9 Rocket + Steel Porthole)
   {
     titleZh: '冲天火箭',
     titleEn: 'Rocket',
     themeTagZh: '航天',
     themeTagEn: 'Space',
     accent: '#EF4444',
-    capsuleRatio: 0.38,
+    capsuleRatio: 0.4,
+    bar3Ratio: 0.26,
     mask: [
-      '...#...',
-      '..###..',
-      '..###..',
-      '.#####.',
-      '.#####.',
-      '#######',
-      '##.#.##',
-      '#..#..#',
+      '....#....',
+      '...###...',
+      '..#####..',
+      '..##X##..',
+      '.#######.',
+      '.#######.',
+      '#########',
+      '#########',
+      '###.#.###',
+      '##..#..##',
     ],
   },
-  // Lv.8 — 皇家皇冠 (7x9 Royal Crown)
+  // Lv.8 — 皇家皇冠 (8x10 Crown + Steel Jewels)
   {
     titleZh: '皇家皇冠',
     titleEn: 'Royal Crown',
     themeTagZh: '华丽',
     themeTagEn: 'Crown',
     accent: '#EAB308',
-    capsuleRatio: 0.4,
+    capsuleRatio: 0.42,
+    bar3Ratio: 0.26,
     mask: [
-      '#...#...#',
-      '##.###.##',
-      '#########',
-      '#########',
-      '.#######.',
-      '.#######.',
-      '.#######.',
+      '#...##...#',
+      '##.####.##',
+      '##########',
+      '###X##X###',
+      '##########',
+      '.########.',
+      '.########.',
+      '.########.',
     ],
   },
-  // Lv.9 — 幸运四叶 (8x8 Clover)
+  // Lv.9 — 幸运四叶 (10x10 Clover + Steel Core)
   {
     titleZh: '幸运四叶',
     titleEn: 'Four-Leaf',
@@ -356,18 +388,21 @@ const CURATED_BLUEPRINTS: CuratedBlueprint[] = [
     themeTagEn: 'Lucky',
     accent: '#059669',
     capsuleRatio: 0.42,
+    bar3Ratio: 0.28,
     mask: [
-      '.##..##.',
-      '####.###',
-      '########',
-      '.######.',
-      '.######.',
-      '########',
-      '###.####',
-      '.##..##.',
+      '.###..###.',
+      '####..####',
+      '##########',
+      '##########',
+      '.###XX###.',
+      '.###XX###.',
+      '##########',
+      '##########',
+      '####..####',
+      '.###..###.',
     ],
   },
-  // Lv.10 — 城堡要塞 (9x9 Grand Castle)
+  // Lv.10 — 城堡要塞 (10x10 Grand Fortress + Steel Pillars)
   {
     titleZh: '城堡要塞',
     titleEn: 'Grand Castle',
@@ -375,40 +410,51 @@ const CURATED_BLUEPRINTS: CuratedBlueprint[] = [
     themeTagEn: 'Castle',
     accent: '#6366F1',
     capsuleRatio: 0.44,
+    bar3Ratio: 0.28,
     mask: [
-      '#.#.#.#.#',
-      '#########',
-      '.#######.',
-      '#########',
-      '####.####',
-      '#########',
-      '###...###',
-      '###...###',
-      '#########',
+      '##.#..#.##',
+      '##########',
+      '.########.',
+      '##X####X##',
+      '##########',
+      '##########',
+      '###X##X###',
+      '####..####',
+      '####..####',
+      '##########',
     ],
   },
 ];
 
 function buildProceduralMask(level: number, rng: () => number): string[] {
-  const size = Math.min(10, 8 + Math.floor((level - 11) / 3));
-  const grid: boolean[][] = Array.from({ length: size }, () => Array(size).fill(true));
-  // Symmetric cutouts so every procedural master level looks crisp and designed!
-  const holePairs = Math.min(10, 4 + Math.floor((level - 10) % 6));
+  const size = Math.min(11, 9 + Math.floor((level - 11) / 3));
+  const grid: string[][] = Array.from({ length: size }, () => Array(size).fill('#'));
+  // Symmetric cutouts
+  const holePairs = Math.min(8, 3 + ((level - 10) % 5));
   for (let h = 0; h < holePairs; h += 1) {
     const r = Math.floor(rng() * size);
     const c = Math.floor(rng() * Math.ceil(size / 2));
-    grid[r][c] = false;
-    grid[r][size - 1 - c] = false;
-    if (rng() < 0.45) {
-      grid[size - 1 - r][c] = false;
-      grid[size - 1 - r][size - 1 - c] = false;
-    }
+    grid[r][c] = '.';
+    grid[r][size - 1 - c] = '.';
   }
-  return grid.map((row) => row.map((v) => (v ? '#' : '.')).join(''));
+  // Place 2–4 symmetric interior steel walls (never on the very outer ring so arrows always have escape routes)
+  const wallPairs = level >= 13 ? 2 : 1;
+  for (let w = 0; w < wallPairs; w += 1) {
+    const r = 2 + Math.floor(rng() * Math.max(1, size - 4));
+    const c = 2 + Math.floor(rng() * Math.max(1, Math.floor(size / 2) - 2));
+    grid[r][c] = 'X';
+    grid[r][size - 1 - c] = 'X';
+  }
+  return grid.map((row) => row.join(''));
 }
 
-/** Pairs a subset of adjacent cells into sleek 1x2 / 2x1 arrow capsules; rest stay 1x1. */
-function packBoxesFromMask(mask: string[], capsuleRatio: number, rng: () => number): RawShapeBox[] {
+/** Packs adjacent cells into sleek 1x3/3x1 bars + 1x2/2x1 capsules + 1x1 arrows. */
+function packBoxesFromMask(
+  mask: string[],
+  capsuleRatio: number,
+  bar3Ratio: number,
+  rng: () => number,
+): RawShapeBox[] {
   const rows = mask.length;
   const cols = mask[0].length;
   const used = new Set<string>();
@@ -419,7 +465,6 @@ function packBoxesFromMask(mask: string[], capsuleRatio: number, rng: () => numb
     }
   }
 
-  // Shuffle coords to create varied organic pairings
   for (let i = coords.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
     [coords[i], coords[j]] = [coords[j], coords[i]];
@@ -427,15 +472,52 @@ function packBoxesFromMask(mask: string[], capsuleRatio: number, rng: () => numb
 
   const boxes: RawShapeBox[] = [];
   let seq = 1;
-  let pairedCells = 0;
-  const targetPaired = Math.floor(coords.length * capsuleRatio);
+  let bar3Cells = 0;
+  let capCells = 0;
+  const targetBar3 = Math.floor(coords.length * bar3Ratio);
+  const targetCap = Math.floor(coords.length * capsuleRatio);
 
+  // Pass 1: 3-cell long arrow bars
+  if (targetBar3 > 0) {
+    for (const [r, c] of coords) {
+      if (bar3Cells >= targetBar3) break;
+      const key = `${r},${c}`;
+      if (used.has(key)) continue;
+      const opts: { w: number; h: number; cells: [number, number][] }[] = [];
+      if (
+        c + 2 < cols &&
+        mask[r][c + 1] === '#' &&
+        mask[r][c + 2] === '#' &&
+        !used.has(`${r},${c + 1}`) &&
+        !used.has(`${r},${c + 2}`)
+      ) {
+        opts.push({ w: 3, h: 1, cells: [[r, c], [r, c + 1], [r, c + 2]] });
+      }
+      if (
+        r + 2 < rows &&
+        mask[r + 1][c] === '#' &&
+        mask[r + 2][c] === '#' &&
+        !used.has(`${r + 1},${c}`) &&
+        !used.has(`${r + 2},${c}`)
+      ) {
+        opts.push({ w: 1, h: 3, cells: [[r, c], [r + 1, c], [r + 2, c]] });
+      }
+      if (opts.length > 0) {
+        const pick = opts[Math.floor(rng() * opts.length)];
+        pick.cells.forEach(([cr, cc]) => used.add(`${cr},${cc}`));
+        boxes.push({ id: `t-${seq++}`, r, c, w: pick.w, h: pick.h });
+        bar3Cells += 3;
+      }
+    }
+  }
+
+  // Pass 2: 2-cell capsules + remaining 1x1 tiles
   for (const [r, c] of coords) {
     const key = `${r},${c}`;
     if (used.has(key)) continue;
 
     let madeCapsule = false;
-    if (pairedCells < targetPaired) {
+    if (capCells < targetCap) {
       const neighbors: { w: number; h: number; nr: number; nc: number }[] = [];
       if (c + 1 < cols && mask[r][c + 1] === '#' && !used.has(`${r},${c + 1}`)) {
         neighbors.push({ w: 2, h: 1, nr: r, nc: c + 1 });
@@ -448,7 +530,7 @@ function packBoxesFromMask(mask: string[], capsuleRatio: number, rng: () => numb
         used.add(key);
         used.add(`${pick.nr},${pick.nc}`);
         boxes.push({ id: `t-${seq++}`, r, c, w: pick.w, h: pick.h });
-        pairedCells += 2;
+        capCells += 2;
         madeCapsule = true;
       }
     }
@@ -463,21 +545,24 @@ function packBoxesFromMask(mask: string[], capsuleRatio: number, rng: () => numb
 }
 
 /**
- * Guaranteed-solvable Reverse-Peel Direction Solver:
- * Assigns a direction to every box so there exists a complete escape sequence from
- * the initial state down to 0 tiles (ZERO circular deadlocks EVER!), while favoring
- * directions that cross previously peeled tiles for deep interlocking puzzles.
+ * Deep-Interlocking Guaranteed-Solvable Reverse-Peel Solver:
+ * Assigns directions so every tile has a 100% valid escape chain (ZERO deadlocks & never points into walls),
+ * while heavily prioritizing the deepest `crossesPeeled` inward-pointing directions so only a few key arrows
+ * are initially free and unlocking them sets off huge domino chains!
  */
 function assignSolvableDirections(
   initialBoxes: RawShapeBox[],
   rows: number,
   cols: number,
+  walls: [number, number][],
   rng: () => number,
+  deepBias = 0.92,
 ): { box: RawShapeBox; dir: ArrowDir }[] {
   const remaining: RawShapeBox[] = initialBoxes.map((b) => ({ ...b }));
+  const wallSet = new Set(walls.map(([r, c]) => `${r},${c}`));
   const peeledCells = new Set<string>();
   const assigned: { box: RawShapeBox; dir: ArrowDir }[] = [];
-  let splitSeq = 1000;
+  let splitSeq = 2000;
 
   const allowedDirs = (b: RawShapeBox): ArrowDir[] => {
     if (b.w > 1) return ['left', 'right'];
@@ -486,7 +571,6 @@ function assignSolvableDirections(
   };
 
   while (remaining.length > 0) {
-    // Build occupancy map of remaining boxes
     const occ = new Map<string, string>();
     for (const b of remaining) {
       for (const [r, c] of tileCells(b)) {
@@ -494,7 +578,7 @@ function assignSolvableDirections(
       }
     }
 
-    type Candidate = { idx: number; dir: ArrowDir; crossesPeeled: number };
+    type Candidate = { idx: number; dir: ArrowDir; crossesPeeled: number; lengthBonus: number };
     const candidates: Candidate[] = [];
 
     for (let i = 0; i < remaining.length; i += 1) {
@@ -523,6 +607,10 @@ function assignSolvableDirections(
             if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
             anyIn = true;
             const k = `${nr},${nc}`;
+            if (wallSet.has(k)) {
+              blocked = true;
+              break;
+            }
             const hit = occ.get(k);
             if (hit && hit !== b.id) {
               blocked = true;
@@ -536,28 +624,35 @@ function assignSolvableDirections(
         }
 
         if (!blocked) {
-          candidates.push({ idx: i, dir, crossesPeeled });
+          candidates.push({ idx: i, dir, crossesPeeled, lengthBonus: Math.max(b.w, b.h) });
         }
       }
     }
 
     if (candidates.length === 0) {
-      // Only possible if all remaining boundary pieces are 1x2 capsules pinned along their long axis:
-      // split one capsule into two 1x1 boxes (1x1 boundary cells ALWAYS have a clear escape ray!)
-      const capIdx = remaining.findIndex((b) => b.w > 1 || b.h > 1);
-      if (capIdx === -1) break; // mathematically unreachable for finite non-empty grid
-      const cap = remaining.splice(capIdx, 1)[0];
-      for (const [r, c] of tileCells(cap)) {
-        remaining.push({ id: `s-${splitSeq++}`, r, c, w: 1, h: 1 });
+      // Split a multi-cell capsule/bar into 1x1 pieces to break axis-pinning around walls
+      const multiIdx = remaining.findIndex((b) => b.w > 1 || b.h > 1);
+      if (multiIdx !== -1) {
+        const cap = remaining.splice(multiIdx, 1)[0];
+        for (const [r, c] of tileCells(cap)) {
+          remaining.push({ id: `s-${splitSeq++}`, r, c, w: 1, h: 1 });
+        }
+        continue;
       }
-      continue;
+      // Edge case: a 1x1 tile completely enclosed on all 4 sides by steel walls -> drop it safely
+      break;
     }
 
-    // Strongly prefer interlocking candidates (directions pointing through already-peeled cells)
-    // so inner arrows unlock in exciting chains as outer blockers are cleared!
+    // Prioritize the HIGHEST crossesPeeled candidates to maximize inward interlocking depth!
     const interlocking = candidates.filter((c) => c.crossesPeeled > 0);
-    const pool = interlocking.length > 0 && rng() < 0.72 ? interlocking : candidates;
-    const chosen = pool[Math.floor(rng() * pool.length)];
+    let chosen: Candidate;
+    if (interlocking.length > 0 && rng() < deepBias) {
+      interlocking.sort((a, b) => b.crossesPeeled - a.crossesPeeled || b.lengthBonus - a.lengthBonus);
+      const topSlice = Math.max(1, Math.ceil(interlocking.length * 0.28));
+      chosen = interlocking[Math.floor(rng() * topSlice)];
+    } else {
+      chosen = candidates[Math.floor(rng() * candidates.length)];
+    }
 
     const pickedBox = remaining.splice(chosen.idx, 1)[0];
     for (const [r, c] of tileCells(pickedBox)) {
@@ -577,12 +672,13 @@ export function reshuffleRemainingTiles(
   tiles: ArrowTile[],
   rows: number,
   cols: number,
+  walls: [number, number][] = [],
 ): ArrowTile[] {
   const rng = mulberry32(Date.now() ^ 0x5f3759df);
   const alive = tiles.filter((t) => t.state === 'idle' || t.state === 'bumping');
   const cleared = tiles.filter((t) => t.state === 'cleared' || t.state === 'flying');
   const rawBoxes: RawShapeBox[] = alive.map((t) => ({ id: t.id, r: t.r, c: t.c, w: t.w, h: t.h }));
-  const solved = assignSolvableDirections(rawBoxes, rows, cols, rng);
+  const solved = assignSolvableDirections(rawBoxes, rows, cols, walls, rng, 0.85);
 
   const colorMap = new Map(alive.map((t) => [t.id, t.color]));
   const updatedAlive: ArrowTile[] = solved.map(({ box, dir }, idx) => ({
@@ -614,14 +710,22 @@ export function generateArrowLevel(level: number): ArrowLevelData {
   const mask = bp ? bp.mask : buildProceduralMask(level, rng);
   const rows = mask.length;
   const cols = mask[0].length;
-  const capsuleRatio = bp ? bp.capsuleRatio : 0.42;
+  const capsuleRatio = bp ? bp.capsuleRatio : 0.44;
+  const bar3Ratio = bp ? bp.bar3Ratio : 0.28;
 
-  const rawBoxes = packBoxesFromMask(mask, capsuleRatio, rng);
-  const solved = assignSolvableDirections(rawBoxes, rows, cols, rng);
+  const walls: [number, number][] = [];
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      if (mask[r][c] === 'X') walls.push([r, c]);
+    }
+  }
 
-  const paletteSize = level === 1 ? 4 : level <= 4 ? 5 : 6;
+  const rawBoxes = packBoxesFromMask(mask, capsuleRatio, bar3Ratio, rng);
+  const deepBias = level === 1 ? 0.82 : level <= 3 ? 0.92 : 0.96;
+  const solved = assignSolvableDirections(rawBoxes, rows, cols, walls, rng, deepBias);
+
+  const paletteSize = level === 1 ? 5 : 6;
   const tiles: ArrowTile[] = solved.map(({ box, dir }, idx) => {
-    // Color nicely varied by direction + position for instant visual readability
     const dirOffset = dir === 'up' ? 0 : dir === 'right' ? 1 : dir === 'down' ? 2 : 3;
     const colorIdx = (dirOffset + box.r + box.c + (idx % 2)) % paletteSize;
     return {
@@ -653,6 +757,7 @@ export function generateArrowLevel(level: number): ArrowLevelData {
     accent: bp ? bp.accent : '#F59E0B',
     rows,
     cols,
+    walls,
     tiles,
   };
 }

@@ -195,7 +195,7 @@ function drawScrewHead(
   y: number,
   r: number,
   colorId: ScrewColorId,
-  opts: { blocked?: boolean; hovered?: boolean; spin?: number; scale?: number } = {},
+  opts: { blocked?: boolean; hovered?: boolean; spin?: number; scale?: number; iceCount?: number } = {},
 ) {
   const spec = SCREW_COLORS[colorId];
   const scale = opts.scale ?? 1;
@@ -255,6 +255,45 @@ function drawScrewHead(
   ctx.arc(-r * 0.34, -r * 0.34, r * 0.16, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
   ctx.fill();
+
+  // Ice crystal seal overlay (for frozen screws on Lv.4+)
+  if ((opts.iceCount ?? 0) > 0) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const a = (Math.PI / 3) * i - Math.PI / 6;
+      const ir = r + 3.2;
+      if (i === 0) ctx.moveTo(Math.cos(a) * ir, Math.sin(a) * ir);
+      else ctx.lineTo(Math.cos(a) * ir, Math.sin(a) * ir);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(103, 232, 249, 0.42)';
+    ctx.fill();
+    ctx.strokeStyle = '#CFFAFE';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Diagonal ice gleam
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.55, -r * 0.25);
+    ctx.lineTo(-r * 0.1, -r * 0.7);
+    ctx.stroke();
+
+    // Numeric crack countdown badge
+    ctx.beginPath();
+    ctx.arc(r * 0.78, -r * 0.72, 6.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#0891B2';
+    ctx.fill();
+    ctx.strokeStyle = '#ECFEFF';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 9px var(--font-mono), monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(opts.iceCount), r * 0.78, -r * 0.7);
+  }
 
   ctx.restore();
 }
@@ -389,7 +428,7 @@ export default function ScrewJamGame() {
         if (hasOpen) activeColors.add(box.color);
       });
       const canPlayFromBoard = g.screws.some(
-        (s) => !s.removed && activeColors.has(s.color) && !isScrewBlocked(s, g.plates),
+        (s) => !s.removed && s.iceCount <= 0 && activeColors.has(s.color) && !isScrewBlocked(s, g.plates),
       );
       if (!canPlayFromBoard) {
         g.status = 'lost';
@@ -476,6 +515,8 @@ export default function ScrewJamGame() {
       const b1 = q.shift() ?? null;
       const now = performance.now();
 
+      const startBuf = lvl >= 3 ? 4 : 5;
+      const startExtra = lvl >= 2 ? 1 : 2;
       gameRef.current = {
         level: lvl,
         plates: data.plates,
@@ -485,8 +526,8 @@ export default function ScrewJamGame() {
           b1 ? { id: 'box-2', color: b1, slots: [null, null, null], closingAt: null, enterAt: now } : null,
         ],
         queue: q,
-        buffer: Array(5).fill(null),
-        reservedBuffer: Array(5).fill(false),
+        buffer: Array(startBuf).fill(null),
+        reservedBuffer: Array(startBuf).fill(false),
         reservedBoxSlots: [
           [false, false, false],
           [false, false, false],
@@ -502,10 +543,10 @@ export default function ScrewJamGame() {
       setLevelTitle(isEn ? data.titleEn : data.titleZh);
       setStatus('playing');
       setSmashMode(false);
-      setExtraHoleLeft(2);
+      setExtraHoleLeft(startExtra);
       setMagnetLeft(1);
       setHammerLeft(1);
-      setBufferCapacity(5);
+      setBufferCapacity(startBuf);
       syncHudCounts();
     },
     [isEn, syncHudCounts],
@@ -544,10 +585,22 @@ export default function ScrewJamGame() {
     [],
   );
 
+  const crackAllIce = useCallback(() => {
+    const g = gameRef.current;
+    for (const s of g.screws) {
+      if (!s.removed && s.iceCount > 0) {
+        s.iceCount -= 1;
+        if (s.iceCount === 0) {
+          spawnSparks(s.x, s.y, '#67E8F9', 10);
+        }
+      }
+    }
+  }, [spawnSparks]);
+
   const unscrewPin = useCallback(
     (screw: ScrewPin) => {
       const g = gameRef.current;
-      if (g.status !== 'playing' || screw.removed) return;
+      if (g.status !== 'playing' || screw.removed || screw.iceCount > 0) return;
 
       // 1. Check active boxes first
       let targetBoxIdx = -1;
@@ -567,6 +620,7 @@ export default function ScrewJamGame() {
         screw.removed = true;
         g.reservedBoxSlots[targetBoxIdx][targetSlotIdx] = true;
         updatePlateAfterUnscrew(screw.plateId);
+        crackAllIce();
         playArcadeSound('move');
         spawnSparks(screw.x, screw.y, SCREW_COLORS[screw.color].light, 7);
 
@@ -610,6 +664,7 @@ export default function ScrewJamGame() {
       screw.removed = true;
       g.reservedBuffer[freeHole] = true;
       updatePlateAfterUnscrew(screw.plateId);
+      crackAllIce();
       playArcadeSound('move');
       spawnSparks(screw.x, screw.y, '#CBD5E1', 5);
 
@@ -634,7 +689,7 @@ export default function ScrewJamGame() {
       });
       syncHudCounts();
     },
-    [checkWinOrLose, drainBufferToBoxes, spawnSparks, syncHudCounts, tryCloseBox, updatePlateAfterUnscrew],
+    [checkWinOrLose, crackAllIce, drainBufferToBoxes, spawnSparks, syncHudCounts, tryCloseBox, updatePlateAfterUnscrew],
   );
 
   // Booster 1: Extra Buffer Hole (+1)
@@ -712,8 +767,10 @@ export default function ScrewJamGame() {
       if (pulled >= openSlots.length) break;
       const si = openSlots[pulled++];
       screw.removed = true;
+      screw.iceCount = 0;
       g.reservedBoxSlots[bi][si] = true;
       updatePlateAfterUnscrew(screw.plateId);
+      crackAllIce();
       spawnSparks(screw.x, screw.y, SCREW_COLORS[box.color].light, 10);
       const endPos = boxSocketPos(bi, si);
       g.flights.push({
@@ -756,6 +813,7 @@ export default function ScrewJamGame() {
       for (const s of g.screws) {
         if (s.plateId === plate.id) {
           s.plateId = null;
+          s.iceCount = 0;
         }
       }
       // Create crisp glass shards
@@ -821,8 +879,8 @@ export default function ScrewJamGame() {
 
     if (candidates.length === 0) return;
 
-    // Prefer an unblocked screw if two are close
-    const unblocked = candidates.find((s) => !isScrewBlocked(s, g.plates));
+    // Prefer an unblocked, unfrozen screw if two are close
+    const unblocked = candidates.find((s) => s.iceCount <= 0 && !isScrewBlocked(s, g.plates));
     if (unblocked) {
       unscrewPin(unblocked);
     } else {
@@ -1089,10 +1147,11 @@ export default function ScrewJamGame() {
           const hovered =
             !smashModeRef.current &&
             !blocked &&
+            s.iceCount <= 0 &&
             hover !== null &&
             Math.hypot(s.x - hover.x, s.y - hover.y) <= HIT_R;
           const shakeX = s.shakeAt && now - s.shakeAt < 260 ? Math.sin((now - s.shakeAt) * 0.08) * 3.5 : 0;
-          drawScrewHead(ctx, s.x + shakeX, s.y, SCREW_R, s.color, { blocked, hovered });
+          drawScrewHead(ctx, s.x + shakeX, s.y, SCREW_R, s.color, { blocked, hovered, iceCount: s.iceCount });
         }
       };
 
@@ -1163,10 +1222,11 @@ export default function ScrewJamGame() {
           const hovered =
             !smashModeRef.current &&
             !blocked &&
+            s.iceCount <= 0 &&
             hover !== null &&
             Math.hypot(s.x - hover.x, s.y - hover.y) <= HIT_R;
           const shakeX = s.shakeAt && now - s.shakeAt < 260 ? Math.sin((now - s.shakeAt) * 0.08) * 3.5 : 0;
-          drawScrewHead(ctx, s.x + shakeX, s.y, SCREW_R, s.color, { blocked, hovered });
+          drawScrewHead(ctx, s.x + shakeX, s.y, SCREW_R, s.color, { blocked, hovered, iceCount: s.iceCount });
         }
       }
       drawOrphansUpTo(Number.POSITIVE_INFINITY);
