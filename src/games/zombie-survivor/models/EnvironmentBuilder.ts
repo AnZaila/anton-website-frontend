@@ -8,7 +8,6 @@ import {
   getBuildingWallTexture,
   getContactShadowTexture,
   getCrateTexture,
-  getGlowTexture,
   getGrassTexture,
   getHazardTexture,
   getSandbagTexture,
@@ -16,10 +15,14 @@ import {
 } from './TextureFactory';
 import {
   buildOfficialBench3D,
+  buildOfficialCobraStreetlight3D,
+  buildOfficialCurvedCar3D,
   buildOfficialHydrant3D,
+  buildOfficialPipeDeadTree3D,
   buildOfficialStreetTree3D,
   buildOfficialTrafficLight3D,
   buildOfficialTrashcan3D,
+  buildPerimeterSkyline3D,
 } from './ThreeOfficialAssets';
 
 export type StaticObstacle = {
@@ -349,51 +352,6 @@ function buildTrafficCone3D(): THREE.Group {
   band.position.y = 0.38;
   g.add(band);
   return g;
-}
-
-function buildStreetlamp(): { group: THREE.Group; poolMat: THREE.MeshBasicMaterial; bulbMat: THREE.MeshBasicMaterial } {
-  const g = new THREE.Group();
-  const concreteMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.85 });
-  const poleMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.78, roughness: 0.34 });
-
-  // Pedestal base
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.55, 8), concreteMat);
-  ped.position.y = 0.275;
-  ped.castShadow = true;
-  g.add(ped);
-
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 5.2, 8), poleMat);
-  pole.position.y = 3.0;
-  pole.castShadow = true;
-  g.add(pole);
-
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 1.45), poleMat);
-  arm.position.set(0, 5.55, 0.62);
-  arm.rotation.x = -0.08;
-  g.add(arm);
-
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.44), poleMat);
-  hood.position.set(0, 5.6, 1.24);
-  g.add(hood);
-
-  const bulbMat = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
-  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.34), bulbMat);
-  bulb.position.set(0, 5.52, 1.24);
-  g.add(bulb);
-
-  const poolMat = new THREE.MeshBasicMaterial({
-    map: getGlowTexture('#F59E0B'),
-    transparent: true,
-    opacity: 0.22,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.2), poolMat);
-  pool.rotation.x = -Math.PI / 2;
-  pool.position.set(0, 0.032, 1.24);
-  g.add(pool);
-
-  return { group: g, poolMat, bulbMat };
 }
 
 // Shared foliage materials & geometries for zero-overhead 3D bushes & grass tufts
@@ -734,6 +692,11 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     group.add(wMesh);
   }
 
+  // 4b. Outer Metropolis Skyscraper Skyline Ringing All 4 Perimeter Walls (True Urban Backdrop!)
+  const skyline = buildPerimeterSkyline3D(arenaHalf);
+  group.add(skyline.group);
+  blinkers.push(...skyline.blinkers);
+
   // 5. 12 Street-Side Small Buildings (街边小建筑: 便利店/咖啡亭/小仓库/书报亭 — solid cover blocking bullets!)
   const buildingSpecs: {
     x: number;
@@ -868,25 +831,25 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     group.add(tuft);
   }
 
-  // 7. 14 High-Detail 3D Abandoned Vehicles (blocking cover!)
-  const carSpots: { x: number; z: number; rotY: number; color: string; police?: boolean }[] = [
-    { x: -14.5, z: -12.5, rotY: 0.28, color: '#F1F5F9', police: true },
-    { x: 16, z: -14.5, rotY: -0.5, color: '#DC2626' },
-    { x: -17.5, z: 14.5, rotY: 1.35, color: '#EAB308' },
-    { x: 15, z: 14, rotY: -1.25, color: '#0284C7' },
-    { x: -34, z: -2, rotY: 0.1, color: '#64748B' },
-    { x: 34, z: 3.5, rotY: Math.PI - 0.15, color: '#F1F5F9', police: true },
-    { x: 3.5, z: -34, rotY: Math.PI / 2 + 0.12, color: '#B45309' },
-    { x: -4.5, z: 35, rotY: Math.PI / 2 - 0.18, color: '#0F766E' },
-    { x: -46.5, z: -22, rotY: 0.08, color: '#E11D48' },
-    { x: 46.5, z: 22, rotY: Math.PI - 0.1, color: '#F1F5F9', police: true },
-    { x: -24, z: -46.5, rotY: Math.PI / 2 + 0.1, color: '#2563EB' },
-    { x: 24, z: 46.5, rotY: -Math.PI / 2 - 0.1, color: '#D97706' },
-    { x: -46.5, z: 30, rotY: 0.22, color: '#475569' },
-    { x: 46.5, z: -28, rotY: -0.18, color: '#16A34A' },
+  // 7. 14 Official Three.js Lofted Curved Vehicles (Sedans, SUVs, NYC Taxis & Police Cruisers!)
+  const carSpots: { x: number; z: number; rotY: number; color: string; type: 'sedan' | 'suv' | 'taxi'; police?: boolean }[] = [
+    { x: -14.5, z: -12.5, rotY: 0.28, color: '#F1F5F9', type: 'sedan', police: true },
+    { x: 16, z: -14.5, rotY: -0.5, color: '#DC2626', type: 'sedan' },
+    { x: -17.5, z: 14.5, rotY: 1.35, color: '#F5C518', type: 'taxi' },
+    { x: 15, z: 14, rotY: -1.25, color: '#0284C7', type: 'suv' },
+    { x: -34, z: -2, rotY: 0.1, color: '#64748B', type: 'suv' },
+    { x: 34, z: 3.5, rotY: Math.PI - 0.15, color: '#F1F5F9', type: 'suv', police: true },
+    { x: 3.5, z: -34, rotY: Math.PI / 2 + 0.12, color: '#F5C518', type: 'taxi' },
+    { x: -4.5, z: 35, rotY: Math.PI / 2 - 0.18, color: '#0F766E', type: 'sedan' },
+    { x: -46.5, z: -22, rotY: 0.08, color: '#E11D48', type: 'sedan' },
+    { x: 46.5, z: 22, rotY: Math.PI - 0.1, color: '#F1F5F9', type: 'sedan', police: true },
+    { x: -24, z: -46.5, rotY: Math.PI / 2 + 0.1, color: '#2563EB', type: 'suv' },
+    { x: 24, z: 46.5, rotY: -Math.PI / 2 - 0.1, color: '#F5C518', type: 'taxi' },
+    { x: -46.5, z: 30, rotY: 0.22, color: '#475569', type: 'suv' },
+    { x: 46.5, z: -28, rotY: -0.18, color: '#16A34A', type: 'sedan' },
   ];
   for (const spot of carSpots) {
-    const built = buildAbandonedCar3D(spot.color, spot.police);
+    const built = buildOfficialCurvedCar3D(spot.type, spot.color, spot.police);
     built.group.position.set(spot.x, 0, spot.z);
     built.group.rotation.y = spot.rotY;
     group.add(built.group);
@@ -929,9 +892,10 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     [40, 58, 1.12],
   ];
   treeSpots.forEach(([tx, tz, sc], idx) => {
-    const tree = buildDeadTree3D(idx + 11);
+    const tree = buildOfficialPipeDeadTree3D(idx + 11);
     tree.position.set(tx, 0.08, tz);
     tree.scale.setScalar(sc);
+    tree.rotation.y = idx * 1.47;
     group.add(tree);
     obstacles.push({ x: tx, z: tz, hx: 0.45 * sc, hz: 0.45 * sc, kind: 'prop' });
   });
@@ -956,7 +920,7 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     [42, 42, -Math.PI * 0.75],
   ];
   for (const [lx, lz, rot] of lampSpots) {
-    const lamp = buildStreetlamp();
+    const lamp = buildOfficialCobraStreetlight3D();
     lamp.group.position.set(lx, 0, lz);
     lamp.group.rotation.y = rot;
     group.add(lamp.group);

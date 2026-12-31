@@ -166,6 +166,7 @@ export default function ZombieSurvivorGame() {
   const [freeView, setFreeView] = useState(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [levelChoices, setLevelChoices] = useState<RunSkillSpec[]>([]);
+  const [coopSkillCollapsed, setCoopSkillCollapsed] = useState(false);
   const [runSummary, setRunSummary] = useState<{
     elapsedSec: number;
     kills: number;
@@ -356,7 +357,12 @@ export default function ZombieSurvivorGame() {
         onHudUpdate: (snap) => setHud(snap),
         onLevelUp: (_lv, choices) => {
           setLevelChoices(choices);
-          setPhase('levelup');
+          setCoopSkillCollapsed(false);
+          // In Co-op, keep phase === 'playing' so the non-blocking floating skill bar never interrupts
+          // mobile left-thumb joystick movement or right-thumb Dash! Solo still pauses cleanly.
+          if (!roomRef.current && !hudRef.current.isCoop) {
+            setPhase('levelup');
+          }
         },
         onCheckpointAutoSave: (cp) => {
           saveZombieCheckpoint(cp);
@@ -377,6 +383,8 @@ export default function ZombieSurvivorGame() {
             saveZombieCheckpoint(null);
             setCheckpoint(null);
           }
+          setLevelChoices([]);
+          setCoopSkillCollapsed(false);
           setRunSummary({ ...payload, isNewBest });
           setPhase('gameover');
         },
@@ -411,6 +419,7 @@ export default function ZombieSurvivorGame() {
       runStartedAtRef.current = new Date().toISOString();
       setRunSummary(null);
       setLevelChoices([]);
+      setCoopSkillCollapsed(false);
       setSettingsOpen(false);
       setActivePanel(null);
       engine.setMeta(useArcadeStore.getState().zombieProgress);
@@ -445,6 +454,7 @@ export default function ZombieSurvivorGame() {
         if (msg.type === 'room_update' || msg.type === 'player_left') {
           setRoom((prev) => {
             if (!prev) return prev;
+            const departedHost = prev.hostId !== msg.hostId;
             const updated: RoomState = {
               ...prev,
               hostId: msg.hostId,
@@ -453,7 +463,7 @@ export default function ZombieSurvivorGame() {
             };
             if (phaseRef.current !== 'hangar') {
               const ids = new Set(msg.players.map((p) => p.id));
-              engineRef.current?.updateCoopHost(msg.hostId === prev.selfId, ids);
+              engineRef.current?.updateCoopHost(msg.hostId === prev.selfId, ids, departedHost);
             }
             return updated;
           });
@@ -512,6 +522,10 @@ export default function ZombieSurvivorGame() {
       onClose: () => {
         setCoopBusy(false);
         setRoom(null);
+        // If WebSocket drops unexpectedly during an active co-op run, promote locally so gameplay never freezes!
+        if (phaseRef.current !== 'hangar' && phaseRef.current !== 'gameover') {
+          engineRef.current?.promoteToSoloFallback();
+        }
       },
       onError: () => {
         setCoopBusy(false);
@@ -669,7 +683,8 @@ export default function ZombieSurvivorGame() {
 
   const chooseSkill = useCallback((skillId: RunSkillId) => {
     setLevelChoices([]);
-    setPhase('playing');
+    setCoopSkillCollapsed(false);
+    if (phaseRef.current === 'levelup') setPhase('playing');
     engineRef.current?.applySkillChoice(skillId);
   }, []);
 
@@ -686,22 +701,33 @@ export default function ZombieSurvivorGame() {
     playArcadeSound('click');
   }, []);
 
-  const returnToBase = useCallback((saveCurrent = false) => {
-    const engine = engineRef.current;
-    if (engine) {
-      if (saveCurrent && !roomRef.current && phaseRef.current !== 'gameover') {
-        const cp = engine.exportCheckpoint();
-        saveZombieCheckpoint(cp);
-        setCheckpoint(cp);
+  const returnToBase = useCallback(
+    (saveCurrent = false) => {
+      const engine = engineRef.current;
+      // Leaving an active co-op match must leave the WebSocket room immediately so the server
+      // promotes a remaining teammate to Host and their match continues seamlessly!
+      if (roomRef.current && phaseRef.current !== 'hangar' && phaseRef.current !== 'gameover') {
+        roomClientRef.current?.sendFast({ type: 'leave' });
+        setRoom(null);
+        setSearchParams({}, { replace: true });
       }
-      engine.returnToLobby();
-    }
-    setSettingsOpen(false);
-    setLevelChoices([]);
-    setRunSummary(null);
-    setPhase('hangar');
-    playArcadeSound('click');
-  }, []);
+      if (engine) {
+        if (saveCurrent && !roomRef.current && phaseRef.current !== 'gameover') {
+          const cp = engine.exportCheckpoint();
+          saveZombieCheckpoint(cp);
+          setCheckpoint(cp);
+        }
+        engine.returnToLobby();
+      }
+      setSettingsOpen(false);
+      setLevelChoices([]);
+      setCoopSkillCollapsed(false);
+      setRunSummary(null);
+      setPhase('hangar');
+      playArcadeSound('click');
+    },
+    [setSearchParams],
+  );
 
   // Keyboard controls
   useEffect(() => {
@@ -749,7 +775,7 @@ export default function ZombieSurvivorGame() {
           setPhase('playing');
         }
       }
-      if (phaseRef.current === 'levelup' && !settingsOpen) {
+      if ((phaseRef.current === 'levelup' || phaseRef.current === 'playing') && levelChoices.length > 0 && !settingsOpen) {
         if (k === '1' && levelChoices[0]) chooseSkill(levelChoices[0].id);
         if (k === '2' && levelChoices[1]) chooseSkill(levelChoices[1].id);
         if (k === '3' && levelChoices[2]) chooseSkill(levelChoices[2].id);
@@ -2701,7 +2727,172 @@ export default function ZombieSurvivorGame() {
       )}
 
       {/* =====================================================================
-          LEVEL-UP 3-PICK OVERLAY (FLAT AUTHENTIC GAME CARDS)
+          CO-OP NON-BLOCKING FLOATING SKILL DOCK (MOVE & STEER WHILE PICKING!)
+      ===================================================================== */}
+      {hud.isCoop && phase === 'playing' && levelChoices.length > 0 ? (
+        <Box
+          sx={{
+            position: 'absolute',
+            top: { xs: 54, sm: 58 },
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 20,
+            width: { xs: 'calc(100% - 16px)', sm: 'auto' },
+            maxWidth: 600,
+            pointerEvents: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 0.6,
+          }}
+        >
+          {/* Compact header pill with 1-tap collapse/expand */}
+          <Stack
+            direction="row"
+            spacing={0.8}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              setCoopSkillCollapsed((v) => !v);
+            }}
+            sx={{
+              pointerEvents: 'auto',
+              touchAction: 'none',
+              cursor: 'pointer',
+              px: 1.25,
+              py: 0.4,
+              borderRadius: 99,
+              bgcolor: 'rgba(18, 22, 30, 0.9)',
+              border: BORDER_ACTIVE,
+              alignItems: 'center',
+              boxShadow: '0 4px 16px rgba(0,0,0,0.45)',
+            }}
+          >
+            <Typography sx={{ fontSize: { xs: '0.68rem', sm: '0.74rem' }, fontWeight: 900, color: ACCENT }}>
+              {isEn ? `LV.${hud.level} UPGRADE` : `升级 LV.${hud.level}`}
+            </Typography>
+            <Typography sx={{ fontSize: { xs: '0.62rem', sm: '0.66rem' }, color: '#D1D5DB', fontWeight: 600 }}>
+              {coopSkillCollapsed
+                ? isEn
+                  ? 'Tap to pick'
+                  : '点此展开选技能'
+                : isEn
+                  ? 'Keep moving · Auto-kite on idle'
+                  : '边走边选 · 松手自动避怪'}
+            </Typography>
+            <Typography sx={{ fontSize: '0.64rem', fontWeight: 800, color: '#9CA3AF' }}>
+              {coopSkillCollapsed ? '▼' : '▲'}
+            </Typography>
+          </Stack>
+
+          {!coopSkillCollapsed ? (
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gap: { xs: 0.6, sm: 0.85 },
+                width: '100%',
+                pointerEvents: 'none',
+              }}
+            >
+              {levelChoices.map((sk, idx) => {
+                const cur = hud.skills[sk.id] ?? 0;
+                const nextLv = cur + 1;
+                const isEvo = Boolean(sk.isEvolution);
+                return (
+                  <Box
+                    key={sk.id}
+                    role="button"
+                    tabIndex={0}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      chooseSkill(sk.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') chooseSkill(sk.id);
+                    }}
+                    sx={{
+                      pointerEvents: 'auto',
+                      touchAction: 'none',
+                      userSelect: 'none',
+                      p: { xs: 0.85, sm: 1.15 },
+                      borderRadius: 1,
+                      bgcolor: isEvo ? 'rgba(34, 28, 16, 0.92)' : 'rgba(15, 20, 28, 0.88)',
+                      border: isEvo ? BORDER_ACTIVE : BORDER_SUBTLE,
+                      borderTop: `3px solid ${isEvo ? ACCENT : sk.color}`,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 0.35,
+                      boxShadow: '0 6px 18px rgba(0,0,0,0.42)',
+                      transition: 'transform 0.08s ease, border-color 0.12s ease',
+                      '&:hover': { borderColor: ACCENT },
+                      '&:active': { transform: 'scale(0.95)' },
+                    }}
+                  >
+                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.3 }}>
+                      <Typography
+                        noWrap
+                        sx={{ fontSize: { xs: '0.58rem', sm: '0.64rem' }, fontWeight: 800, color: isEvo ? ACCENT : sk.color }}
+                      >
+                        {isEvo ? (isEn ? '★ EVO' : '★ 超武') : isEn ? sk.badgeEn : sk.badgeZh}
+                      </Typography>
+                      <Typography
+                        sx={{
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '0.58rem',
+                          fontWeight: 800,
+                          color: ACCENT,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {isEvo ? 'MAX' : cur === 0 ? 'NEW' : `L${nextLv}`}
+                      </Typography>
+                    </Stack>
+
+                    <Typography
+                      noWrap
+                      sx={{ fontWeight: 900, fontSize: { xs: '0.76rem', sm: '0.84rem' }, color: isEvo ? '#FDE68A' : '#F3F4F6' }}
+                    >
+                      {isEn ? sk.nameEn : sk.nameZh}
+                    </Typography>
+
+                    <Typography
+                      sx={{
+                        fontSize: { xs: '0.62rem', sm: '0.68rem' },
+                        color: '#CBD5E1',
+                        lineHeight: 1.3,
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {isEn ? sk.descEn(nextLv) : sk.descZh(nextLv)}
+                    </Typography>
+
+                    <Typography
+                      sx={{
+                        display: { xs: 'none', sm: 'block' },
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '0.6rem',
+                        color: '#6B7280',
+                        mt: 'auto',
+                      }}
+                    >
+                      [{idx + 1}]
+                    </Typography>
+                  </Box>
+                );
+              })}
+            </Box>
+          ) : null}
+        </Box>
+      ) : null}
+
+      {/* =====================================================================
+          LEVEL-UP 3-PICK OVERLAY (SOLO PAUSED MODAL)
       ===================================================================== */}
       {phase === 'levelup' ? (
         <Box
@@ -3040,9 +3231,9 @@ export default function ZombieSurvivorGame() {
                 <Stack direction="row" spacing={0.6}>
                   {(
                     [
+                      { id: 'night' as LightingMood, zh: '暗夜', en: 'Night' },
                       { id: 'dusk' as LightingMood, zh: '黄昏', en: 'Dusk' },
                       { id: 'day' as LightingMood, zh: '白昼', en: 'Day' },
-                      { id: 'night' as LightingMood, zh: '暗夜', en: 'Night' },
                     ] as const
                   ).map((opt) => {
                     const active = settings.lightingMood === opt.id;

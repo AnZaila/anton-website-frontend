@@ -914,14 +914,15 @@ export type ZombieGraphicsSettings = {
   bgmEnabled: boolean;
 };
 
-const SETTINGS_KEY = 'anton-zombie-survivor-settings-v1';
+const SETTINGS_KEY = 'anton-zombie-survivor-settings-v2';
+const LEGACY_SETTINGS_KEY = 'anton-zombie-survivor-settings-v1';
 
 export function presetToSettings(
   preset: QualityPreset,
   prev?: Partial<ZombieGraphicsSettings>,
 ): ZombieGraphicsSettings {
   const base = {
-    lightingMood: prev?.lightingMood ?? ('dusk' as LightingMood),
+    lightingMood: prev?.lightingMood ?? ('night' as LightingMood),
     screenShake: prev?.screenShake ?? true,
     damageNumbers: prev?.damageNumbers ?? true,
     bgmEnabled: prev?.bgmEnabled ?? true,
@@ -941,18 +942,35 @@ export function presetToSettings(
 export function loadZombieSettings(): ZombieGraphicsSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return presetToSettings('high');
-    const parsed = JSON.parse(raw) as Partial<ZombieGraphicsSettings>;
-    return {
-      preset: parsed.preset === 'low' || parsed.preset === 'medium' || parsed.preset === 'high' || parsed.preset === 'ultra' ? parsed.preset : 'high',
-      shadows: parsed.shadows === 'off' || parsed.shadows === 'medium' || parsed.shadows === 'high' ? parsed.shadows : 'high',
-      renderScale: typeof parsed.renderScale === 'number' && parsed.renderScale >= 0.7 && parsed.renderScale <= 2 ? parsed.renderScale : 1.5,
-      lightingMood: parsed.lightingMood === 'dusk' || parsed.lightingMood === 'day' || parsed.lightingMood === 'night' ? parsed.lightingMood : 'dusk',
-      vfxDensity: parsed.vfxDensity === 'low' || parsed.vfxDensity === 'medium' || parsed.vfxDensity === 'high' ? parsed.vfxDensity : 'high',
-      screenShake: typeof parsed.screenShake === 'boolean' ? parsed.screenShake : true,
-      damageNumbers: typeof parsed.damageNumbers === 'boolean' ? parsed.damageNumbers : true,
-      bgmEnabled: typeof parsed.bgmEnabled === 'boolean' ? parsed.bgmEnabled : true,
-    };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ZombieGraphicsSettings>;
+      return {
+        preset: parsed.preset === 'low' || parsed.preset === 'medium' || parsed.preset === 'high' || parsed.preset === 'ultra' ? parsed.preset : 'high',
+        shadows: parsed.shadows === 'off' || parsed.shadows === 'medium' || parsed.shadows === 'high' ? parsed.shadows : 'high',
+        renderScale: typeof parsed.renderScale === 'number' && parsed.renderScale >= 0.7 && parsed.renderScale <= 2 ? parsed.renderScale : 1.5,
+        lightingMood: parsed.lightingMood === 'dusk' || parsed.lightingMood === 'day' || parsed.lightingMood === 'night' ? parsed.lightingMood : 'night',
+        vfxDensity: parsed.vfxDensity === 'low' || parsed.vfxDensity === 'medium' || parsed.vfxDensity === 'high' ? parsed.vfxDensity : 'high',
+        screenShake: typeof parsed.screenShake === 'boolean' ? parsed.screenShake : true,
+        damageNumbers: typeof parsed.damageNumbers === 'boolean' ? parsed.damageNumbers : true,
+        bgmEnabled: typeof parsed.bgmEnabled === 'boolean' ? parsed.bgmEnabled : true,
+      };
+    }
+    // Migrate non-mood preferences from v1 while adopting the new 'night' default lighting mood
+    const legacy = localStorage.getItem(LEGACY_SETTINGS_KEY);
+    if (legacy) {
+      const parsed = JSON.parse(legacy) as Partial<ZombieGraphicsSettings>;
+      return {
+        preset: parsed.preset === 'low' || parsed.preset === 'medium' || parsed.preset === 'high' || parsed.preset === 'ultra' ? parsed.preset : 'high',
+        shadows: parsed.shadows === 'off' || parsed.shadows === 'medium' || parsed.shadows === 'high' ? parsed.shadows : 'high',
+        renderScale: typeof parsed.renderScale === 'number' && parsed.renderScale >= 0.7 && parsed.renderScale <= 2 ? parsed.renderScale : 1.5,
+        lightingMood: 'night',
+        vfxDensity: parsed.vfxDensity === 'low' || parsed.vfxDensity === 'medium' || parsed.vfxDensity === 'high' ? parsed.vfxDensity : 'high',
+        screenShake: typeof parsed.screenShake === 'boolean' ? parsed.screenShake : true,
+        damageNumbers: typeof parsed.damageNumbers === 'boolean' ? parsed.damageNumbers : true,
+        bgmEnabled: typeof parsed.bgmEnabled === 'boolean' ? parsed.bgmEnabled : true,
+      };
+    }
+    return presetToSettings('high');
   } catch {
     return presetToSettings('high');
   }

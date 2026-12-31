@@ -207,6 +207,50 @@ export function getBuildingWallTexture(baseHex: string): THREE.CanvasTexture {
   );
 }
 
+/** Procedural urban skyscraper facade with lit/dark window grid for outer metropolis skyline! */
+export function getSkyscraperFacadeTexture(variant: 'glass' | 'brick' | 'concrete'): THREE.CanvasTexture {
+  return makeTexture(
+    `sky-facade-${variant}-v1`,
+    256,
+    256,
+    (ctx, w, h) => {
+      const bg = variant === 'glass' ? '#1E293B' : variant === 'brick' ? '#4C362D' : '#3B4250';
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      let seed = variant === 'glass' ? 1091 : variant === 'brick' ? 2089 : 3137;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const cols = 8;
+      const rows = 12;
+      const cw = w / cols;
+      const rh = h / rows;
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          const lit = rand();
+          if (lit < 0.18) {
+            ctx.fillStyle = lit < 0.08 ? '#FDE68A' : '#93C5FD';
+          } else if (lit < 0.36) {
+            ctx.fillStyle = '#334155';
+          } else {
+            ctx.fillStyle = variant === 'glass' ? '#0F172A' : '#1E2430';
+          }
+          ctx.fillRect(c * cw + 5, r * rh + 4, cw - 10, rh - 8);
+        }
+      }
+      // Subtle floor spandrel bands
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      for (let r = 0; r < rows; r += 1) {
+        ctx.fillRect(0, r * rh, w, 2);
+      }
+    },
+    { repeat: [2, 4] },
+  );
+}
+
 /** Organic billowing multi-lobe flame sprite texture for true volumetric flamethrower & fireballs! */
 export function getFlamePuffTexture(): THREE.CanvasTexture {
   return makeTexture('flame-puff-v1', 128, 128, (ctx, w, h) => {
