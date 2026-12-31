@@ -526,8 +526,8 @@ export class ZombieGameEngine3D {
   private netSnapCd = 0;
   private netHitCd = 0;
   private squadOverSent = false;
-  private coopChoosingSkill = false;
-  private pendingCoopLevelUps = 0;
+  private choosingSkill = false;
+  private pendingLevelUps = 0;
 
   private rafId = 0;
   private lastTs = 0;
@@ -1166,8 +1166,8 @@ export class ZombieGameEngine3D {
     this.downed = false;
     this.spectateTargetId = null;
     this.spectateSelfLock = false;
-    this.coopChoosingSkill = false;
-    this.pendingCoopLevelUps = 0;
+    this.choosingSkill = false;
+    this.pendingLevelUps = 0;
     this.coop = null;
     this.mode = 'lobby';
     for (const z of this.zombies) {
@@ -1392,8 +1392,8 @@ export class ZombieGameEngine3D {
 
     this.coop = coopConfig;
     this.squadOverSent = false;
-    this.coopChoosingSkill = false;
-    this.pendingCoopLevelUps = 0;
+    this.choosingSkill = false;
+    this.pendingLevelUps = 0;
     this.difficulty = checkpoint?.difficulty ?? difficulty;
     const diffSpec = DIFFICULTY_MAP[this.difficulty];
 
@@ -1917,15 +1917,16 @@ export class ZombieGameEngine3D {
     }
     playLevelUpFanfare();
     this.paused = false;
-    this.coopChoosingSkill = false;
+    this.choosingSkill = false;
     this.emitHud();
     if (!this.coop) {
       this.callbacks.onCheckpointAutoSave(this.exportCheckpoint());
-    } else if (this.pendingCoopLevelUps > 0) {
-      this.pendingCoopLevelUps -= 1;
+    }
+    if (this.pendingLevelUps > 0) {
+      this.pendingLevelUps -= 1;
       const nextChoices = rollThreeSkills(this.skills);
       if (nextChoices.length > 0) {
-        this.coopChoosingSkill = true;
+        this.choosingSkill = true;
         this.callbacks.onLevelUp(this.level, nextChoices);
       }
     }
@@ -2567,9 +2568,9 @@ export class ZombieGameEngine3D {
       this.pz = nz;
       this.walkPhase += dt * 13.5;
       this.moving = true;
-    } else if (this.coop && this.coopChoosingSkill && !this.downed) {
-      // Mobile Co-op Smart Auto-Kite: when player briefly lifts thumb to tap a skill card,
-      // automatically evade nearby zombies instead of standing still as a sitting duck!
+    } else if (this.choosingSkill && !this.downed) {
+      // Unified Smart Auto-Kite (Solo & Co-op, Mobile & PC): if player lifts hands briefly
+      // while picking an upgrade, automatically evade nearby zombies instead of standing still!
       let ax = 0;
       let az = 0;
       for (const z of this.zombies) {
@@ -4018,31 +4019,27 @@ export class ZombieGameEngine3D {
     }
 
     if (leveledUp) {
-      if (this.coop && this.coopChoosingSkill) {
-        // Queue consecutive co-op level-ups so rapid XP bursts never overwrite an open choice bar
-        this.pendingCoopLevelUps += 1;
+      if (this.choosingSkill) {
+        // Queue consecutive level-ups so rapid XP magnet bursts never overwrite an open skill dock
+        this.pendingLevelUps += 1;
         this.invuln = Math.max(this.invuln, 2.5);
         playLevelUpFanfare();
       } else {
         const choices = rollThreeSkills(this.skills);
         if (choices.length > 0) {
-          if (!this.coop) {
-            this.paused = true;
-          } else {
-            this.coopChoosingSkill = true;
-            this.invuln = Math.max(this.invuln, 3.0);
-            // Protective knockback wave pushes surrounding zombies back while player glances at skills
-            this.vfx.spawnShockwave(this.px, this.pz, 6.2, '#FACC15', 0.42);
-            for (const z of this.zombies) {
-              if (z.hp <= 0) continue;
-              const dx = z.x - this.px;
-              const dz = z.z - this.pz;
-              const d = Math.hypot(dx, dz);
-              if (d > 0.05 && d < 6.4) {
-                const push = 11 * (1 - d / 6.4);
-                z.vx += (dx / d) * push;
-                z.vz += (dz / d) * push;
-              }
+          this.choosingSkill = true;
+          this.invuln = Math.max(this.invuln, 3.0);
+          // Protective knockback wave pushes surrounding zombies back while player glances at skills
+          this.vfx.spawnShockwave(this.px, this.pz, 6.2, '#FACC15', 0.42);
+          for (const z of this.zombies) {
+            if (z.hp <= 0) continue;
+            const dx = z.x - this.px;
+            const dz = z.z - this.pz;
+            const d = Math.hypot(dx, dz);
+            if (d > 0.05 && d < 6.4) {
+              const push = 11 * (1 - d / 6.4);
+              z.vx += (dx / d) * push;
+              z.vz += (dz / d) * push;
             }
           }
           playLevelUpFanfare();

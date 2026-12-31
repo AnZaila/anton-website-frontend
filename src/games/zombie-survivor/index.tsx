@@ -98,7 +98,7 @@ function readDiff(raw: unknown): DifficultyId {
   return raw === 'normal' || raw === 'hard' || raw === 'nightmare' ? raw : 'normal';
 }
 
-type Phase = 'hangar' | 'playing' | 'levelup' | 'paused' | 'gameover';
+type Phase = 'hangar' | 'playing' | 'paused' | 'gameover';
 type LobbyPanel = null | 'weapons' | 'outfits' | 'upgrades' | 'coop';
 
 // Authentic flat gunmetal game surfaces (zero neon blur or SaaS gradients)
@@ -166,7 +166,7 @@ export default function ZombieSurvivorGame() {
   const [freeView, setFreeView] = useState(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [levelChoices, setLevelChoices] = useState<RunSkillSpec[]>([]);
-  const [coopSkillCollapsed, setCoopSkillCollapsed] = useState(false);
+  const [skillBarCollapsed, setSkillBarCollapsed] = useState(false);
   const [runSummary, setRunSummary] = useState<{
     elapsedSec: number;
     kills: number;
@@ -357,12 +357,7 @@ export default function ZombieSurvivorGame() {
         onHudUpdate: (snap) => setHud(snap),
         onLevelUp: (_lv, choices) => {
           setLevelChoices(choices);
-          setCoopSkillCollapsed(false);
-          // In Co-op, keep phase === 'playing' so the non-blocking floating skill bar never interrupts
-          // mobile left-thumb joystick movement or right-thumb Dash! Solo still pauses cleanly.
-          if (!roomRef.current && !hudRef.current.isCoop) {
-            setPhase('levelup');
-          }
+          setSkillBarCollapsed(false);
         },
         onCheckpointAutoSave: (cp) => {
           saveZombieCheckpoint(cp);
@@ -384,7 +379,7 @@ export default function ZombieSurvivorGame() {
             setCheckpoint(null);
           }
           setLevelChoices([]);
-          setCoopSkillCollapsed(false);
+          setSkillBarCollapsed(false);
           setRunSummary({ ...payload, isNewBest });
           setPhase('gameover');
         },
@@ -419,7 +414,7 @@ export default function ZombieSurvivorGame() {
       runStartedAtRef.current = new Date().toISOString();
       setRunSummary(null);
       setLevelChoices([]);
-      setCoopSkillCollapsed(false);
+      setSkillBarCollapsed(false);
       setSettingsOpen(false);
       setActivePanel(null);
       engine.setMeta(useArcadeStore.getState().zombieProgress);
@@ -683,8 +678,7 @@ export default function ZombieSurvivorGame() {
 
   const chooseSkill = useCallback((skillId: RunSkillId) => {
     setLevelChoices([]);
-    setCoopSkillCollapsed(false);
-    if (phaseRef.current === 'levelup') setPhase('playing');
+    setSkillBarCollapsed(false);
     engineRef.current?.applySkillChoice(skillId);
   }, []);
 
@@ -721,7 +715,7 @@ export default function ZombieSurvivorGame() {
       }
       setSettingsOpen(false);
       setLevelChoices([]);
-      setCoopSkillCollapsed(false);
+      setSkillBarCollapsed(false);
       setRunSummary(null);
       setPhase('hangar');
       playArcadeSound('click');
@@ -775,7 +769,7 @@ export default function ZombieSurvivorGame() {
           setPhase('playing');
         }
       }
-      if ((phaseRef.current === 'levelup' || phaseRef.current === 'playing') && levelChoices.length > 0 && !settingsOpen) {
+      if (phaseRef.current === 'playing' && levelChoices.length > 0 && !settingsOpen) {
         if (k === '1' && levelChoices[0]) chooseSkill(levelChoices[0].id);
         if (k === '2' && levelChoices[1]) chooseSkill(levelChoices[1].id);
         if (k === '3' && levelChoices[2]) chooseSkill(levelChoices[2].id);
@@ -2727,9 +2721,9 @@ export default function ZombieSurvivorGame() {
       )}
 
       {/* =====================================================================
-          CO-OP NON-BLOCKING FLOATING SKILL DOCK (MOVE & STEER WHILE PICKING!)
+          UNIFIED NON-BLOCKING FLOATING SKILL DOCK (SOLO & CO-OP · MOBILE & PC)
       ===================================================================== */}
-      {hud.isCoop && phase === 'playing' && levelChoices.length > 0 ? (
+      {phase === 'playing' && levelChoices.length > 0 ? (
         <Box
           sx={{
             position: 'absolute',
@@ -2738,7 +2732,7 @@ export default function ZombieSurvivorGame() {
             transform: 'translateX(-50%)',
             zIndex: 20,
             width: { xs: 'calc(100% - 16px)', sm: 'auto' },
-            maxWidth: 600,
+            maxWidth: 620,
             pointerEvents: 'none',
             display: 'flex',
             flexDirection: 'column',
@@ -2753,7 +2747,7 @@ export default function ZombieSurvivorGame() {
             onPointerDown={(e) => {
               e.stopPropagation();
               e.preventDefault();
-              setCoopSkillCollapsed((v) => !v);
+              setSkillBarCollapsed((v) => !v);
             }}
             sx={{
               pointerEvents: 'auto',
@@ -2772,20 +2766,20 @@ export default function ZombieSurvivorGame() {
               {isEn ? `LV.${hud.level} UPGRADE` : `升级 LV.${hud.level}`}
             </Typography>
             <Typography sx={{ fontSize: { xs: '0.62rem', sm: '0.66rem' }, color: '#D1D5DB', fontWeight: 600 }}>
-              {coopSkillCollapsed
+              {skillBarCollapsed
                 ? isEn
                   ? 'Tap to pick'
                   : '点此展开选技能'
                 : isEn
-                  ? 'Keep moving · Auto-kite on idle'
+                  ? 'Move while picking · Auto-kite on idle'
                   : '边走边选 · 松手自动避怪'}
             </Typography>
             <Typography sx={{ fontSize: '0.64rem', fontWeight: 800, color: '#9CA3AF' }}>
-              {coopSkillCollapsed ? '▼' : '▲'}
+              {skillBarCollapsed ? '▼' : '▲'}
             </Typography>
           </Stack>
 
-          {!coopSkillCollapsed ? (
+          {!skillBarCollapsed ? (
             <Box
               sx={{
                 display: 'grid',
@@ -2888,91 +2882,6 @@ export default function ZombieSurvivorGame() {
               })}
             </Box>
           ) : null}
-        </Box>
-      ) : null}
-
-      {/* =====================================================================
-          LEVEL-UP 3-PICK OVERLAY (SOLO PAUSED MODAL)
-      ===================================================================== */}
-      {phase === 'levelup' ? (
-        <Box
-          sx={{
-            position: 'absolute',
-            inset: 0,
-            zIndex: 25,
-            bgcolor: 'rgba(10, 12, 16, 0.78)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            overflowY: 'auto',
-            p: { xs: 1.25, sm: 2.5 },
-          }}
-        >
-          <Typography sx={{ fontWeight: 900, fontSize: { xs: '1rem', sm: '1.35rem' }, mb: { xs: 1.25, sm: 2 }, letterSpacing: '0.04em' }}>
-            {isEn ? `LEVEL ${hud.level} · CHOOSE UPGRADE` : `升级 LV.${hud.level} · 选择强化`}
-          </Typography>
-
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
-              gap: { xs: 0.9, sm: 1.25 },
-              width: '100%',
-              maxWidth: 720,
-            }}
-          >
-            {levelChoices.map((sk, idx) => {
-              const cur = hud.skills[sk.id] ?? 0;
-              const nextLv = cur + 1;
-              const isEvo = Boolean(sk.isEvolution);
-              return (
-                <Box
-                  key={sk.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => chooseSkill(sk.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') chooseSkill(sk.id);
-                  }}
-                  sx={{
-                    p: 2,
-                    borderRadius: 1.25,
-                    bgcolor: isEvo ? 'rgba(34, 28, 18, 0.96)' : PANEL_BG,
-                    border: isEvo ? BORDER_ACTIVE : BORDER_SUBTLE,
-                    borderTop: `3px solid ${isEvo ? ACCENT : sk.color}`,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 0.85,
-                    transition: 'border-color 0.14s ease, transform 0.14s ease',
-                    '&:hover': { transform: 'translateY(-2px)', borderColor: ACCENT },
-                  }}
-                >
-                  <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Typography sx={{ fontSize: '0.68rem', fontWeight: 800, color: isEvo ? ACCENT : sk.color }}>
-                      {isEvo ? (isEn ? '★ SUPER EVOLUTION' : '★ 超武进化') : isEn ? sk.badgeEn : sk.badgeZh}
-                    </Typography>
-                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: '#6B7280' }}>
-                      [{idx + 1}]
-                    </Typography>
-                  </Stack>
-
-                  <Typography sx={{ fontWeight: 800, fontSize: '0.94rem', color: isEvo ? '#FDE68A' : '#F3F4F6' }}>
-                    {isEn ? sk.nameEn : sk.nameZh}
-                  </Typography>
-
-                  <Typography sx={{ fontSize: '0.75rem', color: '#D1D5DB', lineHeight: 1.5, flex: 1 }}>
-                    {isEn ? sk.descEn(nextLv) : sk.descZh(nextLv)}
-                  </Typography>
-
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', fontWeight: 700, color: ACCENT }}>
-                    {isEvo ? (isEn ? 'EVOLVE' : '突破进化') : cur === 0 ? (isEn ? 'NEW' : '新技能') : `Lv.${cur} → Lv.${nextLv}`}
-                  </Typography>
-                </Box>
-              );
-            })}
-          </Box>
         </Box>
       ) : null}
 
