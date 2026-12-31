@@ -489,9 +489,11 @@ export class ZombieGameEngine3D {
 
   private envTex: THREE.Texture | null = null;
   private currentMood: LightingMood | null = null;
+  private baseFogDensity = 0.013;
   private settings: ZombieGraphicsSettings;
   private viewportW = 960;
   private viewportH = 540;
+  private portraitFactor = 0;
 
   private playerRig: SurvivorRig3D | null = null;
   private selfDownRing: THREE.Mesh;
@@ -748,9 +750,9 @@ export class ZombieGameEngine3D {
     const moteCount = 100;
     const motePositions = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i += 1) {
-      motePositions[i * 3] = (Math.random() - 0.5) * 34;
+      motePositions[i * 3] = (Math.random() - 0.5) * 44;
       motePositions[i * 3 + 1] = 0.4 + Math.random() * 7;
-      motePositions[i * 3 + 2] = (Math.random() - 0.5) * 34;
+      motePositions[i * 3 + 2] = (Math.random() - 0.5) * 44;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
@@ -874,8 +876,9 @@ export class ZombieGameEngine3D {
       this.scene.environment = this.envTex;
 
       if (next.lightingMood === 'day') {
+        this.baseFogDensity = 0.0085;
         this.scene.background = new THREE.Color('#6F8299');
-        this.scene.fog = new THREE.FogExp2('#6F8299', 0.0085);
+        this.scene.fog = new THREE.FogExp2('#6F8299', this.baseFogDensity);
         this.hemiLight.color.set('#E0F2FE');
         this.hemiLight.groundColor.set('#64748B');
         this.hemiLight.intensity = 1.45;
@@ -887,8 +890,9 @@ export class ZombieGameEngine3D {
         for (const p of this.arena.lampPools) p.opacity = 0.04;
         for (const b of this.arena.lampBulbs) b.color.set('#CBD5E1');
       } else if (next.lightingMood === 'night') {
+        this.baseFogDensity = 0.013;
         this.scene.background = new THREE.Color('#131C2B');
-        this.scene.fog = new THREE.FogExp2('#131C2B', 0.013);
+        this.scene.fog = new THREE.FogExp2('#131C2B', this.baseFogDensity);
         this.hemiLight.color.set('#60A5FA');
         this.hemiLight.groundColor.set('#1E293B');
         this.hemiLight.intensity = 0.95;
@@ -900,8 +904,9 @@ export class ZombieGameEngine3D {
         for (const p of this.arena.lampPools) p.opacity = 0.44;
         for (const b of this.arena.lampBulbs) b.color.set('#FEF08A');
       } else {
+        this.baseFogDensity = 0.0098;
         this.scene.background = new THREE.Color('#384457');
-        this.scene.fog = new THREE.FogExp2('#384457', 0.0098);
+        this.scene.fog = new THREE.FogExp2('#384457', this.baseFogDensity);
         this.hemiLight.color.set('#B9D2EB');
         this.hemiLight.groundColor.set('#5C4A3D');
         this.hemiLight.intensity = 1.28;
@@ -913,6 +918,7 @@ export class ZombieGameEngine3D {
         for (const p of this.arena.lampPools) p.opacity = 0.24;
         for (const b of this.arena.lampBulbs) b.color.set('#FDE047');
       }
+      this.syncViewportProjection();
     }
   }
 
@@ -1471,14 +1477,43 @@ export class ZombieGameEngine3D {
     this.keys.clear();
   }
 
+  private syncViewportProjection() {
+    const aspect = this.viewportW / Math.max(1, this.viewportH);
+    // 0 on landscape (>= 1.18), ramps to 1.0 on ~9:19.5 portrait phones (0.46), up to 1.12 on ultra-tall 9:21 screens
+    const pf = THREE.MathUtils.clamp((1.18 - aspect) / (1.18 - 0.46), 0, 1.12);
+    this.portraitFactor = pf;
+    const clampedPf = Math.min(1, pf);
+
+    this.camera.aspect = aspect;
+    this.camera.fov = THREE.MathUtils.lerp(42, 55, clampedPf);
+    this.camera.far = Math.round(THREE.MathUtils.lerp(240, 270, clampedPf));
+    this.camera.updateProjectionMatrix();
+
+    // Expand directional shadow frustum to cover the wider/taller portrait battlefield cleanly
+    const shadowD = Math.round(THREE.MathUtils.lerp(24, 34, clampedPf));
+    const shadowFar = Math.round(THREE.MathUtils.lerp(78, 98, clampedPf));
+    if (this.keyLight.shadow.camera.right !== shadowD || this.keyLight.shadow.camera.far !== shadowFar) {
+      this.keyLight.shadow.camera.left = -shadowD;
+      this.keyLight.shadow.camera.right = shadowD;
+      this.keyLight.shadow.camera.top = shadowD;
+      this.keyLight.shadow.camera.bottom = -shadowD;
+      this.keyLight.shadow.camera.far = shadowFar;
+      this.keyLight.shadow.camera.updateProjectionMatrix();
+    }
+
+    // Soften exponential fog density proportionally to the pulled-back portrait camera distance
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.density = this.baseFogDensity * THREE.MathUtils.lerp(1, 0.64, clampedPf);
+    }
+  }
+
   public resize(width: number, height: number) {
     const w = Math.max(320, Math.floor(width));
     const h = Math.max(240, Math.floor(height));
     this.viewportW = w;
     this.viewportH = h;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.syncViewportProjection();
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.hudCanvas.width = w * dpr;
@@ -2770,7 +2805,8 @@ export class ZombieGameEngine3D {
     const alive = this.getAlivePlayers();
     const anchor = alive.length > 0 ? alive[Math.floor(Math.random() * alive.length)] : { x: this.px, z: this.pz };
     const angle = forceAngle ?? Math.random() * Math.PI * 2;
-    const dist = forceDist ?? (14.5 + Math.random() * 5.5);
+    const portraitEdgeBoost = Math.abs(Math.sin(angle)) * Math.min(1, this.portraitFactor) * 6.0;
+    const dist = forceDist ?? (14.5 + portraitEdgeBoost + Math.random() * 5.5);
     const [x, z] = this.pushOutOfObstacles(anchor.x + Math.cos(angle) * dist, anchor.z + Math.sin(angle) * dist, 1.0);
 
     const diffSpec = DIFFICULTY_MAP[this.difficulty];
@@ -4561,10 +4597,11 @@ export class ZombieGameEngine3D {
     }
 
     // 1. Under-Foot Player HP Bar
+    const isNarrowView = w < 520;
     const [psx, psy, pvis] = project(this.px, -0.1, this.pz + 0.85);
     if (pvis) {
-      const bw = 48;
-      const bh = 6;
+      const bw = isNarrowView ? 38 : 48;
+      const bh = isNarrowView ? 5 : 6;
       ctx.fillStyle = 'rgba(12, 15, 20, 0.85)';
       ctx.fillRect(psx - bw / 2 - 1, psy - 1, bw + 2, bh + 2);
       const ratio = Math.max(0, Math.min(1, this.hp / Math.max(1, this.maxHp)));
@@ -4606,8 +4643,8 @@ export class ZombieGameEngine3D {
       const barY = z.kind === 'boss' ? 4.4 : z.kind === 'brute' ? 2.8 : 2.1;
       const [sx, sy, vis] = project(z.x, barY, z.z);
       if (vis && sx >= -20 && sx <= w + 20 && sy >= -20 && sy <= h + 20) {
-        const bw = z.kind === 'boss' ? 78 : z.kind === 'brute' ? 42 : 28;
-        const bh = z.kind === 'boss' ? 7 : 4.5;
+        const bw = z.kind === 'boss' ? (isNarrowView ? 66 : 78) : z.kind === 'brute' ? (isNarrowView ? 34 : 42) : (isNarrowView ? 22 : 28);
+        const bh = z.kind === 'boss' ? (isNarrowView ? 6 : 7) : (isNarrowView ? 4 : 4.5);
         ctx.fillStyle = 'rgba(12, 15, 20, 0.82)';
         ctx.fillRect(sx - bw / 2 - 1, sy - bh / 2 - 1, bw + 2, bh + 2);
         ctx.fillStyle = z.kind === 'boss' ? '#E5A93C' : '#DC2626';
@@ -4701,7 +4738,9 @@ export class ZombieGameEngine3D {
         const alpha = Math.min(1, (f.life / f.maxLife) * 2.2);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.font = f.crit ? '900 18px var(--font-mono), sans-serif' : '700 13px var(--font-mono), sans-serif';
+        ctx.font = f.crit
+          ? `900 ${isNarrowView ? 15 : 18}px var(--font-mono), sans-serif`
+          : `700 ${isNarrowView ? 11 : 13}px var(--font-mono), sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.strokeStyle = 'rgba(0,0,0,0.88)';
@@ -5026,14 +5065,17 @@ export class ZombieGameEngine3D {
     const sx = this.mode === 'combat' ? (Math.random() - 0.5) * this.shakeMag : 0;
     const sz = this.mode === 'combat' ? (Math.random() - 0.5) * this.shakeMag : 0;
 
-    // Centered Hero Lobby framing (widens slightly when Co-op squadmates stand beside you!)
+    // Aspect-adaptive camera rig: keeps desktop landscape identical (pf = 0),
+    // while pulling higher/farther with wider vFOV on narrow portrait screens (~2.2x wider horizontal view).
+    const pf = this.portraitFactor;
+    const clampedPf = Math.min(1, pf);
     const hasSquad = this.lobbyPeerRigs.length > 0;
     const lobbyCamX = 0;
-    const lobbyCamY = hasSquad ? 2.75 : 2.4;
-    const lobbyCamZ = hasSquad ? 6.8 : 5.2;
+    const lobbyCamY = (hasSquad ? 2.75 : 2.4) + clampedPf * (hasSquad ? 0.85 : 0.35);
+    const lobbyCamZ = (hasSquad ? 6.8 : 5.2) + pf * (hasSquad ? 3.8 : 1.4);
     const combatCamX = this.camX + sx;
-    const combatCamY = 20.5;
-    const combatCamZ = this.camZ + 17.5 + sz;
+    const combatCamY = 20.5 + pf * 15.5;
+    const combatCamZ = this.camZ + 17.5 + pf * 7.5 + sz;
 
     this.camera.position.set(
       THREE.MathUtils.lerp(lobbyCamX, combatCamX, ease),
@@ -5046,7 +5088,7 @@ export class ZombieGameEngine3D {
       THREE.MathUtils.lerp(0, this.camZ + sz * 0.4, ease),
     );
 
-    this.keyLight.position.set(this.camX + 18, 26, this.camZ + 15);
+    this.keyLight.position.set(this.camX + 18, 26 + clampedPf * 6, this.camZ + 15);
     this.keyLight.target.position.set(this.camX, 0, this.camZ);
 
     this.renderer.render(this.scene, this.camera);
