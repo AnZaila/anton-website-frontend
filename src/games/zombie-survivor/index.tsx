@@ -126,6 +126,9 @@ const INITIAL_HUD: HudSnapshot = {
   bossEnraged: false,
   dashCd: 0,
   dashMaxCd: 3.2,
+  outfit: 'agent',
+  ultCharge: 50,
+  ultActiveTimer: 0,
   shieldActive: false,
   supplyProgress: 0,
   difficulty: 'normal',
@@ -162,7 +165,9 @@ export default function ZombieSurvivorGame() {
   const [checkpoint, setCheckpoint] = useState<ZombieRunCheckpoint | null>(() => loadZombieCheckpoint());
   const [settings, setSettings] = useState<ZombieGraphicsSettings>(() => loadZombieSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [nativeFullscreen, setNativeFullscreen] = useState(false);
+  const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
+  const isFullscreen = nativeFullscreen || pseudoFullscreen;
   const [freeView, setFreeView] = useState(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [levelChoices, setLevelChoices] = useState<RunSkillSpec[]>([]);
@@ -748,6 +753,11 @@ export default function ZombieSurvivorGame() {
           engineRef.current?.triggerDash();
           return;
         }
+        if (k === 'f' || k === 'r') {
+          e.preventDefault();
+          engineRef.current?.triggerUltimate();
+          return;
+        }
       }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         engineRef.current?.setKey(k, true);
@@ -760,6 +770,10 @@ export default function ZombieSurvivorGame() {
         }
         if (phaseRef.current === 'hangar' && activePanel) {
           setActivePanel(null);
+          return;
+        }
+        if (phaseRef.current === 'hangar' && pseudoFullscreen) {
+          setPseudoFullscreen(false);
           return;
         }
         if (phaseRef.current === 'playing') {
@@ -787,22 +801,106 @@ export default function ZombieSurvivorGame() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [activePanel, chooseSkill, closeSettings, levelChoices, saveAndPause, settingsOpen]);
+  }, [activePanel, chooseSkill, closeSettings, levelChoices, pseudoFullscreen, saveAndPause, settingsOpen]);
 
   useEffect(() => {
-    const onFs = () => setIsFullscreen(document.fullscreenElement === stageWrapRef.current);
+    type WebkitDoc = Document & { webkitFullscreenElement?: Element | null };
+    const getFsEl = () => document.fullscreenElement ?? (document as WebkitDoc).webkitFullscreenElement ?? null;
+    const onFs = () => {
+      const active = getFsEl() === stageWrapRef.current;
+      setNativeFullscreen(active);
+      if (active) setPseudoFullscreen(false);
+    };
     document.addEventListener('fullscreenchange', onFs);
-    return () => document.removeEventListener('fullscreenchange', onFs);
+    document.addEventListener('webkitfullscreenchange', onFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      document.removeEventListener('webkitfullscreenchange', onFs);
+    };
   }, []);
 
+  // Lock page scroll & sync 3D canvas viewport when iOS / Safari immersive pseudo-fullscreen is active
+  useEffect(() => {
+    if (!pseudoFullscreen) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
+    window.scrollTo(0, 1);
+
+    const syncSize = () => {
+      const wrap = stageWrapRef.current;
+      if (wrap) engineRef.current?.resize(wrap.clientWidth, wrap.clientHeight);
+    };
+    const raf = window.requestAnimationFrame(syncSize);
+    window.addEventListener('resize', syncSize);
+    window.visualViewport?.addEventListener('resize', syncSize);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', syncSize);
+      window.visualViewport?.removeEventListener('resize', syncSize);
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+      window.requestAnimationFrame(syncSize);
+    };
+  }, [pseudoFullscreen]);
+
   const toggleFullscreen = async () => {
-    if (!stageWrapRef.current) return;
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await stageWrapRef.current.requestFullscreen();
-    } catch {
-      /* ignore */
+    const el = stageWrapRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    if (!el) return;
+
+    type WebkitDoc = Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+      webkitFullscreenEnabled?: boolean;
+    };
+    const doc = document as WebkitDoc;
+    const getFsEl = () => doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+
+    // 1. Exit active pseudo-fullscreen (iPhone / iOS / WeChat immersive mode)
+    if (pseudoFullscreen) {
+      setPseudoFullscreen(false);
+      playArcadeSound('click');
+      return;
     }
+
+    // 2. Exit active native / WebKit fullscreen
+    if (getFsEl()) {
+      try {
+        if (doc.exitFullscreen) await doc.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await Promise.resolve(doc.webkitExitFullscreen());
+      } catch {
+        /* ignore */
+      }
+      setNativeFullscreen(false);
+      playArcadeSound('click');
+      return;
+    }
+
+    // 3. Try native / Safari webkit Fullscreen API when supported; otherwise fall back to iOS immersive fullscreen!
+    const nativeEnabled = doc.fullscreenEnabled ?? doc.webkitFullscreenEnabled ?? true;
+    const reqFn = el.requestFullscreen ?? el.webkitRequestFullscreen;
+    if (nativeEnabled && typeof reqFn === 'function') {
+      try {
+        await Promise.resolve(reqFn.call(el));
+        // Safari/iPadOS sometimes resolves without entering fullscreen on non-video elements -> verify & fallback
+        window.setTimeout(() => {
+          if (!getFsEl()) setPseudoFullscreen(true);
+        }, 140);
+        playArcadeSound('click');
+        return;
+      } catch {
+        // Fall through to viewport-locked immersive fullscreen
+      }
+    }
+
+    setPseudoFullscreen(true);
+    playArcadeSound('click');
   };
 
   const toCanvasXY = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -960,10 +1058,12 @@ export default function ZombieSurvivorGame() {
     <Box
       ref={stageWrapRef}
       sx={{
-        position: 'relative',
-        width: '100%',
+        position: pseudoFullscreen ? 'fixed' : 'relative',
+        inset: pseudoFullscreen ? 0 : undefined,
+        zIndex: pseudoFullscreen ? 1400 : undefined,
+        width: pseudoFullscreen ? '100vw' : '100%',
         maxWidth: isFullscreen ? 'none' : 1340,
-        mx: 'auto',
+        mx: pseudoFullscreen ? 0 : 'auto',
         height: isFullscreen ? '100dvh' : { xs: 'calc(100dvh - 104px)', md: 'min(82vh, 760px)' },
         minHeight: isFullscreen ? '100dvh' : { xs: 460, md: 610 },
         borderRadius: isFullscreen ? 0 : { xs: 1, sm: 1.5 },
@@ -1261,6 +1361,7 @@ export default function ZombieSurvivorGame() {
               <Tooltip title={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}>
                 <IconButton
                   size="small"
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => void toggleFullscreen()}
                   aria-label={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}
                   sx={iconBtnSx}
@@ -1961,9 +2062,25 @@ export default function ZombieSurvivorGame() {
                               {equipped ? (isEn ? 'On' : '已穿戴') : unlocked ? '' : `${o.cost}G`}
                             </Typography>
                           </Stack>
-                          <Typography sx={{ fontSize: '0.7rem', color: '#D1D5DB' }}>
+                          <Typography sx={{ fontSize: '0.7rem', color: '#D1D5DB', mb: 0.45 }}>
                             {isEn ? o.bonusTextEn : o.bonusTextZh}
                           </Typography>
+                          <Box
+                            sx={{
+                              px: 0.7,
+                              py: 0.4,
+                              borderRadius: 0.75,
+                              bgcolor: 'rgba(15, 23, 42, 0.7)',
+                              borderLeft: `2.5px solid ${o.ultColor}`,
+                            }}
+                          >
+                            <Typography sx={{ fontSize: '0.66rem', fontWeight: 800, color: o.ultColor, lineHeight: 1.25 }}>
+                              ★ {isEn ? o.ultNameEn : o.ultNameZh}
+                            </Typography>
+                            <Typography sx={{ fontSize: '0.62rem', color: '#9CA3AF', lineHeight: 1.3 }}>
+                              {isEn ? o.ultDescEn : o.ultDescZh}
+                            </Typography>
+                          </Box>
                         </Box>
                       );
                     })}
@@ -2485,6 +2602,7 @@ export default function ZombieSurvivorGame() {
             <Tooltip title={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}>
               <IconButton
                 size="small"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => void toggleFullscreen()}
                 aria-label={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}
                 sx={iconBtnSx}
@@ -2548,6 +2666,134 @@ export default function ZombieSurvivorGame() {
               />
             </Box>
           </Box>
+
+          {/* Bottom-Right Arc: Multi-Touch Circular Ultimate Skill Button (Time 40% + XP Pickups 60%) */}
+          {!hud.downed && phase === 'playing'
+            ? (() => {
+                const ultOutfit = OUTFIT_MAP[hud.outfit] ?? activeOutfit;
+                const ultReady = hud.ultCharge >= 100 && hud.ultActiveTimer <= 0;
+                const ultActive = hud.ultActiveTimer > 0;
+                const ringR = 28;
+                const ringCirc = 2 * Math.PI * ringR;
+                const pct = ultActive ? 100 : Math.max(0, Math.min(100, hud.ultCharge));
+                const dashOff = ringCirc * (1 - pct / 100);
+                return (
+                  <Box
+                    role="button"
+                    tabIndex={0}
+                    aria-label={isEn ? ultOutfit.ultNameEn : ultOutfit.ultNameZh}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      engineRef.current?.triggerUltimate();
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') engineRef.current?.triggerUltimate();
+                    }}
+                    sx={{
+                      position: 'absolute',
+                      right: { xs: 14, sm: 110 },
+                      bottom: { xs: 88, sm: 12 },
+                      zIndex: 14,
+                      width: { xs: 66, sm: 68 },
+                      height: { xs: 66, sm: 68 },
+                      borderRadius: '50%',
+                      bgcolor: ultReady
+                        ? 'rgba(30, 24, 14, 0.92)'
+                        : ultActive
+                          ? 'rgba(20, 32, 48, 0.92)'
+                          : HUD_BG,
+                      cursor: ultReady ? 'pointer' : 'default',
+                      userSelect: 'none',
+                      touchAction: 'none',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      boxShadow: ultReady
+                        ? `0 0 22px ${ultOutfit.ultColor}99, inset 0 0 12px ${ultOutfit.ultColor}44`
+                        : ultActive
+                          ? `0 0 18px ${ultOutfit.ultColor}88`
+                          : '0 4px 12px rgba(0,0,0,0.45)',
+                      animation: ultReady ? 'zombieUltPulse 1.3s ease-in-out infinite' : 'none',
+                      '@keyframes zombieUltPulse': {
+                        '0%, 100%': { transform: 'scale(1)' },
+                        '50%': { transform: 'scale(1.06)' },
+                      },
+                      '&:active': ultReady ? { transform: 'scale(0.92)' } : undefined,
+                    }}
+                  >
+                    <svg
+                      viewBox="0 0 64 64"
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        width: '100%',
+                        height: '100%',
+                        transform: 'rotate(-90deg)',
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      <circle cx="32" cy="32" r={ringR} fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="4" />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={ringR}
+                        fill="none"
+                        stroke={ultReady ? ACCENT : ultOutfit.ultColor}
+                        strokeWidth="4.2"
+                        strokeLinecap="round"
+                        strokeDasharray={ringCirc}
+                        strokeDashoffset={dashOff}
+                        style={{ transition: 'stroke-dashoffset 0.14s linear' }}
+                      />
+                    </svg>
+
+                    <Typography
+                      sx={{
+                        position: 'relative',
+                        zIndex: 1,
+                        fontWeight: 900,
+                        fontSize: ultReady ? { xs: '0.72rem', sm: '0.72rem' } : { xs: '0.76rem', sm: '0.76rem' },
+                        color: ultReady ? '#FDE68A' : ultActive ? ultOutfit.ultColor : '#CBD5E1',
+                        lineHeight: 1.1,
+                        textAlign: 'center',
+                        px: 0.5,
+                      }}
+                    >
+                      {ultActive
+                        ? `${hud.ultActiveTimer.toFixed(1)}s`
+                        : ultReady
+                          ? isEn
+                            ? 'ULT'
+                            : '超技'
+                          : `${hud.ultCharge}%`}
+                    </Typography>
+                    <Typography
+                      noWrap
+                      sx={{
+                        position: 'relative',
+                        zIndex: 1,
+                        maxWidth: 52,
+                        fontFamily: ultReady ? 'inherit' : 'var(--font-mono)',
+                        fontSize: '0.52rem',
+                        fontWeight: 700,
+                        color: ultReady ? ultOutfit.ultColor : '#9CA3AF',
+                        lineHeight: 1.15,
+                      }}
+                    >
+                      {ultReady
+                        ? isEn
+                          ? '[F] CAST'
+                          : (ultOutfit.ultNameZh.slice(0, 4))
+                        : isEn
+                          ? 'F · ULT'
+                          : 'F · 蓄能'}
+                    </Typography>
+                  </Box>
+                );
+              })()
+            : null}
 
           {/* Bottom-Right: Multi-Touch Ergonomic Tactical Dash Button (Independent Right-Thumb Tap while Left-Thumb Steers!) */}
           {!hud.downed && phase === 'playing' ? (

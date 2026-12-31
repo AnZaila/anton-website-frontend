@@ -66,6 +66,11 @@ export type OutfitSpec = {
   visor: string;
   bonusTextZh: string;
   bonusTextEn: string;
+  ultNameZh: string;
+  ultNameEn: string;
+  ultDescZh: string;
+  ultDescEn: string;
+  ultColor: string;
   bonus: {
     hp?: number;
     speed?: number;
@@ -214,6 +219,7 @@ export type ZombieRunCheckpoint = {
   xpNext: number;
   hp: number;
   maxHp: number;
+  ultCharge?: number;
   skills: Partial<Record<RunSkillId, number>>;
 };
 
@@ -404,6 +410,11 @@ export const OUTFITS: OutfitSpec[] = [
     visor: '#22D3EE',
     bonusTextZh: '全属性均衡',
     bonusTextEn: 'Balanced stats',
+    ultNameZh: '天基核脉冲',
+    ultNameEn: 'Orbital Barrage',
+    ultDescZh: '召唤 5 道连续轨道天基激光锁定高威胁目标轰炸并清除周边敌弹',
+    ultDescEn: 'Calls 5 staggered orbital sky beams on top threats & clears enemy shots',
+    ultColor: '#38BDF8',
     bonus: {},
   },
   {
@@ -420,6 +431,11 @@ export const OUTFITS: OutfitSpec[] = [
     visor: '#86EFAC',
     bonusTextZh: '生命上限 +25',
     bonusTextEn: 'Max HP +25',
+    ultNameZh: '绝对零度领域',
+    ultNameEn: 'Absolute Zero',
+    ultDescZh: '展开 11m 巨型冰刺寒霜穹顶，深度冰冻范围丧尸 5.2s 并附带 45% 易伤',
+    ultDescEn: 'Unleashes an 11m frost dome freezing zombies for 5.2s with +45% brittle',
+    ultColor: '#7DD3FC',
     bonus: { hp: 25 },
   },
   {
@@ -436,6 +452,11 @@ export const OUTFITS: OutfitSpec[] = [
     visor: '#FEF3C7',
     bonusTextZh: '暴击率 +12%',
     bonusTextEn: 'Crit Chance +12%',
+    ultNameZh: '午时死神齐射',
+    ultNameEn: 'High Noon',
+    ultDescZh: '4 秒狂热暴击态：100% 暴击、射速 ×2.4、穿透 +4，火力全开倾泻',
+    ultDescEn: '4s overdrive: 100% crit, 2.4x fire rate & +4 bullet pierce',
+    ultColor: '#F97316',
     bonus: { crit: 0.12 },
   },
   {
@@ -452,6 +473,11 @@ export const OUTFITS: OutfitSpec[] = [
     visor: '#F472B6',
     bonusTextZh: '移速 +16%',
     bonusTextEn: 'Move Speed +16%',
+    ultNameZh: '雷霆影刃乱舞',
+    ultNameEn: 'Thunder Slash',
+    ultDescZh: '无敌穿梭 5 段高速雷电影斩，在尸群间闪现暴击并留下霓虹电弧',
+    ultDescEn: 'Invulnerable 5-dash neon lightning omni-slash across nearby zombies',
+    ultColor: '#EC4899',
     bonus: { speed: 0.16 },
   },
   {
@@ -468,6 +494,11 @@ export const OUTFITS: OutfitSpec[] = [
     visor: '#FBBF24',
     bonusTextZh: '生命 +40 · 伤害 +10%',
     bonusTextEn: 'HP +40 · DMG +10%',
+    ultNameZh: '堡垒神盾震击',
+    ultNameEn: 'Aegis Shockwave',
+    ultDescZh: '立即回复 35% 生命 + 6 秒强化护盾，并释放 11m 震荡波击飞尸群清弹幕',
+    ultDescEn: 'Heals 35% HP, grants 6s Aegis shield & 11m knockback shockwave',
+    ultColor: '#F59E0B',
     bonus: { hp: 40, damage: 0.1 },
   },
   {
@@ -484,6 +515,11 @@ export const OUTFITS: OutfitSpec[] = [
     visor: '#38BDF8',
     bonusTextZh: '伤害 +18% · 吸取 +35%',
     bonusTextEn: 'DMG +18% · Magnet +35%',
+    ultNameZh: '地狱火地毯空袭',
+    ultNameEn: 'Hellfire Carpet',
+    ultDescZh: '呼叫轨道轰炸机投下 8 枚连环集束等离子弹，引发 3D 连环火海大爆炸',
+    ultDescEn: 'Calls 8 staggered cluster bombs triggering 3D explosions & fire pools',
+    ultColor: '#FB923C',
     bonus: { damage: 0.18, pickup: 0.35 },
   },
 ];

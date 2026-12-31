@@ -984,3 +984,52 @@ export function unlockZombieBgm() {
 export function stopZombieBgm() {
   syncZombieBgm('off', false, false);
 }
+
+/** Dramatic power-surge bass drop + harmonic chord when activating an Ultimate ability! */
+export function playUltimateSound(kind: 'orbital' | 'cryo' | 'overdrive' | 'slash' | 'aegis' | 'carpet' = 'orbital') {
+  if (throttled('ult', 220)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  // Sub-bass impact boom
+  const sub = ctx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(kind === 'cryo' ? 190 : 140, now);
+  sub.frequency.exponentialRampToValueAtTime(32, now + 0.55);
+  const sg = ctx.createGain();
+  sg.gain.setValueAtTime(0.36, now);
+  sg.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+  sub.connect(sg).connect(ctx.destination);
+  sub.start(now);
+  sub.stop(now + 0.6);
+
+  // Signature harmonic fanfare / power sweep
+  const notes =
+    kind === 'cryo'
+      ? [659, 987, 1318]
+      : kind === 'slash'
+        ? [523, 784, 1568]
+        : kind === 'overdrive'
+          ? [330, 494, 659]
+          : kind === 'aegis'
+            ? [262, 392, 523]
+            : [294, 440, 880];
+  notes.forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = kind === 'slash' || kind === 'overdrive' ? 'sawtooth' : 'triangle';
+    const t0 = now + idx * 0.055;
+    osc.frequency.setValueAtTime(freq, t0);
+    osc.frequency.exponentialRampToValueAtTime(freq * (kind === 'carpet' ? 0.82 : 1.15), t0 + 0.36);
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.value = 2400;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t0);
+    g.gain.linearRampToValueAtTime(0.13, t0 + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.42);
+    osc.connect(flt).connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.44);
+  });
+}
