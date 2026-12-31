@@ -14,6 +14,13 @@ import {
   getSandbagTexture,
   getSidewalkTexture,
 } from './TextureFactory';
+import {
+  buildOfficialBench3D,
+  buildOfficialHydrant3D,
+  buildOfficialStreetTree3D,
+  buildOfficialTrafficLight3D,
+  buildOfficialTrashcan3D,
+} from './ThreeOfficialAssets';
 
 export type StaticObstacle = {
   x: number;
@@ -603,11 +610,11 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
   const grassMat = new THREE.MeshStandardMaterial({ map: getGrassTexture(), roughness: 0.94, metalness: 0.02 });
   const curbMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.85 });
 
-  // 4 Inner City Block Sidewalk Plazas (centered at ±27, size 32x32 -> leaves 22m wide central avenues & ring road at ±46!)
+  // 4 Inner City Block Sidewalk Plazas (low 0.05m curb height so ground VFX & pickups never clip underneath!)
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(31, 0.14, 31), sidewalkMat);
-      pad.position.set(sx * 26.5, 0.07, sz * 26.5);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(31, 0.05, 31), sidewalkMat);
+      pad.position.set(sx * 26.5, 0.025, sz * 26.5);
       pad.receiveShadow = true;
       group.add(pad);
 
@@ -616,12 +623,12 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
       const lz = sz * 22.5;
       const lw = 15;
       const ld = 15;
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(lw + 0.6, 0.22, ld + 0.6), curbMat);
-      curb.position.set(lx, 0.11, lz);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(lw + 0.6, 0.08, ld + 0.6), curbMat);
+      curb.position.set(lx, 0.04, lz);
       curb.receiveShadow = true;
       group.add(curb);
-      const lawn = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.26, ld), grassMat);
-      lawn.position.set(lx, 0.13, lz);
+      const lawn = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.09, ld), grassMat);
+      lawn.position.set(lx, 0.045, lz);
       lawn.receiveShadow = true;
       group.add(lawn);
       grassZones.push({ x: lx, z: lz, w: lw, d: ld });
@@ -631,12 +638,12 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
       const oz = sz * 61.5;
       const ow = 22;
       const od = 22;
-      const oCurb = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.7, 0.2, od + 0.7), curbMat);
-      oCurb.position.set(ox, 0.1, oz);
+      const oCurb = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.7, 0.08, od + 0.7), curbMat);
+      oCurb.position.set(ox, 0.04, oz);
       oCurb.receiveShadow = true;
       group.add(oCurb);
-      const oLawn = new THREE.Mesh(new THREE.BoxGeometry(ow, 0.24, od), grassMat);
-      oLawn.position.set(ox, 0.12, oz);
+      const oLawn = new THREE.Mesh(new THREE.BoxGeometry(ow, 0.09, od), grassMat);
+      oLawn.position.set(ox, 0.045, oz);
       oLawn.receiveShadow = true;
       group.add(oLawn);
       grassZones.push({ x: ox, z: oz, w: ow, d: od });
@@ -651,12 +658,12 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     [63, 0, 15, 44],
   ];
   for (const [gx, gz, gw, gd] of edgeLawns) {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(gw + 0.6, 0.2, gd + 0.6), curbMat);
-    curb.position.set(gx, 0.1, gz);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(gw + 0.6, 0.08, gd + 0.6), curbMat);
+    curb.position.set(gx, 0.04, gz);
     curb.receiveShadow = true;
     group.add(curb);
-    const lawn = new THREE.Mesh(new THREE.BoxGeometry(gw, 0.24, gd), grassMat);
-    lawn.position.set(gx, 0.12, gz);
+    const lawn = new THREE.Mesh(new THREE.BoxGeometry(gw, 0.09, gd), grassMat);
+    lawn.position.set(gx, 0.045, gz);
     lawn.receiveShadow = true;
     group.add(lawn);
     grassZones.push({ x: gx, z: gz, w: gw, d: gd });
@@ -758,7 +765,7 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
   ];
   for (const b of buildingSpecs) {
     const bldg = buildSmallBuilding3D(b.w, b.h, b.d, b.wall, b.awning, b.sign, b.lit);
-    bldg.position.set(b.x, 0.14, b.z);
+    bldg.position.set(b.x, 0.05, b.z);
     bldg.rotation.y = b.rotY;
     group.add(bldg);
     const swap = Math.abs(Math.sin(b.rotY)) > 0.7;
@@ -780,7 +787,7 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
   ];
   for (const [bx, bz, rot] of shelterSpots) {
     const sh = buildBusShelter3D();
-    sh.position.set(bx, 0.14, bz);
+    sh.position.set(bx, 0.05, bz);
     sh.rotation.y = rot;
     group.add(sh);
     const swap = Math.abs(Math.sin(rot)) > 0.7;
@@ -843,7 +850,7 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
   ];
   bushSpots.forEach(([bx, bz, sc], idx) => {
     const bush = buildBush3D(idx + 3);
-    bush.position.set(bx, 0.22, bz);
+    bush.position.set(bx, 0.08, bz);
     bush.scale.setScalar(sc);
     group.add(bush);
     obstacles.push({ x: bx, z: bz, hx: 0.72 * sc, hz: 0.72 * sc, kind: 'prop' });
@@ -923,7 +930,7 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
   ];
   treeSpots.forEach(([tx, tz, sc], idx) => {
     const tree = buildDeadTree3D(idx + 11);
-    tree.position.set(tx, 0.22, tz);
+    tree.position.set(tx, 0.08, tz);
     tree.scale.setScalar(sc);
     group.add(tree);
     obstacles.push({ x: tx, z: tz, hx: 0.45 * sc, hz: 0.45 * sc, kind: 'prop' });
@@ -1021,6 +1028,117 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     const cone = buildTrafficCone3D();
     cone.position.set(kx, 0, kz);
     group.add(cone);
+  }
+
+  // 10b. Official Three.js City Scene Props (StreetTrees, TrafficLights, Benches, Hydrants, Trashcans!)
+  // 4 NYC Cantilever Traffic Lights framing the central intersection
+  const trafficSpots: [number, number, number][] = [
+    [-11.4, -11.4, 0],
+    [11.4, 11.4, Math.PI],
+    [-11.4, 11.4, Math.PI / 2],
+    [11.4, -11.4, -Math.PI / 2],
+  ];
+  for (const [tx, tz, rot] of trafficSpots) {
+    const tl = buildOfficialTrafficLight3D();
+    tl.position.set(tx, 0.14, tz);
+    tl.rotation.y = rot;
+    group.add(tl);
+    obstacles.push({ x: tx, z: tz, hx: 0.35, hz: 0.35, kind: 'prop' });
+  }
+
+  // 16 Lush Official Three.js Street Trees with cast-iron pit grates along park boulevards
+  const lushTreeSpots: [number, number, number][] = [
+    [-19, -12.2, 0.96],
+    [19, -12.2, 1.02],
+    [-19, 12.2, 1.0],
+    [19, 12.2, 0.94],
+    [-12.2, -29, 1.04],
+    [12.2, -29, 0.98],
+    [-12.2, 29, 0.95],
+    [12.2, 29, 1.05],
+    [-53, -40, 1.12],
+    [53, -40, 1.08],
+    [-53, 40, 1.1],
+    [53, 40, 1.14],
+    [-38, -55, 1.08],
+    [38, -55, 1.12],
+    [-38, 55, 1.06],
+    [38, 55, 1.1],
+  ];
+  for (const [lx, lz, sc] of lushTreeSpots) {
+    const st = buildOfficialStreetTree3D();
+    st.position.set(lx, 0.14, lz);
+    st.scale.setScalar(sc);
+    st.rotation.y = (lx * 1.7 + lz * 2.3) % (Math.PI * 2);
+    group.add(st);
+    obstacles.push({ x: lx, z: lz, hx: 0.42 * sc, hz: 0.42 * sc, kind: 'prop' });
+  }
+
+  // 12 Official Three.js Slatted Timber Park Benches around the 4 urban park lawns
+  const benchSpots: [number, number, number][] = [
+    [-22.5, -13.9, 0],
+    [-13.9, -22.5, Math.PI / 2],
+    [22.5, -13.9, 0],
+    [13.9, -22.5, -Math.PI / 2],
+    [-22.5, 13.9, Math.PI],
+    [-13.9, 22.5, Math.PI / 2],
+    [22.5, 13.9, Math.PI],
+    [13.9, 22.5, -Math.PI / 2],
+    [-52, -12, Math.PI / 2],
+    [52, 12, -Math.PI / 2],
+    [-12, -55, 0],
+    [12, 55, Math.PI],
+  ];
+  for (const [bx, bz, rot] of benchSpots) {
+    const bench = buildOfficialBench3D();
+    bench.position.set(bx, 0.14, bz);
+    bench.rotation.y = rot;
+    group.add(bench);
+    const swap = Math.abs(Math.sin(rot)) > 0.7;
+    obstacles.push({ x: bx, z: bz, hx: swap ? 0.35 : 0.92, hz: swap ? 0.92 : 0.35, kind: 'prop' });
+  }
+
+  // 12 Official Three.js Cast-Iron Fire Hydrants & 12 Wire-Mesh Street Trashcans along curbs
+  const hydrantSpots: [number, number][] = [
+    [-11.8, -16],
+    [11.8, -16],
+    [-11.8, 16],
+    [11.8, 16],
+    [-29, -11.5],
+    [29, -11.5],
+    [-29, 11.5],
+    [29, 11.5],
+    [-42, -26],
+    [42, 26],
+    [-26, 42],
+    [26, -42],
+  ];
+  for (const [hx, hz] of hydrantSpots) {
+    const hy = buildOfficialHydrant3D();
+    hy.position.set(hx, 0.14, hz);
+    group.add(hy);
+    obstacles.push({ x: hx, z: hz, hx: 0.25, hz: 0.25, kind: 'prop' });
+  }
+
+  const trashSpots: [number, number][] = [
+    [-12.5, -19.5],
+    [12.5, 19.5],
+    [-19.5, 12.5],
+    [19.5, -12.5],
+    [-30, -32],
+    [30, -32],
+    [-30, 32],
+    [30, 32],
+    [-13.5, -32.5],
+    [13.5, 32.5],
+    [-32.5, 13.5],
+    [32.5, -13.5],
+  ];
+  for (const [tx, tz] of trashSpots) {
+    const tc = buildOfficialTrashcan3D();
+    tc.position.set(tx, 0.14, tz);
+    group.add(tc);
+    obstacles.push({ x: tx, z: tz, hx: 0.34, hz: 0.34, kind: 'prop' });
   }
 
   // 11. 16 Interactive Shootable Explosive Red Fuel Barrels!

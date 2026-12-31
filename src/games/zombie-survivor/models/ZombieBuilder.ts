@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { getContactShadowTexture, getZombieFaceTexture } from './TextureFactory';
+import { cloneOfficialRobotBoss, isOfficialRobotBossReady, type OfficialRobotBossClone } from './ThreeOfficialAssets';
 
 export type ZombieKind = 'walker' | 'runner' | 'brute' | 'bloater' | 'boss';
 
@@ -19,6 +20,7 @@ export type ZombieRig3D = {
   bossAuraRing?: THREE.Mesh;
   bossCore?: THREE.Mesh;
   bossEmitter?: THREE.Mesh;
+  officialBoss?: OfficialRobotBossClone;
 };
 
 // Shared cached geometries across ALL zombies (ZERO per-spawn GPU buffer leaks!)
@@ -138,7 +140,7 @@ const zombiePool: Record<ZombieKind, ZombieRig3D[]> = {
 /** Acquires a pooled 3D zombie rig (or builds one reusing shared geometries & materials). */
 export function acquireZombieRig3D(kind: ZombieKind): ZombieRig3D {
   const pooled = zombiePool[kind].pop();
-  if (pooled) {
+  if (pooled && (kind !== 'boss' || pooled.officialBoss || !isOfficialRobotBossReady())) {
     pooled.root.visible = true;
     pooled.body.position.set(0, 0, 0);
     pooled.body.rotation.set(0, 0, 0);
@@ -175,6 +177,59 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.y = 0.028;
   root.add(contactShadow);
+
+  // Official Three.js RobotExpressive.glb reskinned as Towering Crimson-Obsidian Mech Boss!
+  if (kind === 'boss') {
+    const officialBoss = cloneOfficialRobotBoss();
+    if (officialBoss) {
+      contactShadow.scale.setScalar(2.6);
+      body.add(officialBoss.root);
+
+      if (!sharedBossRingMat) {
+        sharedBossRingMat = new THREE.MeshBasicMaterial({
+          color: '#EF4444',
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+        });
+        sharedBossAuraMat = new THREE.MeshBasicMaterial({
+          color: '#DC2626',
+          transparent: true,
+          opacity: 0.52,
+          side: THREE.DoubleSide,
+        });
+      }
+
+      const bossAuraRing = new THREE.Mesh(geoBossAura, sharedBossAuraMat!);
+      bossAuraRing.rotation.x = -Math.PI / 2;
+      bossAuraRing.position.y = 0.05;
+      bossAuraRing.scale.setScalar(2.1);
+      root.add(bossAuraRing);
+
+      const telegraphRing = new THREE.Mesh(geoBossRing, sharedBossRingMat!);
+      telegraphRing.rotation.x = -Math.PI / 2;
+      telegraphRing.position.y = 0.07;
+      telegraphRing.scale.setScalar(2.2);
+      telegraphRing.visible = false;
+      root.add(telegraphRing);
+
+      const flashTargets = officialBoss.meshes.map((mesh) => ({ mesh, baseMat: mesh.material }));
+      return {
+        kind,
+        root,
+        body,
+        leftLeg: new THREE.Group(),
+        rightLeg: new THREE.Group(),
+        leftArm: new THREE.Group(),
+        rightArm: new THREE.Group(),
+        flashTargets,
+        flashing: false,
+        telegraphRing,
+        bossAuraRing,
+        officialBoss,
+      };
+    }
+  }
 
   const scaleMap: Record<ZombieKind, number> = {
     walker: 0.96,
@@ -412,19 +467,35 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
 
 export function updateZombieRig3D(
   rig: ZombieRig3D,
-  opts: { time: number; walkPhase: number; hitFlash: number; hitSquash?: number; telegraph: number; enraged?: boolean },
+  opts: { time: number; dt?: number; walkPhase: number; hitFlash: number; hitSquash?: number; telegraph: number; enraged?: boolean },
 ) {
-  const stride = Math.sin(opts.walkPhase) * 0.65;
   const sq = Math.max(0, Math.min(1, opts.hitSquash ?? 0));
-  rig.leftLeg.rotation.x = stride;
-  rig.rightLeg.rotation.x = -stride;
-  rig.body.position.y = Math.abs(Math.sin(opts.walkPhase)) * 0.09;
-  rig.body.rotation.z = Math.sin(opts.walkPhase) * 0.07;
-  rig.body.rotation.x = -sq * 0.36;
-  rig.body.scale.set(1 + sq * 0.18, 1 - sq * 0.16, 1 + sq * 0.18);
+  if (rig.officialBoss) {
+    const ob = rig.officialBoss;
+    const desired: 'walk' | 'run' | 'punch' = opts.telegraph > 0 ? 'punch' : opts.enraged ? 'run' : 'walk';
+    if (desired !== ob.activeState) {
+      const prev = ob.activeState === 'run' ? ob.actions.run : ob.activeState === 'punch' ? ob.actions.punch : ob.actions.walk;
+      const next = desired === 'run' ? ob.actions.run : desired === 'punch' ? ob.actions.punch : ob.actions.walk;
+      if (next) {
+        next.reset().setEffectiveTimeScale(desired === 'run' ? 1.25 : 1.0).setEffectiveWeight(1).play();
+        if (prev && prev !== next) prev.crossFadeTo(next, 0.16, false);
+      }
+      ob.activeState = desired;
+    }
+    ob.mixer.update(Math.min(0.05, opts.dt ?? 0.016));
+    rig.body.scale.set(1 + sq * 0.08, 1 - sq * 0.07, 1 + sq * 0.08);
+  } else {
+    const stride = Math.sin(opts.walkPhase) * 0.65;
+    rig.leftLeg.rotation.x = stride;
+    rig.rightLeg.rotation.x = -stride;
+    rig.body.position.y = Math.abs(Math.sin(opts.walkPhase)) * 0.09;
+    rig.body.rotation.z = Math.sin(opts.walkPhase) * 0.07;
+    rig.body.rotation.x = -sq * 0.36;
+    rig.body.scale.set(1 + sq * 0.18, 1 - sq * 0.16, 1 + sq * 0.18);
 
-  rig.leftArm.rotation.x = Math.sin(opts.walkPhase + 0.5) * 0.18 - sq * 0.35;
-  rig.rightArm.rotation.x = -Math.sin(opts.walkPhase + 0.5) * 0.18 - sq * 0.35;
+    rig.leftArm.rotation.x = Math.sin(opts.walkPhase + 0.5) * 0.18 - sq * 0.35;
+    rig.rightArm.rotation.x = -Math.sin(opts.walkPhase + 0.5) * 0.18 - sq * 0.35;
+  }
 
   // Instant shared-material swap for hit flash (ZERO material allocations!)
   const shouldFlash = opts.hitFlash > 0;
@@ -444,7 +515,8 @@ export function updateZombieRig3D(
   if (rig.telegraphRing) {
     rig.telegraphRing.visible = opts.telegraph > 0;
     if (opts.telegraph > 0) {
-      const s = 1 + (1 - Math.min(1, opts.telegraph)) * 0.55;
+      const base = rig.officialBoss ? 2.2 : 1.0;
+      const s = base * (1 + (1 - Math.min(1, opts.telegraph)) * 0.55);
       rig.telegraphRing.scale.setScalar(s);
     }
   }
@@ -462,7 +534,8 @@ export function updateZombieRig3D(
   }
 
   if (rig.bossAuraRing) {
-    const s = (opts.enraged ? 1.18 : 1.0) + Math.sin(opts.time * (opts.enraged ? 10 : 4.5)) * 0.08;
+    const base = rig.officialBoss ? 2.1 : 1.0;
+    const s = base * ((opts.enraged ? 1.18 : 1.0) + Math.sin(opts.time * (opts.enraged ? 10 : 4.5)) * 0.08);
     rig.bossAuraRing.scale.setScalar(s);
     rig.bossAuraRing.rotation.z = opts.time * (opts.enraged ? 3.2 : 1.2);
   }

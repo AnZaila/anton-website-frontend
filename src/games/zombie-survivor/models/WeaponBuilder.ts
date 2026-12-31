@@ -638,7 +638,7 @@ export function buildSupplyDrop3D(): { root: THREE.Group; ring: THREE.Mesh; beam
     }),
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.05;
+  ring.position.y = 0.14;
   root.add(ring);
 
   return { root, ring, beam };

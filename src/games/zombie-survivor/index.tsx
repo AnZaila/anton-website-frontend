@@ -794,12 +794,15 @@ export default function ZombieSurvivorGame() {
     const engine = engineRef.current;
     if (!engine || settingsOpen) return;
     if (phaseRef.current === 'hangar') {
+      if (lobbyDragPtrIdRef.current !== -1) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       lobbyDragPtrIdRef.current = e.pointerId;
       lobbyLastXRef.current = e.clientX;
       return;
     }
     if (phaseRef.current === 'playing') {
+      // Multi-touch safety: never let a 2nd finger hijack or reset an active movement thumb!
+      if (joystickPtrIdRef.current !== -1) return;
       const { x, y } = toCanvasXY(e);
       e.currentTarget.setPointerCapture(e.pointerId);
       joystickPtrIdRef.current = e.pointerId;
@@ -923,8 +926,8 @@ export default function ZombieSurvivorGame() {
   const rankProgressPct = Math.min(100, ((progress.bestKills % 25) / 25) * 100 || (progress.bestTimeSec > 0 ? 45 : 15));
 
   const iconBtnSx = {
-    width: 34,
-    height: 34,
+    width: { xs: 30, sm: 34 },
+    height: { xs: 30, sm: 34 },
     borderRadius: '50%',
     bgcolor: 'rgba(14, 18, 26, 0.72)',
     backdropFilter: 'blur(6px)',
@@ -942,12 +945,15 @@ export default function ZombieSurvivorGame() {
         maxWidth: isFullscreen ? 'none' : 1340,
         mx: 'auto',
         height: isFullscreen ? '100dvh' : { xs: 'calc(100dvh - 104px)', md: 'min(82vh, 760px)' },
-        minHeight: isFullscreen ? '100dvh' : { xs: 560, md: 610 },
-        borderRadius: isFullscreen ? 0 : 1.5,
+        minHeight: isFullscreen ? '100dvh' : { xs: 460, md: 610 },
+        borderRadius: isFullscreen ? 0 : { xs: 1, sm: 1.5 },
         overflow: 'hidden',
         bgcolor: '#0D1016',
         border: isFullscreen ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
         userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none',
+        touchAction: 'none',
         color: '#F3F4F6',
       }}
     >
@@ -1002,16 +1008,17 @@ export default function ZombieSurvivorGame() {
               top: 0,
               left: 0,
               right: 0,
-              px: { xs: 1.25, sm: 2 },
-              py: 1.35,
+              px: { xs: 1, sm: 2 },
+              py: { xs: 1, sm: 1.35 },
               zIndex: 10,
               alignItems: 'flex-start',
               justifyContent: 'space-between',
+              gap: 0.75,
               pointerEvents: 'none',
             }}
           >
             {/* Top-Left: Back + Avatar Profile Card + Mode Toggle Chip */}
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+            <Stack direction="row" spacing={{ xs: 0.65, sm: 1 }} sx={{ alignItems: 'center', pointerEvents: 'auto', minWidth: 0 }}>
               <Tooltip title={isEn ? 'Back to Arcade' : '返回游乐场'}>
                 <IconButton component={Link} to={path('/arcade')} size="small" aria-label={isEn ? 'Back' : '返回'} sx={iconBtnSx}>
                   <ArrowBackRoundedIcon fontSize="small" />
@@ -1021,23 +1028,24 @@ export default function ZombieSurvivorGame() {
               {/* Profile Pill (Square Avatar + Rank Title + Progress Bar) */}
               <Stack
                 direction="row"
-                spacing={1}
+                spacing={{ xs: 0.75, sm: 1 }}
                 sx={{
                   alignItems: 'center',
-                  pr: 1.6,
-                  pl: 0.45,
-                  py: 0.4,
+                  pr: { xs: 1, sm: 1.6 },
+                  pl: 0.4,
+                  py: 0.35,
                   borderRadius: 1.5,
                   bgcolor: 'rgba(14, 18, 26, 0.72)',
                   backdropFilter: 'blur(8px)',
                   border: '1px solid rgba(255,255,255,0.14)',
+                  minWidth: 0,
                 }}
               >
                 <Box
                   sx={{
                     position: 'relative',
-                    width: 40,
-                    height: 40,
+                    width: { xs: 34, sm: 40 },
+                    height: { xs: 34, sm: 40 },
                     borderRadius: 1,
                     overflow: 'hidden',
                     bgcolor: activeOutfit.primary,
@@ -1048,7 +1056,7 @@ export default function ZombieSurvivorGame() {
                     flexShrink: 0,
                   }}
                 >
-                  <Typography sx={{ fontWeight: 900, fontSize: '0.92rem', color: '#FFFFFF', textShadow: '0 1px 4px rgba(0,0,0,0.7)', mb: 0.7 }}>
+                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.82rem', sm: '0.92rem' }, color: '#FFFFFF', textShadow: '0 1px 4px rgba(0,0,0,0.7)', mb: 0.65 }}>
                     {effectiveName.slice(0, 1).toUpperCase()}
                   </Typography>
                   <Box
@@ -1060,35 +1068,35 @@ export default function ZombieSurvivorGame() {
                       bgcolor: 'rgba(10, 14, 22, 0.85)',
                       textAlign: 'center',
                       fontFamily: 'var(--font-mono)',
-                      fontSize: '0.56rem',
+                      fontSize: '0.52rem',
                       fontWeight: 800,
                       color: '#F3F4F6',
-                      lineHeight: 1.35,
+                      lineHeight: 1.3,
                     }}
                   >
                     {survivorRankLv}级
                   </Box>
                 </Box>
 
-                <Box sx={{ minWidth: { xs: 92, sm: 132 } }}>
-                  <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
-                    <Typography sx={{ fontSize: '0.78rem', fontWeight: 800, color: '#F8FAFC', lineHeight: 1.15 }} noWrap>
+                <Box sx={{ minWidth: { xs: 68, sm: 132 }, maxWidth: { xs: 108, sm: 180 } }}>
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                    <Typography sx={{ fontSize: { xs: '0.72rem', sm: '0.78rem' }, fontWeight: 800, color: '#F8FAFC', lineHeight: 1.15 }} noWrap>
                       {effectiveName}
                     </Typography>
-                    <Typography sx={{ fontSize: '0.62rem', fontWeight: 800, color: ACCENT }} noWrap>
+                    <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.62rem', fontWeight: 800, color: ACCENT }} noWrap>
                       {survivorTitle}
                     </Typography>
                   </Stack>
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: '#CBD5E1', mt: 0.2 }}>
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: { xs: '0.56rem', sm: '0.62rem' }, color: '#CBD5E1', mt: 0.15 }} noWrap>
                     {progress.bestTimeSec > 0
                       ? isEn
-                        ? `BEST ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}K`
-                        : `最高 ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills} 杀`
+                        ? `${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}K`
+                        : `${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}杀`
                       : isEn
-                        ? 'ZOMBIE SURVIVOR 3D'
+                        ? 'SURVIVOR 3D'
                         : '丧尸围城 3D'}
                   </Typography>
-                  <Box sx={{ mt: 0.3, height: 3.5, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}>
+                  <Box sx={{ mt: 0.25, height: 3, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}>
                     <Box
                       sx={{
                         height: '100%',
@@ -1134,21 +1142,21 @@ export default function ZombieSurvivorGame() {
             </Stack>
 
             {/* Top-Right: Translucent Resource Pills + Minimal Utility Strip */}
-            <Stack direction="row" spacing={0.7} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+            <Stack direction="row" spacing={{ xs: 0.45, sm: 0.7 }} sx={{ alignItems: 'center', pointerEvents: 'auto', flexShrink: 0 }}>
               {/* Gold Resource Pill */}
               <Box
                 sx={{
-                  height: 30,
-                  px: 1.35,
+                  height: { xs: 28, sm: 30 },
+                  px: { xs: 0.9, sm: 1.35 },
                   borderRadius: 999,
                   bgcolor: 'rgba(14, 18, 26, 0.72)',
                   backdropFilter: 'blur(6px)',
                   border: '1px solid rgba(255,255,255,0.14)',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 0.65,
+                  gap: 0.5,
                   fontFamily: 'var(--font-mono)',
-                  fontSize: '0.78rem',
+                  fontSize: { xs: '0.72rem', sm: '0.78rem' },
                   fontWeight: 800,
                   color: '#F8FAFC',
                 }}
@@ -1218,7 +1226,7 @@ export default function ZombieSurvivorGame() {
                   size="small"
                   onClick={() => setSoundEnabled(!soundEnabled)}
                   aria-label={isEn ? 'SFX' : '音效'}
-                  sx={{ ...iconBtnSx, color: soundEnabled ? '#E5E7EB' : '#6B7280' }}
+                  sx={{ ...iconBtnSx, display: { xs: 'none', sm: 'inline-flex' }, color: soundEnabled ? '#E5E7EB' : '#6B7280' }}
                 >
                   {soundEnabled ? <VolumeUpRoundedIcon fontSize="small" /> : <VolumeOffRoundedIcon fontSize="small" />}
                 </IconButton>
@@ -1526,23 +1534,51 @@ export default function ZombieSurvivorGame() {
             </Box>
           ) : null}
 
-          {/* BOTTOM SIGNATURE AAA ANGLED ACTION DOCK */}
+          {/* MOBILE-ONLY COMPACT RESUME CHECKPOINT CHIP */}
+          {!activePanel && !room && checkpoint ? (
+            <Box
+              role="button"
+              tabIndex={0}
+              onClick={() => launchCombat({ checkpoint, difficulty: checkpoint.difficulty ?? difficulty })}
+              sx={{
+                display: { xs: 'flex', sm: 'none' },
+                position: 'absolute',
+                left: 12,
+                bottom: 132,
+                zIndex: 11,
+                px: 1.25,
+                py: 0.55,
+                borderRadius: 999,
+                bgcolor: 'rgba(22, 101, 52, 0.88)',
+                border: '1px solid rgba(74, 222, 128, 0.65)',
+                alignItems: 'center',
+                gap: 0.6,
+                cursor: 'pointer',
+              }}
+            >
+              <Typography sx={{ fontSize: '0.7rem', fontWeight: 800, color: '#ECFDF5' }}>
+                {isEn ? `Resume W${checkpoint.wave}` : `继续第 ${checkpoint.wave} 波 →`}
+              </Typography>
+            </Box>
+          ) : null}
+
+          {/* BOTTOM SIGNATURE AAA ANGLED ACTION DOCK (Responsive Desktop & Mobile!) */}
           <Box
             sx={{
               position: 'absolute',
               left: 0,
               right: 0,
               bottom: 0,
-              px: { xs: 1.25, sm: 2.25 },
-              pb: { xs: 1.25, sm: 1.6 },
-              pt: 2.5,
+              px: { xs: 1, sm: 2.25 },
+              pb: { xs: 1, sm: 1.6 },
+              pt: { xs: 1.5, sm: 2.5 },
               zIndex: 12,
               background: 'linear-gradient(0deg, rgba(10,13,20,0.92) 0%, rgba(10,13,20,0.58) 65%, rgba(10,13,20,0) 100%)',
               display: 'flex',
               flexDirection: { xs: 'column', sm: 'row' },
               alignItems: { xs: 'stretch', sm: 'flex-end' },
               justifyContent: 'space-between',
-              gap: 1.25,
+              gap: { xs: 0.75, sm: 1.25 },
               pointerEvents: 'none',
             }}
           >
@@ -1551,8 +1587,9 @@ export default function ZombieSurvivorGame() {
               direction="row"
               sx={{
                 alignItems: 'center',
+                justifyContent: { xs: 'space-around', sm: 'flex-start' },
                 pointerEvents: 'auto',
-                height: 40,
+                height: { xs: 34, sm: 40 },
                 px: 0.5,
               }}
             >
@@ -1601,9 +1638,18 @@ export default function ZombieSurvivorGame() {
             </Stack>
 
             {/* Bottom-Right: Skewed Angled Difficulty Tabs + Iconic Crimson-Red Circular Start Button */}
-            <Stack direction="row" spacing={1.1} sx={{ alignItems: 'flex-end', justifyContent: 'flex-end', pointerEvents: 'auto' }}>
+            <Stack
+              direction="row"
+              spacing={{ xs: 0.85, sm: 1.1 }}
+              sx={{
+                alignItems: 'flex-end',
+                justifyContent: { xs: 'space-between', sm: 'flex-end' },
+                pointerEvents: 'auto',
+                px: { xs: 0.5, sm: 0 },
+              }}
+            >
               {/* Skewed Parallelogram Mode / Difficulty Deck */}
-              <Stack direction="row" spacing={0.65} sx={{ alignItems: 'flex-end', pb: 0.4 }}>
+              <Stack direction="row" spacing={{ xs: 0.5, sm: 0.65 }} sx={{ alignItems: 'flex-end', pb: 0.35 }}>
                 {DIFFICULTIES.map((d) => {
                   const selected = difficulty === d.id;
                   const locked = Boolean(room) && !isHost;
@@ -1745,11 +1791,11 @@ export default function ZombieSurvivorGame() {
             <Box
               sx={{
                 position: 'absolute',
-                left: { xs: 12, sm: 20 },
-                right: { xs: 12, sm: 'auto' },
-                bottom: { xs: 112, sm: 68 },
+                left: { xs: 10, sm: 20 },
+                right: { xs: 10, sm: 'auto' },
+                bottom: { xs: 132, sm: 86 },
                 width: { xs: 'auto', sm: activePanel === 'coop' ? 430 : 540 },
-                maxHeight: { xs: '56%', sm: '66%' },
+                maxHeight: { xs: '52%', sm: '64%' },
                 zIndex: 14,
                 display: 'flex',
                 flexDirection: 'column',
@@ -2159,16 +2205,16 @@ export default function ZombieSurvivorGame() {
             <Box sx={{ height: '100%', width: `${xpPct}%`, bgcolor: '#38BDF8', transition: 'width 0.14s ease-out' }} />
           </Box>
 
-          {/* Top-Left (right of Circular Minimap): Level + Compact Skills + Co-op Squad Strip */}
+          {/* Top-Left: Below Minimap on xs phones (zero overlap!), right of Minimap on sm+ desktop */}
           <Stack
-            spacing={0.75}
+            spacing={0.55}
             sx={{
               position: 'absolute',
-              top: 14,
-              left: { xs: 102, sm: 132 },
+              top: { xs: 88, sm: 14 },
+              left: { xs: 10, sm: 132 },
               zIndex: 11,
               pointerEvents: 'none',
-              maxWidth: { xs: 148, sm: 215 },
+              maxWidth: { xs: 118, sm: 215 },
             }}
           >
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
@@ -2313,6 +2359,18 @@ export default function ZombieSurvivorGame() {
               <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.64rem', color: hudDiff.color, fontWeight: 700 }}>
                 {isEn ? `W${hud.wave} · ${hudDiff.nameEn}` : `第 ${hud.wave} 波 · ${hudDiff.nameZh}`}
               </Typography>
+              <Typography
+                sx={{
+                  display: { xs: 'block', sm: 'none' },
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '0.6rem',
+                  color: ACCENT,
+                  fontWeight: 800,
+                  mt: 0.1,
+                }}
+              >
+                {hud.kills}杀 · +{hud.goldEarned}G
+              </Typography>
             </Box>
 
             {hud.bossMaxHp > 0 ? (
@@ -2386,7 +2444,7 @@ export default function ZombieSurvivorGame() {
                 size="small"
                 onClick={() => updateSettings({ ...settings, bgmEnabled: !settings.bgmEnabled })}
                 aria-label={isEn ? 'BGM' : '背景音乐'}
-                sx={{ ...iconBtnSx, color: settings.bgmEnabled ? ACCENT : '#6B7280' }}
+                sx={{ ...iconBtnSx, display: { xs: 'none', sm: 'inline-flex' }, color: settings.bgmEnabled ? ACCENT : '#6B7280' }}
               >
                 {settings.bgmEnabled ? <MusicNoteRoundedIcon fontSize="small" /> : <MusicOffRoundedIcon fontSize="small" />}
               </IconButton>
@@ -2421,12 +2479,12 @@ export default function ZombieSurvivorGame() {
             sx={{
               position: 'absolute',
               left: { xs: 10, sm: 16 },
-              bottom: { xs: 10, sm: 14 },
+              bottom: { xs: 12, sm: 14 },
               zIndex: 11,
               pointerEvents: 'none',
-              width: { xs: 185, sm: 224 },
-              px: 1.15,
-              py: 0.75,
+              width: { xs: 164, sm: 224 },
+              px: { xs: 1, sm: 1.15 },
+              py: 0.7,
               borderRadius: 1,
               bgcolor: HUD_BG,
               border: BORDER_SUBTLE,
@@ -2471,34 +2529,40 @@ export default function ZombieSurvivorGame() {
             </Box>
           </Box>
 
-          {/* Bottom-Right: Compact Flat Tactical Dash Action Button (Desktop + Mobile Touch) */}
+          {/* Bottom-Right: Multi-Touch Ergonomic Tactical Dash Button (Independent Right-Thumb Tap while Left-Thumb Steers!) */}
           {!hud.downed && phase === 'playing' ? (
             <Box
               role="button"
               tabIndex={0}
               aria-label={isEn ? 'Tactical Dash' : '战术冲刺'}
-              onClick={() => engineRef.current?.triggerDash()}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                engineRef.current?.triggerDash();
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') engineRef.current?.triggerDash();
               }}
               sx={{
                 position: 'absolute',
-                right: { xs: 12, sm: 18 },
-                bottom: { xs: 12, sm: 16 },
-                zIndex: 12,
-                width: { xs: 68, sm: 80 },
-                height: { xs: 50, sm: 54 },
-                borderRadius: 1,
+                right: { xs: 14, sm: 18 },
+                bottom: { xs: 14, sm: 16 },
+                zIndex: 14,
+                width: { xs: 64, sm: 80 },
+                height: { xs: 64, sm: 54 },
+                borderRadius: { xs: '50%', sm: 1 },
                 overflow: 'hidden',
                 bgcolor: HUD_BG,
-                border: hud.dashCd <= 0 ? BORDER_ACTIVE : BORDER_SUBTLE,
+                border: hud.dashCd <= 0 ? `2px solid ${ACCENT}` : BORDER_SUBTLE,
                 cursor: hud.dashCd <= 0 ? 'pointer' : 'default',
                 userSelect: 'none',
+                touchAction: 'none',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transition: 'border-color 0.12s ease',
+                transition: 'border-color 0.12s ease, transform 0.08s ease',
+                '&:active': hud.dashCd <= 0 ? { transform: 'scale(0.93)' } : undefined,
               }}
             >
               {hud.dashCd > 0 ? (
@@ -2509,7 +2573,7 @@ export default function ZombieSurvivorGame() {
                     right: 0,
                     bottom: 0,
                     height: `${Math.min(100, (hud.dashCd / Math.max(0.1, hud.dashMaxCd)) * 100)}%`,
-                    bgcolor: 'rgba(15, 23, 42, 0.72)',
+                    bgcolor: 'rgba(15, 23, 42, 0.76)',
                     pointerEvents: 'none',
                   }}
                 />
@@ -2519,7 +2583,7 @@ export default function ZombieSurvivorGame() {
                   position: 'relative',
                   zIndex: 1,
                   fontWeight: 900,
-                  fontSize: '0.76rem',
+                  fontSize: { xs: '0.8rem', sm: '0.76rem' },
                   color: hud.dashCd <= 0 ? ACCENT : '#9CA3AF',
                   lineHeight: 1.15,
                 }}
@@ -2530,6 +2594,7 @@ export default function ZombieSurvivorGame() {
                 sx={{
                   position: 'relative',
                   zIndex: 1,
+                  display: { xs: 'none', sm: 'block' },
                   fontFamily: 'var(--font-mono)',
                   fontSize: '0.58rem',
                   color: '#9CA3AF',
@@ -2644,15 +2709,16 @@ export default function ZombieSurvivorGame() {
             position: 'absolute',
             inset: 0,
             zIndex: 25,
-            bgcolor: 'rgba(10, 12, 16, 0.76)',
+            bgcolor: 'rgba(10, 12, 16, 0.78)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            p: { xs: 1.5, sm: 2.5 },
+            overflowY: 'auto',
+            p: { xs: 1.25, sm: 2.5 },
           }}
         >
-          <Typography sx={{ fontWeight: 900, fontSize: { xs: '1.1rem', sm: '1.35rem' }, mb: 2, letterSpacing: '0.04em' }}>
+          <Typography sx={{ fontWeight: 900, fontSize: { xs: '1rem', sm: '1.35rem' }, mb: { xs: 1.25, sm: 2 }, letterSpacing: '0.04em' }}>
             {isEn ? `LEVEL ${hud.level} · CHOOSE UPGRADE` : `升级 LV.${hud.level} · 选择强化`}
           </Typography>
 
@@ -2660,7 +2726,7 @@ export default function ZombieSurvivorGame() {
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
-              gap: 1.25,
+              gap: { xs: 0.9, sm: 1.25 },
               width: '100%',
               maxWidth: 720,
             }}

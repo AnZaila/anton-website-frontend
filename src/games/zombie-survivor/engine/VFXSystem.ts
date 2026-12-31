@@ -80,6 +80,29 @@ export type FirePool3D = {
   emberTick: number;
 };
 
+export type FrostPool3D = {
+  x: number;
+  z: number;
+  r: number;
+  life: number;
+  maxLife: number;
+  group: THREE.Group;
+  mistTick: number;
+};
+
+type ThrownProj3D = {
+  kind: 'molotov' | 'cryo';
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  life: number;
+  maxLife: number;
+  mesh: THREE.Group;
+  trailTick: number;
+  onImpact: () => void;
+};
+
 // Shared static geometries (ZERO per-spawn GPU buffer leaks!)
 const geoSpark = new THREE.BoxGeometry(0.13, 0.13, 0.13);
 const geoShell = new THREE.CylinderGeometry(0.035, 0.035, 0.14, 6);
@@ -92,30 +115,77 @@ const colFlameHot = new THREE.Color('#FFFBEB');
 const colFlameMid = new THREE.Color('#F97316');
 const colFlameCool = new THREE.Color('#B91C1C');
 
-// Shared pickup geometries & materials (ZERO per-drop leaks!)
-const geoXpSmall = new THREE.OctahedronGeometry(0.24, 0);
-const geoXpBig = new THREE.OctahedronGeometry(0.34, 0);
-const geoCoin = new THREE.CylinderGeometry(0.26, 0.26, 0.08, 10);
-const geoMedBox = new THREE.BoxGeometry(0.62, 0.44, 0.48);
-const geoMedCross1 = new THREE.BoxGeometry(0.14, 0.04, 0.34);
-const geoMedCross2 = new THREE.BoxGeometry(0.34, 0.04, 0.14);
-const geoMagnet = new THREE.TorusGeometry(0.28, 0.09, 7, 14, Math.PI);
-const geoChest = new THREE.BoxGeometry(0.95, 0.66, 0.68);
-const geoChestLatch = new THREE.BoxGeometry(0.2, 0.22, 0.72);
+// Shared pickup geometries & materials (larger, brighter & with glowing ground halo for crisp top-down readability!)
+const geoXpSmall = new THREE.OctahedronGeometry(0.36, 0);
+const geoXpBig = new THREE.OctahedronGeometry(0.48, 0);
+const geoCoin = new THREE.CylinderGeometry(0.38, 0.38, 0.12, 14);
+const geoPickupHalo = new THREE.PlaneGeometry(1.45, 1.45);
+const geoMedBox = new THREE.BoxGeometry(0.74, 0.5, 0.56);
+const geoMedCross1 = new THREE.BoxGeometry(0.18, 0.05, 0.4);
+const geoMedCross2 = new THREE.BoxGeometry(0.4, 0.05, 0.18);
+const geoMagnet = new THREE.TorusGeometry(0.34, 0.11, 7, 14, Math.PI);
+const geoChest = new THREE.BoxGeometry(1.05, 0.72, 0.74);
+const geoChestLatch = new THREE.BoxGeometry(0.24, 0.24, 0.78);
+const geoIceSpike = new THREE.ConeGeometry(0.22, 0.95, 5);
+const geoThrownBottle = new THREE.CylinderGeometry(0.11, 0.15, 0.44, 8);
+const geoThrownCap = new THREE.SphereGeometry(0.14, 7, 7);
 
 const matShell = new THREE.MeshStandardMaterial({ color: '#FBBF24', metalness: 0.9, roughness: 0.25 });
-const matXpSmall = new THREE.MeshStandardMaterial({ color: '#38BDF8', emissive: '#38BDF8', emissiveIntensity: 1.4, roughness: 0.2, metalness: 0.3 });
-const matXpBig = new THREE.MeshStandardMaterial({ color: '#34D399', emissive: '#34D399', emissiveIntensity: 1.4, roughness: 0.2, metalness: 0.3 });
-const matCoin = new THREE.MeshStandardMaterial({ color: '#FACC15', emissive: '#D97706', emissiveIntensity: 0.8, metalness: 0.9, roughness: 0.2 });
-const matMedBox = new THREE.MeshStandardMaterial({ color: '#FFFFFF', emissive: '#FEE2E2', emissiveIntensity: 0.4 });
+const matXpSmall = new THREE.MeshStandardMaterial({ color: '#7DD3FC', emissive: '#38BDF8', emissiveIntensity: 2.1, roughness: 0.15, metalness: 0.25 });
+const matXpBig = new THREE.MeshStandardMaterial({ color: '#6EE7B7', emissive: '#10B981', emissiveIntensity: 2.2, roughness: 0.15, metalness: 0.25 });
+const matCoin = new THREE.MeshStandardMaterial({ color: '#FEF08A', emissive: '#F59E0B', emissiveIntensity: 1.5, metalness: 0.85, roughness: 0.18 });
+const matMedBox = new THREE.MeshStandardMaterial({ color: '#FFFFFF', emissive: '#FEE2E2', emissiveIntensity: 0.65 });
 const matMedCross = new THREE.MeshBasicMaterial({ color: '#EF4444' });
-const matMagnet = new THREE.MeshStandardMaterial({ color: '#3B82F6', emissive: '#2563EB', emissiveIntensity: 1.2 });
-const matChest = new THREE.MeshStandardMaterial({ color: '#D97706', emissive: '#F59E0B', emissiveIntensity: 1.1, metalness: 0.7, roughness: 0.25 });
+const matMagnet = new THREE.MeshStandardMaterial({ color: '#60A5FA', emissive: '#2563EB', emissiveIntensity: 1.6 });
+const matChest = new THREE.MeshStandardMaterial({ color: '#F59E0B', emissive: '#D97706', emissiveIntensity: 1.35, metalness: 0.7, roughness: 0.22 });
 const matChestLatch = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
+const matIceCrystal = new THREE.MeshStandardMaterial({
+  color: '#E0F2FE',
+  emissive: '#38BDF8',
+  emissiveIntensity: 0.95,
+  transparent: true,
+  opacity: 0.82,
+  roughness: 0.12,
+  metalness: 0.2,
+});
+const matMolotovGlass = new THREE.MeshStandardMaterial({ color: '#F97316', emissive: '#EA580C', emissiveIntensity: 1.4, roughness: 0.2 });
+const matMolotovWick = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
+const matCryoCanister = new THREE.MeshStandardMaterial({ color: '#38BDF8', emissive: '#0284C7', emissiveIntensity: 1.6, roughness: 0.2 });
+const matCryoCap = new THREE.MeshBasicMaterial({ color: '#E0F2FE' });
 
 const sparkMatCache = new Map<string, THREE.MeshBasicMaterial>();
 const decalMatCache = new Map<string, THREE.MeshBasicMaterial>();
+const haloMatCache = new Map<string, THREE.MeshBasicMaterial>();
 let sharedFireMat: THREE.MeshBasicMaterial | null = null;
+let sharedFrostMat: THREE.MeshBasicMaterial | null = null;
+
+function getPickupHaloMat(colorHex: string): THREE.MeshBasicMaterial {
+  let m = haloMatCache.get(colorHex);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({
+      map: getGlowTexture(colorHex),
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    haloMatCache.set(colorHex, m);
+  }
+  return m;
+}
+
+function getFrostMat(): THREE.MeshBasicMaterial {
+  if (!sharedFrostMat) {
+    sharedFrostMat = new THREE.MeshBasicMaterial({
+      map: getGlowTexture('#38BDF8'),
+      transparent: true,
+      opacity: 0.82,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+  }
+  return sharedFrostMat;
+}
 
 function getSparkMat(colorHex: string): THREE.MeshBasicMaterial {
   let m = sparkMatCache.get(colorHex);
@@ -178,6 +248,8 @@ export class VFXSystem3D {
     chest: [],
   };
   public firePools: FirePool3D[] = [];
+  public frostPools: FrostPool3D[] = [];
+  private thrownProjs: ThrownProj3D[] = [];
 
   public readonly muzzleLight: THREE.PointLight;
   public readonly blastLight: THREE.PointLight;
@@ -351,7 +423,7 @@ export class VFXSystem3D {
     });
     const mesh = new THREE.Mesh(geoRing, mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.12, z);
+    mesh.position.set(x, 0.14, z);
     mesh.scale.setScalar(0.35);
     this.scene.add(mesh);
     this.shockwaves.push({ mesh, mat, startR: 0.35, endR, life: duration, maxLife: duration });
@@ -598,27 +670,63 @@ export class VFXSystem3D {
     this.flashBlastLight(x, 2.5, z, primaryColor, 12.5);
   }
 
-  /** Dramatic Sky-to-Ground Orbital Laser Pillar! */
-  public spawnSkyBeam(x: number, z: number, radius: number, colorHex: string, duration = 0.52) {
-    if (this.skyBeams.length >= 8) return;
-    const mat = new THREE.MeshBasicMaterial({
+  /** Dramatic Dual-Layer Sky-to-Ground Orbital Laser Pillar + Upward Plasma Plume! */
+  public spawnSkyBeam(x: number, z: number, radius: number, colorHex: string, duration = 0.56) {
+    if (this.skyBeams.length >= 10) return;
+    const matOuter = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.85,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const mesh = new THREE.Mesh(geoSkyBeam, mat);
-    mesh.position.set(x, 12, z);
-    mesh.scale.set(radius, 1, radius);
-    this.scene.add(mesh);
-    this.skyBeams.push({ mesh, mat, baseR: radius, life: duration, maxLife: duration });
-    this.spawnShockwave(x, z, radius * 2.4, colorHex, 0.42);
-    this.flashBlastLight(x, 3.5, z, colorHex, 11);
+    const outer = new THREE.Mesh(geoSkyBeam, matOuter);
+    outer.position.set(x, 12, z);
+    outer.scale.set(radius, 1, radius);
+    this.scene.add(outer);
+    this.skyBeams.push({ mesh: outer, mat: matOuter, baseR: radius, life: duration, maxLife: duration });
+
+    // Blinding white-cyan inner laser core
+    const matInner = new THREE.MeshBasicMaterial({
+      color: '#F0F9FF',
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const inner = new THREE.Mesh(geoSkyBeam, matInner);
+    inner.position.set(x, 12, z);
+    inner.scale.set(radius * 0.38, 1, radius * 0.38);
+    this.scene.add(inner);
+    this.skyBeams.push({ mesh: inner, mat: matInner, baseR: radius * 0.38, life: duration * 0.85, maxLife: duration * 0.85 });
+
+    // Ground plasma shockwaves & rising volumetric glow puffs
+    this.spawnShockwave(x, z, radius * 1.4, '#F0F9FF', 0.25);
+    this.spawnShockwave(x, z, radius * 2.5, colorHex, 0.45);
+    this.spawnBurst(x, 0.8, z, colorHex, 18, 11, 1.15);
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      this.spawnVolumetricPuff({
+        x: x + Math.cos(a) * radius * 0.45,
+        y: 0.5,
+        z: z + Math.sin(a) * radius * 0.45,
+        vx: Math.cos(a) * 3.5,
+        vy: 4.5,
+        vz: Math.sin(a) * 3.5,
+        startScale: 0.9,
+        endScale: 2.6,
+        duration: 0.48,
+        isSmoke: false,
+        colorHex,
+        opacity: 0.78,
+      });
+    }
+    this.flashBlastLight(x, 3.8, z, colorHex, 13);
   }
 
-  /** Ring-buffer pooled ground decals (ZERO material/mesh allocations after first 32!) */
+  /** Ring-buffer pooled ground decals (sits safely above asphalt, sidewalks & grass lawns!). */
   public spawnDecal(x: number, z: number, radius: number, colorHex: string) {
     const mat = getDecalMat(colorHex);
     let mesh: THREE.Mesh;
@@ -634,26 +742,128 @@ export class VFXSystem3D {
       mesh.visible = true;
     }
     mesh.rotation.z = Math.random() * Math.PI * 2;
-    mesh.position.set(x, 0.032, z);
+    mesh.position.set(x, 0.105, z);
     mesh.scale.setScalar(radius);
   }
 
+  /** Blazing 3D Molotov Fire Pool (elevated cleanly above sidewalks/grass with roaring continuous flames!). */
   public spawnFirePool(x: number, z: number, r: number, dps: number, duration: number) {
     if (this.firePools.length >= 10) {
       const oldest = this.firePools.shift()!;
       this.scene.remove(oldest.group);
     }
     const group = new THREE.Group();
-    group.position.set(x, 0.04, z);
+    group.position.set(x, 0.125, z);
     const disc = new THREE.Mesh(geoFirePool, getFireMat());
     disc.rotation.x = -Math.PI / 2;
-    disc.scale.setScalar(r);
+    disc.scale.setScalar(r * 1.05);
     group.add(disc);
     this.scene.add(group);
-    this.firePools.push({ x, z, r, dps, life: duration, maxLife: duration, group, emberTick: 0 });
+    // Immediate ignition flame burst across the pool!
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+      const d = Math.random() * r * 0.72;
+      this.spawnVolumetricPuff({
+        x: x + Math.cos(a) * d,
+        y: 0.35,
+        z: z + Math.sin(a) * d,
+        vy: 1.8 + Math.random() * 1.5,
+        startScale: 0.75,
+        endScale: 2.0,
+        duration: 0.45 + Math.random() * 0.2,
+        isSmoke: false,
+        colorHex: '#FFFBEB',
+        opacity: 0.9,
+        colorShiftFlame: true,
+      });
+    }
+    this.firePools.push({ x, z, r, dps, life: duration, maxLife: duration, group, emberTick: 0.04 });
   }
 
-  /** Acquires a pooled Pickup 3D mesh sharing cached geometry & material! */
+  /** Persistent 3D Cryo Frozen Zone with glowing frost ground, jagged 3D ice spikes & swirling nitrogen mist! */
+  public spawnFrostPool(x: number, z: number, r: number, duration = 3.4) {
+    if (this.frostPools.length >= 8) {
+      const oldest = this.frostPools.shift()!;
+      this.scene.remove(oldest.group);
+    }
+    const group = new THREE.Group();
+    group.position.set(x, 0.128, z);
+
+    const disc = new THREE.Mesh(geoFirePool, getFrostMat());
+    disc.rotation.x = -Math.PI / 2;
+    disc.scale.setScalar(r * 1.02);
+    group.add(disc);
+
+    // 7 Jagged 3D Translucent Ice Crystal Spikes erupting around the frozen zone!
+    const spikes = 7;
+    for (let i = 0; i < spikes; i += 1) {
+      const a = (i / spikes) * Math.PI * 2 + Math.random() * 0.35;
+      const dist = (i === 0 ? 0.15 : 0.42 + Math.random() * 0.42) * r;
+      const sp = new THREE.Mesh(geoIceSpike, matIceCrystal);
+      const sc = 0.65 + Math.random() * 0.75;
+      sp.scale.set(sc * 0.9, sc * 1.15, sc * 0.9);
+      sp.position.set(Math.cos(a) * dist, sc * 0.42, Math.sin(a) * dist);
+      sp.rotation.z = (Math.random() - 0.5) * 0.55;
+      sp.rotation.x = (Math.random() - 0.5) * 0.55;
+      group.add(sp);
+    }
+
+    this.scene.add(group);
+    // Immediate icy shatter cloud
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      this.spawnVolumetricPuff({
+        x: x + Math.cos(a) * r * 0.3,
+        y: 0.45,
+        z: z + Math.sin(a) * r * 0.3,
+        vx: Math.cos(a) * 4.5,
+        vy: 1.4 + Math.random() * 1.2,
+        vz: Math.sin(a) * 4.5,
+        drag: 2.8,
+        riseAccel: 0.9,
+        startScale: 0.85,
+        endScale: 2.4,
+        duration: 0.55,
+        isSmoke: false,
+        colorHex: '#BAE6FD',
+        opacity: 0.75,
+      });
+    }
+    this.frostPools.push({ x, z, r, life: duration, maxLife: duration, group, mistTick: 0.05 });
+  }
+
+  /** Visible Arcing Thrown Molotov Bottle / Cryo Canister flying from survivor to target impact! */
+  public spawnThrownProjectile(
+    kind: 'molotov' | 'cryo',
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    duration: number,
+    onImpact: () => void,
+  ) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(geoThrownBottle, kind === 'molotov' ? matMolotovGlass : matCryoCanister);
+    const cap = new THREE.Mesh(geoThrownCap, kind === 'molotov' ? matMolotovWick : matCryoCap);
+    cap.position.y = 0.28;
+    g.add(body, cap);
+    g.position.set(x0, 1.35, z0);
+    this.scene.add(g);
+    this.thrownProjs.push({
+      kind,
+      x0,
+      z0,
+      x1,
+      z1,
+      life: duration,
+      maxLife: duration,
+      mesh: g,
+      trailTick: 0,
+      onImpact,
+    });
+  }
+
+  /** Acquires a pooled Pickup 3D mesh with luminous ground halo & crisp top-down scale! */
   public acquirePickupMesh(kind: PickupKind3D): THREE.Group {
     const pooled = this.pickupPools[kind].pop();
     if (pooled) {
@@ -662,35 +872,53 @@ export class VFXSystem3D {
       return pooled;
     }
     const g = new THREE.Group();
+    const haloColor =
+      kind === 'xp'
+        ? '#38BDF8'
+        : kind === 'xpBig'
+          ? '#34D399'
+          : kind === 'gold'
+            ? '#FACC15'
+            : kind === 'medkit'
+              ? '#4ADE80'
+              : kind === 'magnet'
+                ? '#60A5FA'
+                : '#F59E0B';
+    const halo = new THREE.Mesh(geoPickupHalo, getPickupHaloMat(haloColor));
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = 0.14;
+    if (kind === 'chest' || kind === 'medkit') halo.scale.setScalar(1.35);
+    g.add(halo);
+
     if (kind === 'xp' || kind === 'xpBig') {
       const mesh = new THREE.Mesh(kind === 'xpBig' ? geoXpBig : geoXpSmall, kind === 'xpBig' ? matXpBig : matXpSmall);
-      mesh.position.y = 0.42;
+      mesh.position.y = 0.58;
       g.add(mesh);
     } else if (kind === 'gold') {
       const coin = new THREE.Mesh(geoCoin, matCoin);
-      coin.rotation.x = Math.PI / 2;
-      coin.position.y = 0.44;
+      coin.rotation.x = Math.PI / 2.4;
+      coin.position.y = 0.58;
       g.add(coin);
     } else if (kind === 'medkit') {
       const box = new THREE.Mesh(geoMedBox, matMedBox);
-      box.position.y = 0.38;
+      box.position.y = 0.52;
       g.add(box);
       const c1 = new THREE.Mesh(geoMedCross1, matMedCross);
-      c1.position.y = 0.62;
+      c1.position.y = 0.78;
       const c2 = new THREE.Mesh(geoMedCross2, matMedCross);
-      c2.position.y = 0.62;
+      c2.position.y = 0.78;
       g.add(c1, c2);
     } else if (kind === 'magnet') {
       const arch = new THREE.Mesh(geoMagnet, matMagnet);
-      arch.position.y = 0.48;
+      arch.position.y = 0.62;
       g.add(arch);
     } else {
       const chest = new THREE.Mesh(geoChest, matChest);
-      chest.position.y = 0.45;
+      chest.position.y = 0.58;
       chest.castShadow = true;
       g.add(chest);
       const latch = new THREE.Mesh(geoChestLatch, matChestLatch);
-      latch.position.y = 0.48;
+      latch.position.y = 0.62;
       g.add(latch);
     }
     return g;
@@ -914,7 +1142,42 @@ export class VFXSystem3D {
       bc.mat.opacity = (1 - p) * 0.95;
     }
 
-    // Fire pools + light embers
+    // Arcing Thrown Skill Bottles (Molotov & Cryo Canister)
+    for (let i = this.thrownProjs.length - 1; i >= 0; i -= 1) {
+      const tp = this.thrownProjs[i];
+      tp.life -= dt;
+      const p = Math.min(1, 1 - tp.life / tp.maxLife);
+      const cx = tp.x0 + (tp.x1 - tp.x0) * p;
+      const cz = tp.z0 + (tp.z1 - tp.z0) * p;
+      const cy = 1.35 * (1 - p) + 4 * 3.8 * p * (1 - p);
+      tp.mesh.position.set(cx, cy, cz);
+      tp.mesh.rotation.x += dt * 11;
+      tp.mesh.rotation.z += dt * 7;
+      tp.trailTick -= dt;
+      if (tp.trailTick <= 0) {
+        tp.trailTick = 0.04;
+        this.spawnVolumetricPuff({
+          x: cx,
+          y: cy,
+          z: cz,
+          vy: 0.5,
+          startScale: 0.36,
+          endScale: 0.92,
+          duration: 0.24,
+          isSmoke: false,
+          colorHex: tp.kind === 'molotov' ? '#FEF08A' : '#BAE6FD',
+          opacity: 0.78,
+          colorShiftFlame: tp.kind === 'molotov',
+        });
+      }
+      if (tp.life <= 0) {
+        this.scene.remove(tp.mesh);
+        this.thrownProjs.splice(i, 1);
+        tp.onImpact();
+      }
+    }
+
+    // Blazing Fire Pools (continuous roaring volumetric flames + rising embers & smoke!)
     for (let i = this.firePools.length - 1; i >= 0; i -= 1) {
       const fp = this.firePools[i];
       fp.life -= dt;
@@ -923,12 +1186,75 @@ export class VFXSystem3D {
         this.firePools.splice(i, 1);
         continue;
       }
+      const fadeScale = fp.life < 0.6 ? Math.max(0.15, fp.life / 0.6) : 1;
+      fp.group.scale.setScalar(fadeScale);
       fp.emberTick -= dt;
       if (fp.emberTick <= 0) {
-        fp.emberTick = 0.14;
+        fp.emberTick = this.density === 'low' ? 0.14 : 0.075;
+        const flames = this.density === 'low' ? 1 : 2;
+        for (let f = 0; f < flames; f += 1) {
+          const a = Math.random() * Math.PI * 2;
+          const d = Math.sqrt(Math.random()) * fp.r * 0.82;
+          const fx = fp.x + Math.cos(a) * d;
+          const fz = fp.z + Math.sin(a) * d;
+          this.spawnVolumetricPuff({
+            x: fx,
+            y: 0.28,
+            z: fz,
+            vx: (Math.random() - 0.5) * 0.8,
+            vy: 1.5 + Math.random() * 1.4,
+            vz: (Math.random() - 0.5) * 0.8,
+            drag: 1.8,
+            riseAccel: 2.0,
+            startScale: 0.62,
+            endScale: 1.65,
+            duration: 0.42 + Math.random() * 0.18,
+            isSmoke: false,
+            colorHex: '#FFFBEB',
+            opacity: 0.86 * fadeScale,
+            colorShiftFlame: true,
+          });
+        }
+        if (Math.random() < 0.45) {
+          const a = Math.random() * Math.PI * 2;
+          const d = Math.random() * fp.r * 0.75;
+          this.spawnBurst(fp.x + Math.cos(a) * d, 0.3, fp.z + Math.sin(a) * d, '#FDE047', 1, 3.2, 0.8);
+        }
+      }
+    }
+
+    // Persistent 3D Cryo Frozen Zones (swirling icy nitrogen mist + crystalline fade-out!)
+    for (let i = this.frostPools.length - 1; i >= 0; i -= 1) {
+      const fr = this.frostPools[i];
+      fr.life -= dt;
+      if (fr.life <= 0) {
+        this.scene.remove(fr.group);
+        this.frostPools.splice(i, 1);
+        continue;
+      }
+      const fadeScale = fr.life < 0.65 ? Math.max(0.1, fr.life / 0.65) : 1;
+      fr.group.scale.set(1, fadeScale, 1);
+      fr.mistTick -= dt;
+      if (fr.mistTick <= 0) {
+        fr.mistTick = this.density === 'low' ? 0.18 : 0.095;
         const a = Math.random() * Math.PI * 2;
-        const d = Math.random() * fp.r * 0.85;
-        this.spawnBurst(fp.x + Math.cos(a) * d, 0.2, fp.z + Math.sin(a) * d, Math.random() < 0.5 ? '#FDE047' : '#F97316', 1, 2.2, 0.9);
+        const d = Math.sqrt(Math.random()) * fr.r * 0.85;
+        this.spawnVolumetricPuff({
+          x: fr.x + Math.cos(a) * d,
+          y: 0.3,
+          z: fr.z + Math.sin(a) * d,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: 0.85 + Math.random() * 0.6,
+          vz: (Math.random() - 0.5) * 1.4,
+          drag: 2.0,
+          riseAccel: 0.8,
+          startScale: 0.65,
+          endScale: 1.9,
+          duration: 0.52,
+          isSmoke: false,
+          colorHex: Math.random() < 0.5 ? '#BAE6FD' : '#38BDF8',
+          opacity: 0.58 * fadeScale,
+        });
       }
     }
   }
@@ -977,6 +1303,10 @@ export class VFXSystem3D {
     this.blastCores = [];
     for (const fp of this.firePools) this.scene.remove(fp.group);
     this.firePools = [];
+    for (const fr of this.frostPools) this.scene.remove(fr.group);
+    this.frostPools = [];
+    for (const tp of this.thrownProjs) this.scene.remove(tp.mesh);
+    this.thrownProjs = [];
     for (const d of this.decals) d.visible = false;
     this.decalCursor = 0;
     this.syncOrbitalGadgets(0, 0, 0, 0, 0, 0, 0);

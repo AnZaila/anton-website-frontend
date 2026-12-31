@@ -18,6 +18,7 @@ import {
 } from '../data/config';
 import { buildSurvivor3D, updateSurvivorRig3D, type SurvivorRig3D } from '../models/CharacterBuilder';
 import { buildCityArena3D, type CityArena3D, type ExplosiveBarrel3D } from '../models/EnvironmentBuilder';
+import { preloadOfficialModels } from '../models/ThreeOfficialAssets';
 import { buildSupplyDrop3D, buildTurret3D } from '../models/WeaponBuilder';
 import { acquireZombieRig3D, releaseZombieRig3D, updateZombieRig3D, type ZombieKind, type ZombieRig3D } from '../models/ZombieBuilder';
 import {
@@ -408,7 +409,7 @@ function makeDownedRing(): THREE.Mesh {
     }),
   );
   m.rotation.x = -Math.PI / 2;
-  m.position.y = 0.06;
+  m.position.y = 0.14;
   m.visible = false;
   return m;
 }
@@ -698,6 +699,9 @@ export class ZombieGameEngine3D {
     this.syncLobbyLoadout(meta.selectedOutfit, meta.selectedWeapon, false);
     this.resize(glCanvas.clientWidth || 960, glCanvas.clientHeight || 540);
 
+    // Preload official Three.js RobotExpressive.glb for Mech Boss
+    preloadOfficialModels();
+
     this.lastTs = performance.now();
     this.loop(this.lastTs);
   }
@@ -877,10 +881,10 @@ export class ZombieGameEngine3D {
       const group = new THREE.Group();
       const ring = new THREE.Mesh(geoMortarRing, matMortarRing);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.06;
+      ring.position.y = 0.14;
       const fill = new THREE.Mesh(geoMortarFill, matMortarFill);
       fill.rotation.x = -Math.PI / 2;
-      fill.position.y = 0.05;
+      fill.position.y = 0.125;
       group.add(ring, fill);
       const shell = new THREE.Mesh(geoMortarShell, matMortarShell);
       this.scene.add(shell);
@@ -1763,18 +1767,40 @@ export class ZombieGameEngine3D {
   }
 
   private spawnPickup(kind: PickupKind3D, x: number, z: number, value: number) {
-    if (this.pickups.length > 105 && kind === 'xp') {
-      this.pickups[0].value += value;
-      return;
+    // Push drop cleanly outside solid buildings/cars/bushes so XP & Gold never hide inside geometry!
+    const [px, pz] = this.pushOutOfObstacles(x, z, 0.55);
+    if (this.pickups.length >= 140 && kind === 'xp') {
+      // Recycle the farthest off-screen XP orb into this new drop so nearby kills ALWAYS show visible drops!
+      let farIdx = -1;
+      let farDist = -1;
+      for (let i = 0; i < this.pickups.length; i += 1) {
+        const o = this.pickups[i];
+        if (o.kind !== 'xp' || o.magnetized) continue;
+        const d = Math.hypot(o.x - this.px, o.z - this.pz);
+        if (d > farDist) {
+          farDist = d;
+          farIdx = i;
+        }
+      }
+      if (farIdx >= 0) {
+        const recycled = this.pickups[farIdx];
+        recycled.x = px;
+        recycled.z = pz;
+        recycled.value += value;
+        recycled.mesh.position.set(px, 0.08, pz);
+        recycled.mesh.visible = true;
+        return;
+      }
     }
     const mesh = this.vfx.acquirePickupMesh(kind);
-    mesh.position.set(x, 0, z);
+    mesh.position.set(px, 0.08, pz);
+    mesh.visible = true;
     this.scene.add(mesh);
     this.pickups.push({
       id: this.nextId++,
       kind,
-      x,
-      z,
+      x: px,
+      z: pz,
       value,
       magnetized: false,
       phase: Math.random() * Math.PI * 2,
@@ -2207,6 +2233,7 @@ export class ZombieGameEngine3D {
       rp.rig.root.rotation.x = rp.downed ? -Math.PI * 0.42 : 0;
       updateSurvivorRig3D(rp.rig, {
         time: this.time,
+        dt,
         walkPhase: rp.walkPhase,
         moving: rp.moving && !rp.downed,
         recoil: rp.recoil,
@@ -2619,12 +2646,30 @@ export class ZombieGameEngine3D {
       if (this.molotovCd <= 0 && this.zombies.length > 0) {
         this.molotovCd = Math.max(1.8, 3.9 - moloLv * 0.35);
         const throws = Math.min(3, Math.ceil(moloLv / 2));
+        const nearby = this.zombies.filter((z) => z.hp > 0 && Math.hypot(z.x - this.px, z.z - this.pz) < 18);
+        const pool = nearby.length > 0 ? nearby : this.zombies;
         for (let t = 0; t < throws; t += 1) {
-          const target = this.zombies[Math.floor(Math.random() * this.zombies.length)];
+          const target = pool[Math.floor(Math.random() * pool.length)];
           if (!target) continue;
-          const r = 2.8 + moloLv * 0.35;
-          this.vfx.spawnFirePool(target.x, target.z, r, (26 + moloLv * 12) * dmgMult, 3.8);
-          this.vfx.spawnShockwave(target.x, target.z, r, '#FB923C', 0.32);
+          const tx = target.x;
+          const tz = target.z;
+          const r = 3.0 + moloLv * 0.38;
+          const fireDps = (28 + moloLv * 13) * dmgMult;
+          this.vfx.spawnThrownProjectile('molotov', this.px, this.pz, tx, tz, 0.34, () => {
+            if (!this.running) return;
+            this.vfx.spawnFirePool(tx, tz, r, fireDps, 4.2);
+            this.vfx.spawnShockwave(tx, tz, r * 1.1, '#F97316', 0.36);
+            this.vfx.spawnBurst(tx, 0.6, tz, '#FEF08A', 10, 7.5, 1.0);
+            this.vfx.flashBlastLight(tx, 2.0, tz, '#F97316', 7.5);
+            playExplosionSound();
+            for (const z of this.zombies) {
+              if (z.hp <= 0) continue;
+              if (Math.hypot(z.x - tx, z.z - tz) <= r + z.r) {
+                z.burnTimer = Math.max(z.burnTimer, 2.6);
+                z.burnDps = Math.max(z.burnDps, fireDps * 0.55);
+              }
+            }
+          });
         }
       }
     }
@@ -2653,9 +2698,8 @@ export class ZombieGameEngine3D {
           if (!bestZ) break;
           visited.add(bestZ.id);
           this.vfx.spawnBeam(cx, 1.35, cz, bestZ.x, 1.25, bestZ.z, teslaEvolved ? '#FACC15' : '#C084FC', true, 0.28);
-          if (teslaEvolved) {
-            this.vfx.spawnBeam(cx, 1.5, cz, bestZ.x, 1.4, bestZ.z, '#A855F7', false, 0.22);
-          }
+          this.vfx.spawnBeam(cx, 1.48, cz, bestZ.x, 1.38, bestZ.z, teslaEvolved ? '#A855F7' : '#E0E7FF', true, 0.22);
+          this.vfx.spawnBurst(bestZ.x, 1.25, bestZ.z, teslaEvolved ? '#FACC15' : '#C084FC', 6, 7.5, 0.9);
           const tDmg = (teslaEvolved ? 72 + teslaLv * 18 : 36 + teslaLv * 14) * dmgMult;
           this.damageZombie(bestZ, tDmg, Math.random() < critChance, 0, 0, this.coop?.selfId, true, true);
           cx = bestZ.x;
@@ -2712,6 +2756,7 @@ export class ZombieGameEngine3D {
           const bMesh = this.acquireBulletMesh('#38BDF8', false);
           bMesh.position.set(tr.x, 1.0, tr.z);
           bMesh.rotation.set(Math.PI / 2, 0, -tr.yaw);
+          this.vfx.spawnDirectionalBurst(tr.x + (dx / dLen) * 0.6, 1.02, tr.z + (dz / dLen) * 0.6, dx / dLen, dz / dLen, '#7DD3FC', 2, 7.5, 0.65);
           this.bullets.push({
             x: tr.x,
             z: tr.z,
@@ -2731,28 +2776,36 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // 4c. Cryo Liquid-Nitrogen Grenade (Slow + Brittle Damage Amp)
+    // 4c. Cryo Liquid-Nitrogen Grenade (Arcing Canister -> Persistent 3D Frost Spike Zone + Slow + Brittle!)
     const cryoLv = this.downed ? 0 : sk.cryo ?? 0;
     if (cryoLv > 0) {
       this.cryoCd -= dt;
       if (this.cryoCd <= 0 && this.zombies.length > 0) {
         this.cryoCd = Math.max(2.4, 4.9 - cryoLv * 0.45);
-        const candidates = this.zombies.filter((z) => z.hp > 0 && Math.hypot(z.x - this.px, z.z - this.pz) < 16);
+        const candidates = this.zombies.filter((z) => z.hp > 0 && Math.hypot(z.x - this.px, z.z - this.pz) < 17);
         const target = candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : null;
         if (target) {
-          const r = 3.6 + cryoLv * 0.45;
+          const tx = target.x;
+          const tz = target.z;
+          const r = 3.8 + cryoLv * 0.45;
           const brittle = 1.2 + cryoLv * 0.07;
-          this.vfx.spawnShockwave(target.x, target.z, r, '#7DD3FC', 0.42);
-          this.vfx.spawnBurst(target.x, 0.9, target.z, '#BAE6FD', 16, 7.5, 1.1);
-          playCryoShatter();
-          for (const z of this.zombies) {
-            if (z.hp <= 0) continue;
-            if (Math.hypot(z.x - target.x, z.z - target.z) <= r + z.r) {
-              z.slowTimer = Math.max(z.slowTimer, 3.6);
-              z.brittleMult = Math.max(z.brittleMult, brittle);
-              this.damageZombie(z, (32 + cryoLv * 14) * dmgMult, false, 0, 0, this.coop?.selfId, true, false);
+          const cryoDmg = (34 + cryoLv * 15) * dmgMult;
+          this.vfx.spawnThrownProjectile('cryo', this.px, this.pz, tx, tz, 0.34, () => {
+            if (!this.running) return;
+            this.vfx.spawnFrostPool(tx, tz, r, 3.6);
+            this.vfx.spawnShockwave(tx, tz, r * 1.15, '#7DD3FC', 0.44);
+            this.vfx.spawnBurst(tx, 0.9, tz, '#BAE6FD', 18, 8.2, 1.15);
+            this.vfx.flashBlastLight(tx, 2.2, tz, '#38BDF8', 8.5);
+            playCryoShatter();
+            for (const z of this.zombies) {
+              if (z.hp <= 0) continue;
+              if (Math.hypot(z.x - tx, z.z - tz) <= r + z.r) {
+                z.slowTimer = Math.max(z.slowTimer, 3.8);
+                z.brittleMult = Math.max(z.brittleMult, brittle);
+                this.damageZombie(z, cryoDmg, false, 0, 0, this.coop?.selfId, true, false);
+              }
             }
-          }
+          });
         }
       }
     }
@@ -2979,6 +3032,20 @@ export class ZombieGameEngine3D {
         z.hitSquash = Math.max(0, z.hitSquash - dt * 7.5);
         if (z.slowTimer > 0) {
           z.slowTimer = Math.max(0, z.slowTimer - dt);
+          if (Math.random() < dt * 6) {
+            this.vfx.spawnVolumetricPuff({
+              x: z.x + (Math.random() - 0.5) * 0.5,
+              y: 0.75 + Math.random() * 0.5,
+              z: z.z + (Math.random() - 0.5) * 0.5,
+              vy: 0.85,
+              startScale: 0.36,
+              endScale: 1.05,
+              duration: 0.36,
+              isSmoke: false,
+              colorHex: '#BAE6FD',
+              opacity: 0.62,
+            });
+          }
           if (z.slowTimer <= 0) z.brittleMult = 1;
         }
         if (z.burnTimer > 0) {
@@ -3255,6 +3322,7 @@ export class ZombieGameEngine3D {
         z.rig.root.rotation.y = z.yaw;
         updateZombieRig3D(z.rig, {
           time: this.time,
+          dt,
           walkPhase: z.walkPhase,
           hitFlash: z.hitFlash,
           hitSquash: z.hitSquash,
@@ -3283,6 +3351,7 @@ export class ZombieGameEngine3D {
         z.rig.root.rotation.y = z.yaw;
         updateZombieRig3D(z.rig, {
           time: this.time,
+          dt,
           walkPhase: z.walkPhase,
           hitFlash: z.hitFlash,
           hitSquash: z.hitSquash,
@@ -3303,12 +3372,12 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // 8. Pickups & Level-Up
+    // 8. Pickups & Level-Up (hover cleanly above grass/sidewalks!)
     let leveledUp = false;
     for (let i = this.pickups.length - 1; i >= 0; i -= 1) {
       const pk = this.pickups[i];
       pk.mesh.rotation.y += dt * 3.2;
-      pk.mesh.position.y = Math.sin(this.time * 4.5 + pk.phase) * 0.14;
+      pk.mesh.position.y = 0.08 + Math.sin(this.time * 4.5 + pk.phase) * 0.1;
 
       if (!this.downed) {
         const dx = this.px - pk.x;
@@ -3417,6 +3486,7 @@ export class ZombieGameEngine3D {
     if (this.playerRig) {
       updateSurvivorRig3D(this.playerRig, {
         time: this.time,
+        dt,
         walkPhase: this.walkPhase,
         moving: this.moving && !this.downed,
         recoil: this.recoil,
@@ -3770,12 +3840,13 @@ export class ZombieGameEngine3D {
       ctx.restore();
     }
 
-    // 9. Top-Left Circular Tactical Radar Minimap (圆形小地图)
+    // 9. Top-Left Circular Tactical Radar Minimap (圆形小地图 — responsive on mobile phones!)
     {
+      const veryNarrow = w < 520;
       const narrow = w < 640;
-      const rad = narrow ? 40 : 52;
-      const cx = (narrow ? 12 : 16) + rad;
-      const cy = (narrow ? 14 : 16) + rad;
+      const rad = veryNarrow ? 34 : narrow ? 40 : 52;
+      const cx = (veryNarrow ? 10 : narrow ? 12 : 16) + rad;
+      const cy = (veryNarrow ? 12 : narrow ? 14 : 16) + rad;
       const range = 52; // meters visible from center to rim
       const scale = rad / range;
       const specPeer = this.resolveSpectatePeer();
@@ -3985,6 +4056,7 @@ export class ZombieGameEngine3D {
         const demoFlash = (this.time % 3.6) < 0.06 ? 0.8 : 0;
         updateSurvivorRig3D(this.playerRig, {
           time: this.time,
+          dt,
           walkPhase: 0,
           moving: false,
           recoil: demoFlash * 0.5,
@@ -3996,6 +4068,7 @@ export class ZombieGameEngine3D {
       for (const lp of this.lobbyPeerRigs) {
         updateSurvivorRig3D(lp.rig, {
           time: this.time,
+          dt,
           walkPhase: 0,
           moving: false,
           recoil: 0,

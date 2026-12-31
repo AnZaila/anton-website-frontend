@@ -356,6 +356,7 @@ export function updateSurvivorRig3D(
   rig: SurvivorRig3D,
   opts: {
     time: number;
+    dt?: number;
     walkPhase: number;
     moving: boolean;
     recoil: number;
