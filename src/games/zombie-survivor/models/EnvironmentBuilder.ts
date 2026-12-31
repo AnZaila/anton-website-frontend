@@ -5,9 +5,11 @@ import {
   getAsphaltTexture,
   getBarkTexture,
   getBarrelTexture,
+  getBuildingWallTexture,
   getContactShadowTexture,
   getCrateTexture,
   getGlowTexture,
+  getGrassTexture,
   getHazardTexture,
   getSandbagTexture,
   getSidewalkTexture,
@@ -18,6 +20,14 @@ export type StaticObstacle = {
   z: number;
   hx: number;
   hz: number;
+  kind?: 'building' | 'car' | 'prop';
+};
+
+export type GrassZone = {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
 };
 
 export type ExplosiveBarrel3D = {
@@ -35,6 +45,7 @@ export type ExplosiveBarrel3D = {
 export type CityArena3D = {
   group: THREE.Group;
   obstacles: StaticObstacle[];
+  grassZones: GrassZone[];
   barrels: ExplosiveBarrel3D[];
   blinkers: THREE.Mesh[];
   lampPools: THREE.MeshBasicMaterial[];
@@ -378,14 +389,194 @@ function buildStreetlamp(): { group: THREE.Group; poolMat: THREE.MeshBasicMateri
   return { group: g, poolMat, bulbMat };
 }
 
+// Shared foliage materials & geometries for zero-overhead 3D bushes & grass tufts
+const geoBushLobe = new THREE.DodecahedronGeometry(0.55, 0);
+const matBushDark = new THREE.MeshStandardMaterial({ color: '#2F4F2B', roughness: 0.92, flatShading: true });
+const matBushMid = new THREE.MeshStandardMaterial({ color: '#3F6B36', roughness: 0.88, flatShading: true });
+const matBushLight = new THREE.MeshStandardMaterial({ color: '#5A8744', roughness: 0.85, flatShading: true });
+const matBushFlower = new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.6 });
+const geoTuftBlade = new THREE.ConeGeometry(0.08, 0.42, 4);
+const matTuft = new THREE.MeshStandardMaterial({ color: '#4E7A3C', roughness: 0.9 });
+
+/** Multi-lobe low-poly 3D urban shrub / bush with subtle foliage color variation. */
+function buildBush3D(seedNum: number): THREE.Group {
+  const g = new THREE.Group();
+  let s = (seedNum * 48271 + 79) >>> 0;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  const mats = [matBushDark, matBushMid, matBushLight];
+  const lobes = 4 + Math.floor(rand() * 2);
+  for (let i = 0; i < lobes; i += 1) {
+    const sc = 0.62 + rand() * 0.58;
+    const m = new THREE.Mesh(geoBushLobe, mats[i % mats.length]);
+    const a = (i / lobes) * Math.PI * 2 + rand() * 0.6;
+    const r = i === 0 ? 0 : 0.34 + rand() * 0.25;
+    m.position.set(Math.cos(a) * r, sc * 0.42, Math.sin(a) * r);
+    m.scale.set(sc * 1.15, sc * 0.85, sc * 1.1);
+    m.rotation.set(rand() * 2, rand() * 2, rand() * 2);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  if (rand() < 0.45) {
+    const dot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), matBushFlower);
+    dot.position.set((rand() - 0.5) * 0.6, 0.62, (rand() - 0.5) * 0.6);
+    g.add(dot);
+  }
+  return g;
+}
+
+/** Small cluster of wild sidewalk/park grass blades (non-blocking visual detail). */
+function buildGrassTuft3D(seedNum: number): THREE.Group {
+  const g = new THREE.Group();
+  let s = (seedNum * 11939 + 17) >>> 0;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < 5; i += 1) {
+    const b = new THREE.Mesh(geoTuftBlade, i % 2 === 0 ? matTuft : matBushLight);
+    const a = (i / 5) * Math.PI * 2 + rand() * 0.4;
+    b.position.set(Math.cos(a) * 0.16, 0.18, Math.sin(a) * 0.16);
+    b.rotation.z = (rand() - 0.5) * 0.45;
+    b.rotation.x = (rand() - 0.5) * 0.45;
+    b.scale.setScalar(0.75 + rand() * 0.55);
+    g.add(b);
+  }
+  return g;
+}
+
+/** Street-side small urban building (shop / cafe / newsstand kiosk / warehouse) with awning, windows & roof AC. */
+function buildSmallBuilding3D(
+  w: number,
+  h: number,
+  d: number,
+  wallColor: string,
+  awningColor: string,
+  signColor: string,
+  litWindows: boolean,
+): THREE.Group {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: getBuildingWallTexture(wallColor),
+    roughness: 0.88,
+    metalness: 0.05,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85, metalness: 0.18 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.72, metalness: 0.28 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.6, metalness: 0.4 });
+  const winMat = litWindows
+    ? new THREE.MeshStandardMaterial({ color: '#FDE68A', emissive: '#D97706', emissiveIntensity: 0.45, roughness: 0.2 })
+    : new THREE.MeshStandardMaterial({ color: '#1E3A5F', roughness: 0.18, metalness: 0.75 });
+  const awningMat = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.7 });
+
+  // Main building structure
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+  body.position.y = h / 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  // Concrete roof slab & raised parapet border
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.28, 0.28, d + 0.28), roofMat);
+  roof.position.y = h + 0.14;
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  g.add(roof);
+
+  // Rooftop AC condenser + vent pipe
+  const ac = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.68, 0.82), trimMat);
+  ac.position.set(w * 0.22, h + 0.62, -d * 0.18);
+  ac.castShadow = true;
+  g.add(ac);
+  const fanGrill = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 10), doorMat);
+  fanGrill.position.set(w * 0.22, h + 0.98, -d * 0.18);
+  g.add(fanGrill);
+
+  // Front storefront door + glass windows
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.05, 0.14), doorMat);
+  door.position.set(-w * 0.22, 1.03, d / 2 + 0.03);
+  g.add(door);
+
+  const winW = Math.max(1.2, w * 0.36);
+  const frontWin = new THREE.Mesh(new THREE.BoxGeometry(winW, 1.35, 0.12), winMat);
+  frontWin.position.set(w * 0.2, 1.45, d / 2 + 0.03);
+  g.add(frontWin);
+
+  // Sloped fabric storefront awning
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, 0.16, 1.05), awningMat);
+  awning.position.set(0, 2.38, d / 2 + 0.45);
+  awning.rotation.x = 0.26;
+  awning.castShadow = true;
+  g.add(awning);
+
+  // Roofline signboard
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(w * 0.62, 0.56, 0.16),
+    new THREE.MeshStandardMaterial({ color: signColor, emissive: signColor, emissiveIntensity: 0.28, roughness: 0.4 }),
+  );
+  sign.position.set(0, h + 0.56, d / 2 + 0.05);
+  g.add(sign);
+
+  // Side windows
+  if (d >= 4.2) {
+    for (const side of [-1, 1]) {
+      const sWin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, Math.min(2.2, d * 0.42)), winMat);
+      sWin.position.set(side * (w / 2 + 0.03), 1.65, 0);
+      g.add(sWin);
+    }
+  }
+
+  return g;
+}
+
+/** Roadside glass-and-steel bus stop shelter with bench. */
+function buildBusShelter3D(): THREE.Group {
+  const g = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.72, roughness: 0.35 });
+  const glass = new THREE.MeshStandardMaterial({
+    color: '#93C5FD',
+    transparent: true,
+    opacity: 0.35,
+    roughness: 0.15,
+    metalness: 0.6,
+  });
+  const wood = new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.82 });
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 1.55), metal);
+  roof.position.set(0, 2.45, 0);
+  roof.castShadow = true;
+  g.add(roof);
+
+  for (const px of [-1.75, 1.75]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.45, 0.12), metal);
+    post.position.set(px, 1.22, -0.62);
+    post.castShadow = true;
+    g.add(post);
+  }
+  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.0, 0.08), glass);
+  backPanel.position.set(0, 1.35, -0.62);
+  g.add(backPanel);
+
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 0.48), wood);
+  bench.position.set(0, 0.56, -0.32);
+  bench.castShadow = true;
+  g.add(bench);
+
+  return g;
+}
+
 /**
- * Builds the 88x88 Plague-Zero style 3D apocalyptic city crossroad arena with
- * sun-weathered textured asphalt, crosswalks, raised sidewalk corners, detailed abandoned cars,
- * 16 withered 3D dead trees, sandbag bunkers, supply crates, traffic cones & shootable fuel barrels!
+ * Builds the expanded 152x152 3D urban wasteland district with crossroad + ring avenues,
+ * curbed park lawns, 48 bushes, grass tufts, 12 street-side small buildings, 4 bus shelters,
+ * 14 abandoned cars, 32 withered trees, 16 streetlamps, bunkers, crates & 16 fuel barrels!
  */
 export function buildCityArena3D(arenaHalf: number): CityArena3D {
   const group = new THREE.Group();
   const obstacles: StaticObstacle[] = [];
+  const grassZones: GrassZone[] = [];
   const barrels: ExplosiveBarrel3D[] = [];
   const blinkers: THREE.Mesh[] = [];
   const lampPools: THREE.MeshBasicMaterial[] = [];
@@ -394,7 +585,7 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
 
   // 1. Textured Sun-Weathered Urban Asphalt Ground with subtle Bump Relief!
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(size + 36, size + 36),
+    new THREE.PlaneGeometry(size + 48, size + 48),
     new THREE.MeshStandardMaterial({
       map: getAsphaltTexture(),
       bumpMap: getAsphaltBumpTexture(),
@@ -407,44 +598,110 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
   ground.receiveShadow = true;
   group.add(ground);
 
-  // 2. Raised Concrete Sidewalk Corner Plazas in the 4 Outer Quadrants (natural urban depth!)
+  // 2. Raised Concrete Sidewalk Plazas + Curbed Urban Park Grass Lawns (草地)!
   const sidewalkMat = new THREE.MeshStandardMaterial({ map: getSidewalkTexture(), roughness: 0.86, metalness: 0.04 });
+  const grassMat = new THREE.MeshStandardMaterial({ map: getGrassTexture(), roughness: 0.94, metalness: 0.02 });
+  const curbMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.85 });
+
+  // 4 Inner City Block Sidewalk Plazas (centered at ±27, size 32x32 -> leaves 22m wide central avenues & ring road at ±46!)
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(28, 0.14, 28), sidewalkMat);
-      pad.position.set(sx * 26, 0.07, sz * 26);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(31, 0.14, 31), sidewalkMat);
+      pad.position.set(sx * 26.5, 0.07, sz * 26.5);
       pad.receiveShadow = true;
       group.add(pad);
+
+      // Inner courtyard park lawn inside each city block!
+      const lx = sx * 22.5;
+      const lz = sz * 22.5;
+      const lw = 15;
+      const ld = 15;
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(lw + 0.6, 0.22, ld + 0.6), curbMat);
+      curb.position.set(lx, 0.11, lz);
+      curb.receiveShadow = true;
+      group.add(curb);
+      const lawn = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.26, ld), grassMat);
+      lawn.position.set(lx, 0.13, lz);
+      lawn.receiveShadow = true;
+      group.add(lawn);
+      grassZones.push({ x: lx, z: lz, w: lw, d: ld });
+
+      // 4 Outer Parkland Meadows beyond the ring avenue (x/z around ±62)
+      const ox = sx * 61.5;
+      const oz = sz * 61.5;
+      const ow = 22;
+      const od = 22;
+      const oCurb = new THREE.Mesh(new THREE.BoxGeometry(ow + 0.7, 0.2, od + 0.7), curbMat);
+      oCurb.position.set(ox, 0.1, oz);
+      oCurb.receiveShadow = true;
+      group.add(oCurb);
+      const oLawn = new THREE.Mesh(new THREE.BoxGeometry(ow, 0.24, od), grassMat);
+      oLawn.position.set(ox, 0.12, oz);
+      oLawn.receiveShadow = true;
+      group.add(oLawn);
+      grassZones.push({ x: ox, z: oz, w: ow, d: od });
     }
   }
 
-  // 3. Road Markings (Double Yellow Centerlines + White Zebra Crosswalks)
+  // Outer cardinal boulevard greenbelts along North/South/East/West borders
+  const edgeLawns: [number, number, number, number][] = [
+    [0, -63, 44, 15],
+    [0, 63, 44, 15],
+    [-63, 0, 15, 44],
+    [63, 0, 15, 44],
+  ];
+  for (const [gx, gz, gw, gd] of edgeLawns) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(gw + 0.6, 0.2, gd + 0.6), curbMat);
+    curb.position.set(gx, 0.1, gz);
+    curb.receiveShadow = true;
+    group.add(curb);
+    const lawn = new THREE.Mesh(new THREE.BoxGeometry(gw, 0.24, gd), grassMat);
+    lawn.position.set(gx, 0.12, gz);
+    lawn.receiveShadow = true;
+    group.add(lawn);
+    grassZones.push({ x: gx, z: gz, w: gw, d: gd });
+  }
+
+  // 3. Road Markings (Double Yellow Centerlines + Outer Ring Dashed Lines + Crosswalks)
   const yellowMat = new THREE.MeshBasicMaterial({ color: '#EAB308', transparent: true, opacity: 0.78 });
   const whiteMat = new THREE.MeshBasicMaterial({ color: '#E2E8F0', transparent: true, opacity: 0.68 });
 
   for (const offset of [-0.28, 0.28]) {
-    for (const segZ of [-24, 24]) {
-      const lineNS = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 33), yellowMat);
+    for (const segZ of [-28, 28]) {
+      const lineNS = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 36), yellowMat);
       lineNS.rotation.x = -Math.PI / 2;
       lineNS.position.set(offset, 0.02, segZ);
       group.add(lineNS);
     }
-    for (const segX of [-24, 24]) {
-      const lineEW = new THREE.Mesh(new THREE.PlaneGeometry(33, 0.18), yellowMat);
+    for (const segX of [-28, 28]) {
+      const lineEW = new THREE.Mesh(new THREE.PlaneGeometry(36, 0.18), yellowMat);
       lineEW.rotation.x = -Math.PI / 2;
       lineEW.position.set(segX, 0.02, offset);
       group.add(lineEW);
     }
   }
 
+  // Outer Ring Avenue yellow lane markers at ±46.5
+  for (const ringPos of [-46.5, 46.5]) {
+    const hLine = new THREE.Mesh(new THREE.PlaneGeometry(92, 0.2), yellowMat);
+    hLine.rotation.x = -Math.PI / 2;
+    hLine.position.set(0, 0.02, ringPos);
+    group.add(hLine);
+
+    const vLine = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 92), yellowMat);
+    vLine.rotation.x = -Math.PI / 2;
+    vLine.position.set(ringPos, 0.02, 0);
+    group.add(vLine);
+  }
+
   for (let i = -3; i <= 3; i += 1) {
-    for (const cz of [-7.8, 7.8]) {
+    for (const cz of [-8.2, 8.2]) {
       const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 2.5), whiteMat);
       strip.rotation.x = -Math.PI / 2;
       strip.position.set(i * 1.65, 0.024, cz);
       group.add(strip);
     }
-    for (const cx of [-7.8, 7.8]) {
+    for (const cx of [-8.2, 8.2]) {
       const strip = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.78), whiteMat);
       strip.rotation.x = -Math.PI / 2;
       strip.position.set(cx, 0.024, i * 1.65);
@@ -454,8 +711,8 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
 
   // 4. Perimeter Concrete Hazard Walls
   const hazardMat = new THREE.MeshStandardMaterial({ map: getHazardTexture(), roughness: 0.76 });
-  const wallH = 1.75;
-  const wallT = 1.25;
+  const wallH = 2.0;
+  const wallT = 1.4;
   const walls: [number, number, number, number][] = [
     [0, -arenaHalf - wallT / 2, size + wallT * 2, wallT],
     [0, arenaHalf + wallT / 2, size + wallT * 2, wallT],
@@ -470,16 +727,156 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     group.add(wMesh);
   }
 
-  // 5. High-Detail 3D Abandoned Vehicles
+  // 5. 12 Street-Side Small Buildings (街边小建筑: 便利店/咖啡亭/小仓库/书报亭 — solid cover blocking bullets!)
+  const buildingSpecs: {
+    x: number;
+    z: number;
+    w: number;
+    h: number;
+    d: number;
+    rotY: number;
+    wall: string;
+    awning: string;
+    sign: string;
+    lit: boolean;
+  }[] = [
+    // Inner 4 city block corner shops/cafes
+    { x: -34, z: -34, w: 7.4, h: 4.2, d: 5.8, rotY: 0, wall: '#9A6B54', awning: '#DC2626', sign: '#F59E0B', lit: true },
+    { x: 34, z: -34, w: 6.8, h: 3.9, d: 5.6, rotY: 0, wall: '#7C8594', awning: '#0284C7', sign: '#38BDF8', lit: true },
+    { x: -34, z: 34, w: 7.2, h: 4.1, d: 5.6, rotY: Math.PI, wall: '#8F7E6A', awning: '#16A34A', sign: '#4ADE80', lit: false },
+    { x: 34, z: 34, w: 7.4, h: 4.4, d: 6.0, rotY: Math.PI, wall: '#A36D5E', awning: '#D97706', sign: '#FACC15', lit: true },
+    // Roadside kiosks facing the main avenues
+    { x: -15.5, z: -34, w: 4.6, h: 3.2, d: 3.6, rotY: Math.PI / 2, wall: '#64748B', awning: '#E11D48', sign: '#FB7185', lit: true },
+    { x: 15.5, z: 34, w: 4.6, h: 3.2, d: 3.6, rotY: -Math.PI / 2, wall: '#78716C', awning: '#2563EB', sign: '#60A5FA', lit: false },
+    { x: -34, z: 15.5, w: 4.6, h: 3.2, d: 3.6, rotY: 0, wall: '#8B6F5C', awning: '#CA8A04', sign: '#FDE047', lit: true },
+    { x: 34, z: -15.5, w: 4.6, h: 3.2, d: 3.6, rotY: Math.PI, wall: '#6B7280', awning: '#0D9488', sign: '#2DD4BF', lit: false },
+    // Outer district small warehouses & shops along the outer greenbelts
+    { x: -58, z: -35, w: 8.2, h: 4.6, d: 5.6, rotY: Math.PI / 2, wall: '#64748B', awning: '#B91C1C', sign: '#F97316', lit: false },
+    { x: 58, z: 35, w: 8.2, h: 4.6, d: 5.6, rotY: -Math.PI / 2, wall: '#7C6D5F', awning: '#0369A1', sign: '#38BDF8', lit: true },
+    { x: 32, z: -61, w: 7.6, h: 4.0, d: 5.4, rotY: 0, wall: '#8C6250', awning: '#15803D', sign: '#4ADE80', lit: true },
+    { x: -32, z: 61, w: 7.6, h: 4.0, d: 5.4, rotY: Math.PI, wall: '#71717A', awning: '#B45309', sign: '#FACC15', lit: false },
+  ];
+  for (const b of buildingSpecs) {
+    const bldg = buildSmallBuilding3D(b.w, b.h, b.d, b.wall, b.awning, b.sign, b.lit);
+    bldg.position.set(b.x, 0.14, b.z);
+    bldg.rotation.y = b.rotY;
+    group.add(bldg);
+    const swap = Math.abs(Math.sin(b.rotY)) > 0.7;
+    obstacles.push({
+      x: b.x,
+      z: b.z,
+      hx: (swap ? b.d : b.w) / 2 + 0.1,
+      hz: (swap ? b.w : b.d) / 2 + 0.1,
+      kind: 'building',
+    });
+  }
+
+  // 4 Roadside Bus Shelters along the main crossroad
+  const shelterSpots: [number, number, number][] = [
+    [-11.8, -23, Math.PI / 2],
+    [11.8, 23, -Math.PI / 2],
+    [-23, 11.8, Math.PI],
+    [23, -11.8, 0],
+  ];
+  for (const [bx, bz, rot] of shelterSpots) {
+    const sh = buildBusShelter3D();
+    sh.position.set(bx, 0.14, bz);
+    sh.rotation.y = rot;
+    group.add(sh);
+    const swap = Math.abs(Math.sin(rot)) > 0.7;
+    obstacles.push({ x: bx, z: bz, hx: swap ? 0.85 : 1.95, hz: swap ? 1.95 : 0.85, kind: 'prop' });
+  }
+
+  // 6. 48 Sculpted 3D Bushes & Shrubs (灌木) + Scattered Grass Tufts (草丛) across lawns & street planters!
+  const bushSpots: [number, number, number][] = [
+    // Inner park lawn corners & borders
+    [-16.5, -16.5, 1.15],
+    [-19.5, -16.2, 0.9],
+    [-16.2, -26.5, 1.05],
+    [-28.5, -17.5, 1.2],
+    [-26.5, -28.5, 0.95],
+    [16.5, -16.5, 1.1],
+    [20.0, -16.2, 0.88],
+    [28.5, -18.0, 1.18],
+    [16.8, -28.0, 1.0],
+    [27.5, -27.5, 1.05],
+    [-16.5, 16.5, 1.12],
+    [-20.2, 16.2, 0.92],
+    [-28.2, 17.8, 1.15],
+    [-17.2, 27.8, 0.98],
+    [-27.8, 27.2, 1.08],
+    [16.5, 16.5, 1.16],
+    [20.5, 16.5, 0.86],
+    [28.4, 18.2, 1.1],
+    [16.5, 28.0, 1.02],
+    [27.6, 27.6, 1.04],
+    // Outer park meadows & edge greenbelts
+    [-53, -53, 1.35],
+    [-64, -55, 1.2],
+    [-56, -66, 1.25],
+    [-68, -64, 1.3],
+    [53, -53, 1.3],
+    [65, -56, 1.15],
+    [57, -67, 1.28],
+    [68, -63, 1.22],
+    [-53, 53, 1.32],
+    [-65, 55, 1.18],
+    [-57, 67, 1.26],
+    [-68, 63, 1.2],
+    [53, 53, 1.34],
+    [64, 56, 1.22],
+    [56, 67, 1.2],
+    [68, 64, 1.28],
+    // Cardinal greenbelt hedges
+    [-16, -58, 1.2],
+    [-6, -61, 1.1],
+    [9, -58, 1.25],
+    [19, -63, 1.15],
+    [-18, 59, 1.18],
+    [-4, 62, 1.22],
+    [11, 58, 1.12],
+    [20, 62, 1.2],
+    [-59, -15, 1.22],
+    [-62, 12, 1.15],
+    [59, -14, 1.2],
+    [62, 14, 1.18],
+  ];
+  bushSpots.forEach(([bx, bz, sc], idx) => {
+    const bush = buildBush3D(idx + 3);
+    bush.position.set(bx, 0.22, bz);
+    bush.scale.setScalar(sc);
+    group.add(bush);
+    obstacles.push({ x: bx, z: bz, hx: 0.72 * sc, hz: 0.72 * sc, kind: 'prop' });
+  });
+
+  // 40 Non-blocking wild grass tufts along park borders & curb cracks
+  for (let i = 0; i < 40; i += 1) {
+    const a = i * 2.39996;
+    const rad = 14 + (i % 6) * 9.5;
+    const gx = Math.cos(a) * rad;
+    const gz = Math.sin(a) * rad;
+    if (Math.abs(gx) < 9 || Math.abs(gz) < 9) continue;
+    const tuft = buildGrassTuft3D(i + 19);
+    tuft.position.set(gx, 0.14, gz);
+    group.add(tuft);
+  }
+
+  // 7. 14 High-Detail 3D Abandoned Vehicles (blocking cover!)
   const carSpots: { x: number; z: number; rotY: number; color: string; police?: boolean }[] = [
     { x: -14.5, z: -12.5, rotY: 0.28, color: '#F1F5F9', police: true },
-    { x: 16, z: -15.5, rotY: -0.5, color: '#DC2626' },
-    { x: -17.5, z: 15.5, rotY: 1.35, color: '#EAB308' },
+    { x: 16, z: -14.5, rotY: -0.5, color: '#DC2626' },
+    { x: -17.5, z: 14.5, rotY: 1.35, color: '#EAB308' },
     { x: 15, z: 14, rotY: -1.25, color: '#0284C7' },
-    { x: -30, z: -2, rotY: 0.1, color: '#64748B' },
-    { x: 30, z: 4, rotY: Math.PI - 0.15, color: '#F1F5F9', police: true },
-    { x: 3, z: -30, rotY: Math.PI / 2 + 0.12, color: '#B45309' },
-    { x: -5, z: 31, rotY: Math.PI / 2 - 0.18, color: '#0F766E' },
+    { x: -34, z: -2, rotY: 0.1, color: '#64748B' },
+    { x: 34, z: 3.5, rotY: Math.PI - 0.15, color: '#F1F5F9', police: true },
+    { x: 3.5, z: -34, rotY: Math.PI / 2 + 0.12, color: '#B45309' },
+    { x: -4.5, z: 35, rotY: Math.PI / 2 - 0.18, color: '#0F766E' },
+    { x: -46.5, z: -22, rotY: 0.08, color: '#E11D48' },
+    { x: 46.5, z: 22, rotY: Math.PI - 0.1, color: '#F1F5F9', police: true },
+    { x: -24, z: -46.5, rotY: Math.PI / 2 + 0.1, color: '#2563EB' },
+    { x: 24, z: 46.5, rotY: -Math.PI / 2 - 0.1, color: '#D97706' },
+    { x: -46.5, z: 30, rotY: 0.22, color: '#475569' },
+    { x: 46.5, z: -28, rotY: -0.18, color: '#16A34A' },
   ];
   for (const spot of carSpots) {
     const built = buildAbandonedCar3D(spot.color, spot.police);
@@ -488,50 +885,68 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     group.add(built.group);
     blinkers.push(...built.blinkers);
     const swap = Math.abs(Math.sin(spot.rotY)) > 0.7;
-    obstacles.push({ x: spot.x, z: spot.z, hx: swap ? 2.15 : 1.15, hz: swap ? 1.15 : 2.15 });
+    obstacles.push({ x: spot.x, z: spot.z, hx: swap ? 2.15 : 1.15, hz: swap ? 1.15 : 2.15, kind: 'car' });
   }
 
-  // 6. 20 Sculpted 3D Withered Dead Trees (枯树) framing both central sidewalk corners & outer wasteland!
+  // 8. 30 Sculpted 3D Withered Dead Trees (枯树) across inner parks & outer wasteland meadows!
   const treeSpots: [number, number, number][] = [
-    [-11.2, -15.2, 1.05],
-    [13.4, -11.6, 1.08],
-    [-15.0, 11.2, 1.02],
-    [13.8, 10.6, 1.1],
-    [-12.5, -18.5, 1.1],
-    [13.5, -21, 1.0],
-    [-21, -13, 1.15],
-    [22.5, -12, 0.95],
-    [-13.5, 20.5, 1.08],
-    [13, 21.5, 1.12],
-    [-22.5, 13, 0.92],
-    [23, 13.5, 1.05],
-    [-33, -24, 1.25],
-    [33, -25, 1.18],
-    [-34, 24, 1.2],
-    [34, 26, 1.15],
-    [-26, -34, 1.1],
-    [26, -33, 1.22],
-    [-27, 34, 1.06],
-    [25, 34, 1.16],
+    [-12.2, -16.2, 1.05],
+    [13.4, -12.6, 1.08],
+    [-15.2, 12.2, 1.02],
+    [13.8, 11.6, 1.1],
+    [-22.5, -22.5, 1.18],
+    [22.5, -22.5, 1.14],
+    [-22.5, 22.5, 1.12],
+    [22.5, 22.5, 1.16],
+    [-26.5, -14.5, 1.05],
+    [26.5, -14.5, 1.0],
+    [-26.5, 14.5, 1.08],
+    [26.5, 14.5, 1.04],
+    [-56, -58, 1.3],
+    [-66, -61, 1.2],
+    [57, -59, 1.26],
+    [66, -55, 1.18],
+    [-57, 58, 1.25],
+    [-66, 65, 1.16],
+    [58, 59, 1.28],
+    [66, 56, 1.2],
+    [-14, -64, 1.22],
+    [14, -64, 1.16],
+    [-14, 64, 1.2],
+    [14, 64, 1.24],
+    [-64, -10, 1.18],
+    [-64, 18, 1.14],
+    [64, -18, 1.22],
+    [64, 10, 1.16],
+    [-40, -58, 1.1],
+    [40, 58, 1.12],
   ];
   treeSpots.forEach(([tx, tz, sc], idx) => {
     const tree = buildDeadTree3D(idx + 11);
-    tree.position.set(tx, 0.12, tz);
+    tree.position.set(tx, 0.22, tz);
     tree.scale.setScalar(sc);
     group.add(tree);
-    obstacles.push({ x: tx, z: tz, hx: 0.45 * sc, hz: 0.45 * sc });
+    obstacles.push({ x: tx, z: tz, hx: 0.45 * sc, hz: 0.45 * sc, kind: 'prop' });
   });
 
-  // 7. Streetlamps lining the main intersection
+  // 9. 16 Streetlamps lining the main intersection & ring avenue
   const lampSpots: [number, number, number][] = [
-    [-10, -10, Math.PI * 0.25],
-    [10, -10, -Math.PI * 0.25],
-    [-10, 10, Math.PI * 0.75],
-    [10, 10, -Math.PI * 0.75],
-    [-25, -10, 0],
-    [25, -10, 0],
-    [-25, 10, Math.PI],
-    [25, 10, Math.PI],
+    [-10.5, -10.5, Math.PI * 0.25],
+    [10.5, -10.5, -Math.PI * 0.25],
+    [-10.5, 10.5, Math.PI * 0.75],
+    [10.5, 10.5, -Math.PI * 0.75],
+    [-28, -10.5, 0],
+    [28, -10.5, 0],
+    [-28, 10.5, Math.PI],
+    [28, 10.5, Math.PI],
+    [-10.5, -28, Math.PI / 2],
+    [10.5, -28, -Math.PI / 2],
+    [-10.5, 28, Math.PI / 2],
+    [10.5, 28, -Math.PI / 2],
+    [-42, -42, Math.PI * 0.25],
+    [42, -42, -Math.PI * 0.25],
+    [-42, 42, Math.PI * 0.75],
+    [42, 42, -Math.PI * 0.75],
   ];
   for (const [lx, lz, rot] of lampSpots) {
     const lamp = buildStreetlamp();
@@ -540,18 +955,20 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     group.add(lamp.group);
     lampPools.push(lamp.poolMat);
     lampBulbs.push(lamp.bulbMat);
-    obstacles.push({ x: lx, z: lz, hx: 0.35, hz: 0.35 });
+    obstacles.push({ x: lx, z: lz, hx: 0.35, hz: 0.35, kind: 'prop' });
   }
 
-  // 8. Stacked Military Supply Crates, Sandbag Bunkers, Hazard Barriers & Traffic Cones
+  // 10. Stacked Military Supply Crates, Sandbag Bunkers & Traffic Cones
   const crateMat = new THREE.MeshStandardMaterial({ map: getCrateTexture(), roughness: 0.78 });
   const crateSpots: [number, number, number, boolean][] = [
-    [-11, 2.8, 1.45, true],
-    [12, -3.5, 1.45, true],
-    [-22, -22, 1.65, false],
-    [23, 22, 1.65, true],
-    [-24, 26, 1.5, false],
-    [26, -24, 1.5, false],
+    [-11.5, 2.8, 1.45, true],
+    [12.2, -3.5, 1.45, true],
+    [-39, -20, 1.65, false],
+    [39, 20, 1.65, true],
+    [-41, 46, 1.55, false],
+    [41, -46, 1.55, true],
+    [0, -49, 1.6, true],
+    [0, 49, 1.6, false],
   ];
   for (const [cx, cz, sz, stacked] of crateSpots) {
     const crate = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), crateMat);
@@ -566,15 +983,19 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
       topCrate.castShadow = true;
       group.add(topCrate);
     }
-    obstacles.push({ x: cx, z: cz, hx: sz / 2, hz: sz / 2 });
+    obstacles.push({ x: cx, z: cz, hx: sz / 2, hz: sz / 2, kind: 'prop' });
   }
 
   // Sandbag Bunkers
   const sandSpots: [number, number, number][] = [
     [-14.5, 7.6, 0.1],
     [14.5, -7.6, -0.1],
-    [-7.6, -17.5, Math.PI / 2],
-    [7.6, 17.5, Math.PI / 2],
+    [-7.6, -18.5, Math.PI / 2],
+    [7.6, 18.5, Math.PI / 2],
+    [-46.5, 4, 0],
+    [46.5, -4, 0],
+    [-5, -46.5, Math.PI / 2],
+    [5, 46.5, Math.PI / 2],
   ];
   for (const [sx, sz, rot] of sandSpots) {
     const bunker = buildSandbagWall3D();
@@ -582,7 +1003,7 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     bunker.rotation.y = rot;
     group.add(bunker);
     const swap = Math.abs(Math.sin(rot)) > 0.7;
-    obstacles.push({ x: sx, z: sz, hx: swap ? 0.38 : 1.65, hz: swap ? 1.65 : 0.38 });
+    obstacles.push({ x: sx, z: sz, hx: swap ? 0.38 : 1.65, hz: swap ? 1.65 : 0.38, kind: 'prop' });
   }
 
   // Traffic Cones for street storytelling (non-blocking visual polish)
@@ -593,6 +1014,8 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     [8.6, 5.2],
     [-4.2, 9.2],
     [4.4, -9.2],
+    [-42, -4.5],
+    [42, 4.5],
   ];
   for (const [kx, kz] of coneSpots) {
     const cone = buildTrafficCone3D();
@@ -600,20 +1023,26 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     group.add(cone);
   }
 
-  // 9. Interactive Shootable Explosive Red Fuel Barrels!
+  // 11. 16 Interactive Shootable Explosive Red Fuel Barrels!
   const barrelMat = new THREE.MeshStandardMaterial({ map: getBarrelTexture(), roughness: 0.38, metalness: 0.5 });
   const barrelCapMat = new THREE.MeshStandardMaterial({ color: '#991B1B', metalness: 0.6, roughness: 0.35 });
   const barrelSpots: [number, number][] = [
-    [-8, -14],
-    [10, -11],
+    [-8.5, -14],
+    [10, -11.5],
     [-12, 12],
-    [11, 10],
-    [-22, 0],
-    [22, 0],
-    [0, -21],
-    [0, 21],
-    [-27, -18],
-    [27, 19],
+    [11, 10.5],
+    [-25, 0],
+    [25, 0],
+    [0, -24],
+    [0, 24],
+    [-41, -12],
+    [41, 12],
+    [-12, -42],
+    [12, 42],
+    [-46, -46],
+    [46, -46],
+    [-46, 46],
+    [46, 46],
   ];
   barrelSpots.forEach(([bx, bz], idx) => {
     const bg = new THREE.Group();
@@ -637,5 +1066,5 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     });
   });
 
-  return { group, obstacles, barrels, blinkers, lampPools, lampBulbs };
+  return { group, obstacles, grassZones, barrels, blinkers, lampPools, lampBulbs };
 }

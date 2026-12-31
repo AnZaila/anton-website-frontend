@@ -1,4 +1,4 @@
-export type WeaponId = 'rifle' | 'shotgun' | 'minigun' | 'railgun' | 'plasma';
+export type WeaponId = 'rifle' | 'shotgun' | 'dual_smg' | 'minigun' | 'flamethrower' | 'railgun' | 'plasma';
 
 export type OutfitId = 'agent' | 'hazmat' | 'cowboy' | 'ninja' | 'riot' | 'marine';
 
@@ -12,9 +12,16 @@ export type RunSkillId =
   | 'sawblade'
   | 'molotov'
   | 'tesla'
+  | 'turret'
+  | 'cryo'
+  | 'orbital'
+  | 'shield'
   | 'boots'
   | 'magnet'
-  | 'vitality';
+  | 'vitality'
+  | 'evo_sawblade'
+  | 'evo_tesla'
+  | 'evo_drone';
 
 export type MetaUpgradeId = 'attack' | 'armor' | 'agility' | 'greed';
 
@@ -37,6 +44,8 @@ export type WeaponSpec = {
   range: number; // world units
   splashRadius: number; // >0 for AoE explosion
   isBeam?: boolean;
+  isFlame?: boolean;
+  moveSpeedBonus?: number;
   color: string;
   muzzleColor: string;
   bodyColor: string;
@@ -68,7 +77,7 @@ export type OutfitSpec = {
 
 export type RunSkillSpec = {
   id: RunSkillId;
-  kind: 'weapon' | 'gadget' | 'passive';
+  kind: 'weapon' | 'gadget' | 'passive' | 'evolution';
   nameZh: string;
   nameEn: string;
   descZh: (nextLv: number) => string;
@@ -77,6 +86,8 @@ export type RunSkillSpec = {
   color: string;
   badgeZh: string;
   badgeEn: string;
+  isEvolution?: boolean;
+  requires?: [RunSkillId, RunSkillId];
 };
 
 export type MetaUpgradeSpec = {
@@ -255,6 +266,30 @@ export const WEAPONS: WeaponSpec[] = [
     accentColor: '#F97316',
   },
   {
+    id: 'dual_smg',
+    nameZh: '双持冲锋枪',
+    nameEn: 'Dual SMGs',
+    tagZh: '高速双枪',
+    tagEn: 'Twin Rapid',
+    descZh: '左右手同步倾泻高速弹雨，附带 +10% 移速加成，灵动拉扯尸潮。',
+    descEn: 'Twin submachine guns firing dual streams with +10% move speed.',
+    cost: 200,
+    damage: 14,
+    fireRate: 10.5,
+    pellets: 2,
+    spread: 0.14,
+    bulletSpeed: 35,
+    pierce: 0,
+    knockback: 2.6,
+    range: 17,
+    splashRadius: 0,
+    moveSpeedBonus: 0.1,
+    color: '#38BDF8',
+    muzzleColor: '#BAE6FD',
+    bodyColor: '#1E293B',
+    accentColor: '#38BDF8',
+  },
+  {
     id: 'minigun',
     nameZh: '六管加特林',
     nameEn: 'Rotary Minigun',
@@ -276,6 +311,30 @@ export const WEAPONS: WeaponSpec[] = [
     muzzleColor: '#FEF9C3',
     bodyColor: '#1E293B',
     accentColor: '#EF4444',
+  },
+  {
+    id: 'flamethrower',
+    nameZh: '重型喷火器',
+    nameEn: 'Heavy Flamethrower',
+    tagZh: '穿透烈焰',
+    tagEn: 'Piercing Flame',
+    descZh: '喷射扇形高温烈焰贯穿整排尸群并附加持续灼烧，近中距清潮神器。',
+    descEn: 'Wide piercing flame cone that ignites hordes with burning damage.',
+    cost: 360,
+    damage: 16,
+    fireRate: 10.5,
+    pellets: 3,
+    spread: 0.36,
+    bulletSpeed: 22,
+    pierce: 5,
+    knockback: 2.2,
+    range: 12,
+    splashRadius: 0,
+    isFlame: true,
+    color: '#FB923C',
+    muzzleColor: '#FEF08A',
+    bodyColor: '#991B1B',
+    accentColor: '#F59E0B',
   },
   {
     id: 'railgun',
@@ -590,6 +649,54 @@ export const RUN_SKILLS: RunSkillSpec[] = [
     badgeEn: 'Gadget',
   },
   {
+    id: 'turret',
+    kind: 'gadget',
+    nameZh: '自动哨戒炮台',
+    nameEn: 'Sentry Turret',
+    descZh: (lv) => `每隔 ${Math.max(6, 12 - lv)} 秒部署 1 座 3D 双管机枪塔自动扫射（最多 ${Math.min(3, 1 + Math.floor(lv / 2))} 座）`,
+    descEn: (lv) => `Deploy a 3D twin-barrel auto turret every ${Math.max(6, 12 - lv)}s`,
+    maxLevel: 5,
+    color: '#22D3EE',
+    badgeZh: '副武',
+    badgeEn: 'Gadget',
+  },
+  {
+    id: 'cryo',
+    kind: 'gadget',
+    nameZh: '极寒液氮雷',
+    nameEn: 'Cryo Grenade',
+    descZh: (lv) => `定时向尸群投掷冰霜雷，范围减速 50% 并使受击增伤 +${20 + lv * 6}%`,
+    descEn: (lv) => `Freeze hordes (-50% speed) & apply +${20 + lv * 6}% brittle damage`,
+    maxLevel: 5,
+    color: '#60A5FA',
+    badgeZh: '控场',
+    badgeEn: 'Frost',
+  },
+  {
+    id: 'orbital',
+    kind: 'gadget',
+    nameZh: '卫星轨道光束',
+    nameEn: 'Orbital Strike',
+    descZh: (lv) => `锁定高血量目标降下天基激光柱轰杀（冷却 ${Math.max(2.6, 5.6 - lv * 0.55).toFixed(1)}s）`,
+    descEn: (lv) => `Lock highest-HP target with a sky laser pillar every ${Math.max(2.6, 5.6 - lv * 0.55).toFixed(1)}s`,
+    maxLevel: 5,
+    color: '#38BDF8',
+    badgeZh: '重击',
+    badgeEn: 'Orbital',
+  },
+  {
+    id: 'shield',
+    kind: 'passive',
+    nameZh: '能量护盾发生器',
+    nameEn: 'Energy Shield',
+    descZh: (lv) => `每 ${Math.max(6, 16 - lv * 2.5)} 秒生成护盾抵挡 1 次任意伤害（含激光/炮弹）并震退周围丧尸`,
+    descEn: (lv) => `Block 1 full hit every ${Math.max(6, 16 - lv * 2.5)}s & blast zombies away`,
+    maxLevel: 4,
+    color: '#2DD4BF',
+    badgeZh: '护盾',
+    badgeEn: 'Shield',
+  },
+  {
     id: 'boots',
     kind: 'passive',
     nameZh: '氮气疾跑靴',
@@ -624,6 +731,49 @@ export const RUN_SKILLS: RunSkillSpec[] = [
     color: '#10B981',
     badgeZh: '生存',
     badgeEn: 'HP',
+  },
+  // Super-Weapon Evolutions (unlocked when Gadget reaches Lv.5 + paired Passive >= Lv.1!)
+  {
+    id: 'evo_sawblade',
+    kind: 'evolution',
+    nameZh: '猩红锯刃风暴',
+    nameEn: 'Crimson Sawstorm',
+    descZh: () => '超武进化：6 把巨型猩红等离子锯刃极速飞旋，撕裂一切靠近的尸潮！',
+    descEn: () => 'EVOLUTION: 6 giant crimson plasma sawblades spinning at overdrive speed!',
+    maxLevel: 1,
+    color: '#F43F5E',
+    badgeZh: '超武进化',
+    badgeEn: 'EVOLUTION',
+    isEvolution: true,
+    requires: ['sawblade', 'boots'],
+  },
+  {
+    id: 'evo_tesla',
+    kind: 'evolution',
+    nameZh: '雷神天罚',
+    nameEn: 'Thor Storm',
+    descZh: () => '超武进化：高频落雷狂潮连续劈下，瞬间连锁电击 10 只丧尸并附带巨额伤害！',
+    descEn: () => 'EVOLUTION: Rapid super-lightning storm chaining across 10 targets!',
+    maxLevel: 1,
+    color: '#E5A93C',
+    badgeZh: '超武进化',
+    badgeEn: 'EVOLUTION',
+    isEvolution: true,
+    requires: ['tesla', 'magnet'],
+  },
+  {
+    id: 'evo_drone',
+    kind: 'evolution',
+    nameZh: '导弹武装无人机',
+    nameEn: 'Missile Drones',
+    descZh: () => '超武进化：3 架重装战机无人机持续齐射高爆追踪微导，范围轰炸清屏！',
+    descEn: () => 'EVOLUTION: 3 armored drones firing explosive AoE micro-missiles!',
+    maxLevel: 1,
+    color: '#F59E0B',
+    badgeZh: '超武进化',
+    badgeEn: 'EVOLUTION',
+    isEvolution: true,
+    requires: ['drone', 'rapidfire'],
   },
 ];
 
@@ -691,13 +841,28 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
 }
 
 export function rollThreeSkills(current: Partial<Record<RunSkillId, number>>): RunSkillSpec[] {
-  const pool = RUN_SKILLS.filter((s) => (current[s.id] ?? 0) < s.maxLevel);
+  // 1. Check if any Super-Weapon Evolution is ready (Gadget Lv.5 + Paired Passive >= 1)
+  const readyEvos = RUN_SKILLS.filter((s) => {
+    if (!s.isEvolution || !s.requires) return false;
+    if ((current[s.id] ?? 0) >= s.maxLevel) return false;
+    const [reqGadget, reqPassive] = s.requires;
+    return (current[reqGadget] ?? 0) >= RUN_SKILL_MAP[reqGadget].maxLevel && (current[reqPassive] ?? 0) >= 1;
+  });
+
+  // 2. Normal skill pool (exclude evolutions)
+  const pool = RUN_SKILLS.filter((s) => !s.isEvolution && (current[s.id] ?? 0) < s.maxLevel);
   const copy = [...pool];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
-  return copy.slice(0, 3);
+  const picked: RunSkillSpec[] = [];
+  if (readyEvos.length > 0) picked.push(readyEvos[0]);
+  for (const s of copy) {
+    if (picked.length >= 3) break;
+    picked.push(s);
+  }
+  return picked;
 }
 
 const CHECKPOINT_KEY = 'anton-zombie-survivor-checkpoint-v1';

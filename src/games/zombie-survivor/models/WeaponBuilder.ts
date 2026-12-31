@@ -169,6 +169,63 @@ export function buildWeapon3D(weaponId: WeaponId): Weapon3DModel {
     group.add(pump);
 
     muzzleZ = 1.24;
+  } else if (weaponId === 'dual_smg') {
+    // Sleek Compact Tactical Submachine Gun (dual-wielded on both hands in CharacterBuilder!)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.16, 0.52), brushedSteel);
+    body.position.set(0, 0.02, 0.2);
+    body.castShadow = true;
+    group.add(body);
+
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 0.42), darkMetal);
+    rail.position.set(0, 0.11, 0.22);
+    group.add(rail);
+
+    const suppressor = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.28, 10), darkMetal);
+    suppressor.rotation.x = Math.PI / 2;
+    suppressor.position.set(0, 0.03, 0.58);
+    group.add(suppressor);
+
+    const extMag = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.34, 0.09), darkMetal);
+    extMag.position.set(0, -0.17, 0.26);
+    extMag.rotation.x = 0.16;
+    group.add(extMag);
+
+    const reflex = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.06), accentGlow);
+    reflex.position.set(0, 0.15, 0.16);
+    group.add(reflex);
+
+    muzzleZ = 0.75;
+  } else if (weaponId === 'flamethrower') {
+    // Heavy Pressurized Industrial Flamethrower with red fuel tank & brass ignition nozzle
+    const redTankMat = makeMat('#B91C1C', { metal: 0.5, rough: 0.35 });
+    const nozzleBrass = makeMat('#D97706', { metal: 0.85, rough: 0.28 });
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.56, 12), redTankMat);
+    tank.rotation.x = Math.PI / 2;
+    tank.position.set(0, -0.08, 0.24);
+    tank.castShadow = true;
+    group.add(tank);
+
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.88, 10), brushedSteel);
+    pipe.rotation.x = Math.PI / 2;
+    pipe.position.set(0, 0.05, 0.48);
+    pipe.castShadow = true;
+    group.add(pipe);
+
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.065, 0.22, 10), nozzleBrass);
+    nozzle.rotation.x = Math.PI / 2;
+    nozzle.position.set(0, 0.05, 0.98);
+    group.add(nozzle);
+
+    // Blue pilot flame tip
+    const pilot = new THREE.Mesh(
+      new THREE.ConeGeometry(0.045, 0.14, 7),
+      makeMat('#38BDF8', { emissive: '#38BDF8', emissiveIntensity: 2.2 }),
+    );
+    pilot.rotation.x = Math.PI / 2;
+    pilot.position.set(0, -0.03, 1.08);
+    group.add(pilot);
+
+    muzzleZ = 1.12;
   } else if (weaponId === 'minigun') {
     // Detailed 6-Barrel Rotary Minigun with brass ammo belt & glowing muzzle clamp!
     const housing = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.58), brushedSteel);
@@ -381,16 +438,16 @@ function getSawToothGeometry(): THREE.ExtrudeGeometry {
  * High-detail 16-tooth Curved Metallic Plasma Sawblade with central bolted hub,
  * glowing plasma cutting halo, and translucent spin-blur motion disc!
  */
-export function buildSawblade3D(): THREE.Group {
+export function buildSawblade3D(evolved = false): THREE.Group {
   const group = new THREE.Group();
 
   // Real 16-tooth curved metallic saw blade
   const teethMat = new THREE.MeshStandardMaterial({
-    color: '#CBD5E1',
+    color: evolved ? '#FDA4AF' : '#CBD5E1',
     metalness: 0.92,
-    roughness: 0.22,
-    emissive: '#F43F5E',
-    emissiveIntensity: 0.45,
+    roughness: 0.2,
+    emissive: evolved ? '#E11D48' : '#F43F5E',
+    emissiveIntensity: evolved ? 1.25 : 0.45,
   });
   const teethMesh = new THREE.Mesh(getSawToothGeometry(), teethMat);
   teethMesh.castShadow = true;
@@ -421,11 +478,11 @@ export function buildSawblade3D(): THREE.Group {
 
   // Additive glowing plasma edge blur ring
   const blurRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.56, 0.84, 28),
+    new THREE.RingGeometry(0.56, 0.88, 28),
     new THREE.MeshBasicMaterial({
-      color: '#FB7185',
+      color: evolved ? '#F43F5E' : '#FB7185',
       transparent: true,
-      opacity: 0.42,
+      opacity: evolved ? 0.62 : 0.42,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -435,6 +492,7 @@ export function buildSawblade3D(): THREE.Group {
   blurRing.position.y = 0.01;
   group.add(blurRing);
 
+  if (evolved) group.scale.setScalar(1.38);
   return group;
 }
 
@@ -442,19 +500,20 @@ export function buildSawblade3D(): THREE.Group {
  * High-detail Quad-Rotor Armed Combat Drone with 4 spinning rotor discs,
  * glowing cyan targeting sensor, and dual underslung micro-barrels!
  */
-export function buildCombatDrone3D(): THREE.Group {
+export function buildCombatDrone3D(evolved = false): THREE.Group {
   const group = new THREE.Group();
   const hullMat = new THREE.MeshStandardMaterial({
+    color: evolved ? '#F59E0B' : '#FFFFFF',
     map: getGunMetalTexture(),
     metalness: 0.78,
     roughness: 0.3,
   });
   const darkMat = new THREE.MeshStandardMaterial({ color: '#0F172A', metalness: 0.8, roughness: 0.35 });
-  const glowMat = new THREE.MeshBasicMaterial({ color: '#22D3EE' });
+  const glowMat = new THREE.MeshBasicMaterial({ color: evolved ? '#F97316' : '#22D3EE' });
   const rotorMat = new THREE.MeshBasicMaterial({
-    color: '#67E8F9',
+    color: evolved ? '#FDBA74' : '#67E8F9',
     transparent: true,
-    opacity: 0.38,
+    opacity: 0.42,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -497,4 +556,90 @@ export function buildCombatDrone3D(): THREE.Group {
   }
 
   return group;
+}
+
+/** Deployable 3D Twin-Barrel Auto Sentry Turret! */
+export function buildTurret3D(): { root: THREE.Group; head: THREE.Group } {
+  const root = new THREE.Group();
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.75, roughness: 0.38 });
+  const steelMat = new THREE.MeshStandardMaterial({ map: getGunMetalTexture(), metalness: 0.8, roughness: 0.32 });
+  const accentMat = new THREE.MeshBasicMaterial({ color: '#22D3EE' });
+
+  for (let i = 0; i < 3; i += 1) {
+    const a = (i / 3) * Math.PI * 2;
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.11), darkMat);
+    leg.position.set(Math.cos(a) * 0.28, 0.24, Math.sin(a) * 0.28);
+    leg.rotation.z = Math.cos(a) * 0.38;
+    leg.rotation.x = -Math.sin(a) * 0.38;
+    root.add(leg);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.35, 10), darkMat);
+  hub.position.y = 0.42;
+  root.add(hub);
+
+  const head = new THREE.Group();
+  head.position.y = 0.78;
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.58), steelMat);
+  housing.castShadow = true;
+  head.add(housing);
+
+  const sensor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.1), accentMat);
+  sensor.position.set(0, 0.16, 0.24);
+  head.add(sensor);
+
+  for (const bx of [-0.12, 0.12]) {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.68, 8), darkMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(bx, 0, 0.54);
+    head.add(barrel);
+  }
+  root.add(head);
+
+  return { root, head };
+}
+
+/** 3D Military Tactical Supply Drop Crate with tall emerald signal beam & capture ring! */
+export function buildSupplyDrop3D(): { root: THREE.Group; ring: THREE.Mesh; beam: THREE.Mesh } {
+  const root = new THREE.Group();
+  const crateMat = new THREE.MeshStandardMaterial({ color: '#3F6212', roughness: 0.62, metalness: 0.25 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#E5A93C', metalness: 0.7, roughness: 0.3 });
+
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.82, 0.88), crateMat);
+  box.position.y = 0.42;
+  box.castShadow = true;
+  root.add(box);
+
+  const band = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.14, 0.92), trimMat);
+  band.position.y = 0.54;
+  root.add(band);
+
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.55, 16, 12, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: '#22C55E',
+      transparent: true,
+      opacity: 0.26,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  beam.position.y = 8.2;
+  root.add(beam);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(2.95, 3.25, 36),
+    new THREE.MeshBasicMaterial({
+      color: '#22C55E',
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  root.add(ring);
+
+  return { root, ring, beam };
 }

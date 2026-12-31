@@ -46,14 +46,63 @@ function throttled(key: string, minGapMs: number): boolean {
 
 /** Layered punchy gunshots with primer snap, body punch & mechanical bolt click. */
 export function playWeaponShot(weapon: WeaponId, volumeScale = 1) {
-  const gap = weapon === 'minigun' ? 52 : weapon === 'rifle' ? 68 : 100;
+  const gap = weapon === 'minigun' || weapon === 'dual_smg' ? 52 : weapon === 'flamethrower' ? 85 : weapon === 'rifle' ? 68 : 100;
   if (throttled(`shot-${weapon}-${volumeScale < 0.8 ? 'ally' : 'self'}`, gap)) return;
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
   const v = Math.max(0.15, Math.min(1, volumeScale));
 
-  if (weapon === 'rifle' || weapon === 'minigun') {
+  if (weapon === 'flamethrower') {
+    // True continuous roaring pressurized flame jet (smooth fade-in + long overlapping tail = zero choppy gun-shot pulse!)
+    const roar = ctx.createBufferSource();
+    roar.buffer = getNoiseBuffer(ctx);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(240 + Math.random() * 80, now);
+    lp.frequency.linearRampToValueAtTime(420, now + 0.08);
+    lp.frequency.exponentialRampToValueAtTime(140, now + 0.34);
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.001, now);
+    rg.gain.linearRampToValueAtTime(0.24 * v, now + 0.045);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    roar.connect(lp).connect(rg).connect(ctx.destination);
+    roar.start(now, Math.random() * 0.25);
+    roar.stop(now + 0.36);
+
+    // Mid billowing propane flame whoosh
+    const whoosh = ctx.createBufferSource();
+    whoosh.buffer = getNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(560 + Math.random() * 140, now);
+    bp.frequency.exponentialRampToValueAtTime(320, now + 0.3);
+    bp.Q.value = 0.72;
+    const wg = ctx.createGain();
+    wg.gain.setValueAtTime(0.001, now);
+    wg.gain.linearRampToValueAtTime(0.16 * v, now + 0.04);
+    wg.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    whoosh.connect(bp).connect(wg).connect(ctx.destination);
+    whoosh.start(now, Math.random() * 0.22);
+    whoosh.stop(now + 0.33);
+
+    // High pressurized nozzle hiss & ember crackle
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = getNoiseBuffer(ctx);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2600;
+    const hg = ctx.createGain();
+    hg.gain.setValueAtTime(0.001, now);
+    hg.gain.linearRampToValueAtTime(0.042 * v, now + 0.03);
+    hg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    hiss.connect(hp).connect(hg).connect(ctx.destination);
+    hiss.start(now, Math.random() * 0.3);
+    hiss.stop(now + 0.24);
+    return;
+  }
+
+  if (weapon === 'rifle' || weapon === 'minigun' || weapon === 'dual_smg') {
     // Crisp gunshot crack + mechanical bolt click
     const noise = ctx.createBufferSource();
     noise.buffer = getNoiseBuffer(ctx);
@@ -376,29 +425,46 @@ export function playExplosionSound() {
   if (!ctx) return;
   const now = ctx.currentTime;
 
+  // 1. Sharp detonation transient crack
+  const crack = ctx.createBufferSource();
+  crack.buffer = getNoiseBuffer(ctx);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1600, now);
+  bp.frequency.exponentialRampToValueAtTime(280, now + 0.11);
+  bp.Q.value = 0.9;
+  const cg = ctx.createGain();
+  cg.gain.setValueAtTime(0.36, now);
+  cg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+  crack.connect(bp).connect(cg).connect(ctx.destination);
+  crack.start(now);
+  crack.stop(now + 0.14);
+
+  // 2. Lingering roaring fireball & debris rumble
   const noise = ctx.createBufferSource();
   noise.buffer = getNoiseBuffer(ctx);
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
-  lp.frequency.setValueAtTime(860, now);
-  lp.frequency.exponentialRampToValueAtTime(65, now + 0.46);
+  lp.frequency.setValueAtTime(920, now);
+  lp.frequency.exponentialRampToValueAtTime(58, now + 0.56);
   const ng = ctx.createGain();
-  ng.gain.setValueAtTime(0.42, now);
-  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.49);
+  ng.gain.setValueAtTime(0.44, now);
+  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
   noise.connect(lp).connect(ng).connect(ctx.destination);
   noise.start(now);
-  noise.stop(now + 0.5);
+  noise.stop(now + 0.6);
 
+  // 3. Deep seismic sub-bass punch
   const sub = ctx.createOscillator();
   sub.type = 'sine';
-  sub.frequency.setValueAtTime(125, now);
-  sub.frequency.exponentialRampToValueAtTime(26, now + 0.38);
+  sub.frequency.setValueAtTime(140, now);
+  sub.frequency.exponentialRampToValueAtTime(24, now + 0.44);
   const sg = ctx.createGain();
-  sg.gain.setValueAtTime(0.44, now);
-  sg.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+  sg.gain.setValueAtTime(0.48, now);
+  sg.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
   sub.connect(sg).connect(ctx.destination);
   sub.start(now);
-  sub.stop(now + 0.42);
+  sub.stop(now + 0.48);
 }
 
 export function playTeslaSound() {
@@ -514,6 +580,160 @@ export function playHurtSound() {
   osc.connect(g).connect(ctx.destination);
   osc.start(now);
   osc.stop(now + 0.2);
+}
+
+/** Crisp air-cut whoosh when triggering tactical Dash! */
+export function playDashSound() {
+  if (throttled('dash', 150)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoiseBuffer(ctx);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1850, now);
+  bp.frequency.exponentialRampToValueAtTime(420, now + 0.15);
+  bp.Q.value = 1.4;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.22, now);
+  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+  noise.connect(bp).connect(ng).connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + 0.17);
+}
+
+/** Ominous rising Boss Laser charge-up warning! */
+export function playLaserCharge() {
+  if (throttled('laser-charge', 500)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(180, now);
+  osc.frequency.exponentialRampToValueAtTime(880, now + 0.72);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(1600, now);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.01, now);
+  g.gain.linearRampToValueAtTime(0.16, now + 0.65);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+  osc.connect(lp).connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.8);
+}
+
+/** Heavy sizzling Boss Sweeping Laser beam hum! */
+export function playLaserFire() {
+  if (throttled('laser-fire', 400)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(110, now);
+  osc.frequency.linearRampToValueAtTime(86, now + 0.9);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.22, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.98);
+}
+
+/** Deep hollow mortar tube launch thump! */
+export function playMortarLaunch() {
+  if (throttled('mortar', 140)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(210, now);
+  osc.frequency.exponentialRampToValueAtTime(55, now + 0.19);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.24, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.22);
+}
+
+/** Crystalline freeze burst for Cryo Grenade! */
+export function playCryoShatter() {
+  if (throttled('cryo', 180)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [1480, 2220, 2960].forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now + idx * 0.025);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.22);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.09, now + idx * 0.025);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(now + idx * 0.025);
+    osc.stop(now + 0.25);
+  });
+}
+
+/** Thunderous sky-to-ground Orbital Laser Strike! */
+export function playOrbitalStrike() {
+  if (throttled('orbital', 220)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(1180, now);
+  osc.frequency.exponentialRampToValueAtTime(48, now + 0.42);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.26, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.46);
+}
+
+/** Glassy resonant Energy Shield block/shatter! */
+export function playShieldBreak() {
+  if (throttled('shield', 220)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(980, now);
+  osc.frequency.exponentialRampToValueAtTime(260, now + 0.25);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.2, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.28);
+}
+
+/** Rewarding tactical Supply Drop capture chime! */
+export function playSupplyOpen() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [440, 659.25, 880, 1174.66].forEach((f, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    const t0 = now + idx * 0.06;
+    osc.frequency.setValueAtTime(f, t0);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.14, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.25);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.27);
+  });
 }
 
 /* ============================================================================

@@ -14,6 +14,8 @@ export type SurvivorRig3D = {
   rightArm: THREE.Group;
   weaponMount: THREE.Group;
   weaponModel: Weapon3DModel;
+  offhandModel?: Weapon3DModel;
+  shieldDome: THREE.Mesh;
   scarfTail?: THREE.Object3D;
   jetFlames: THREE.Mesh[];
   hurtMeshes: THREE.Mesh[];
@@ -279,14 +281,23 @@ export function buildSurvivor3D(outfitId: OutfitId, weaponId: WeaponId): Survivo
 
   body.add(head);
 
-  // 5. Articulated Arms + Weapon Mount
+  // 5. Articulated Arms + Weapon Mount (supports Dual-Wield SMGs!)
   const leftArm = new THREE.Group();
   leftArm.position.set(-0.46, 1.06, 0.08);
   const lMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.48, 0.2), primaryMat);
   lMesh.position.set(0, -0.14, 0.16);
-  lMesh.rotation.x = -Math.PI / 2.6;
+  lMesh.rotation.x = weaponId === 'dual_smg' ? -Math.PI / 2.2 : -Math.PI / 2.6;
   lMesh.castShadow = true;
   leftArm.add(lMesh);
+
+  let offhandModel: Weapon3DModel | undefined;
+  if (weaponId === 'dual_smg') {
+    const offMount = new THREE.Group();
+    offMount.position.set(0.08, -0.08, 0.34);
+    offhandModel = buildWeapon3D('dual_smg');
+    offMount.add(offhandModel.group);
+    leftArm.add(offMount);
+  }
   body.add(leftArm);
 
   const rightArm = new THREE.Group();
@@ -305,6 +316,23 @@ export function buildSurvivor3D(outfitId: OutfitId, weaponId: WeaponId): Survivo
   rightArm.add(weaponMount);
   body.add(rightArm);
 
+  // Translucent 3D Energy Shield Dome (visible when Energy Shield skill is charged!)
+  const shieldDome = new THREE.Mesh(
+    new THREE.SphereGeometry(1.18, 16, 12),
+    new THREE.MeshBasicMaterial({
+      color: '#2DD4BF',
+      transparent: true,
+      opacity: 0.22,
+      wireframe: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  shieldDome.position.y = 0.98;
+  shieldDome.visible = false;
+  root.add(shieldDome);
+
   return {
     root,
     body,
@@ -315,6 +343,8 @@ export function buildSurvivor3D(outfitId: OutfitId, weaponId: WeaponId): Survivo
     rightArm,
     weaponMount,
     weaponModel,
+    offhandModel,
+    shieldDome,
     scarfTail,
     jetFlames,
     hurtMeshes,
@@ -332,6 +362,7 @@ export function updateSurvivorRig3D(
     muzzleFlash: number;
     hurtFlash: number;
     firing: boolean;
+    shieldActive?: boolean;
   },
 ) {
   const stride = opts.moving ? Math.sin(opts.walkPhase) * 0.75 : 0;
@@ -340,18 +371,33 @@ export function updateSurvivorRig3D(
   rig.body.position.y = bob;
   rig.leftLeg.rotation.x = stride;
   rig.rightLeg.rotation.x = -stride;
-  rig.leftArm.rotation.x = -stride * 0.25;
+  rig.leftArm.rotation.x = rig.offhandModel ? -opts.recoil * 0.18 : -stride * 0.25;
 
   // Crisp recoil kickback along -Z
   rig.weaponMount.position.z = 0.34 - opts.recoil * 0.22;
   rig.rightArm.rotation.x = -opts.recoil * 0.2;
 
-  // Muzzle flash visibility & random spin
+  // Muzzle flash visibility & random spin (plus off-hand SMG flash!)
   rig.weaponModel.muzzleFlash.visible = opts.muzzleFlash > 0.02;
   if (opts.muzzleFlash > 0.02) {
     const s = 0.8 + opts.muzzleFlash * 0.9;
     rig.weaponModel.muzzleFlash.scale.set(s, s, s);
     rig.weaponModel.muzzleFlash.rotation.z = opts.time * 35;
+  }
+  if (rig.offhandModel) {
+    rig.offhandModel.muzzleFlash.visible = opts.muzzleFlash > 0.02;
+    if (opts.muzzleFlash > 0.02) {
+      const s = 0.75 + opts.muzzleFlash * 0.85;
+      rig.offhandModel.muzzleFlash.scale.set(s, s, s);
+      rig.offhandModel.muzzleFlash.rotation.z = -opts.time * 35;
+    }
+  }
+
+  // Energy Shield Dome visibility & gentle pulse
+  rig.shieldDome.visible = Boolean(opts.shieldActive);
+  if (opts.shieldActive) {
+    const p = 1 + Math.sin(opts.time * 5.5) * 0.04;
+    rig.shieldDome.scale.setScalar(p);
   }
 
   // Minigun 6-barrel rotation!

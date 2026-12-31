@@ -103,7 +103,7 @@ export function getAsphaltTexture(): THREE.CanvasTexture {
         ctx.stroke();
       }
     },
-    { repeat: [14, 14] },
+    { repeat: [24, 24] },
   );
 }
 
@@ -127,8 +127,135 @@ export function getAsphaltBumpTexture(): THREE.CanvasTexture {
         ctx.fillRect(rand() * w, rand() * h, 2, 2);
       }
     },
-    { repeat: [14, 14], srgb: false },
+    { repeat: [24, 24], srgb: false },
   );
+}
+
+/** Natural weathered urban park grass texture with varied olive-emerald blades & earth flecks. */
+export function getGrassTexture(): THREE.CanvasTexture {
+  return makeTexture(
+    'park-grass-v1',
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#4B6B3B';
+      ctx.fillRect(0, 0, w, h);
+      let seed = 55109;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      // Subtle sun-baked earth & moss patches
+      for (let p = 0; p < 18; p += 1) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const r = 18 + rand() * 34;
+        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+        g.addColorStop(0, p % 3 === 0 ? 'rgba(116, 102, 72, 0.28)' : 'rgba(42, 74, 34, 0.32)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Layered grass blades
+      const bladeCols = ['#5E8547', '#3E5B30', '#709452', '#829957', '#344F29'];
+      for (let i = 0; i < 2400; i += 1) {
+        const x = rand() * w;
+        const y = rand() * h;
+        ctx.fillStyle = bladeCols[Math.floor(rand() * bladeCols.length)];
+        ctx.fillRect(x, y, 1.8, 4 + rand() * 5);
+      }
+    },
+    { repeat: [5, 5] },
+  );
+}
+
+/** Weathered urban brick / plaster storefront facade texture. */
+export function getBuildingWallTexture(baseHex: string): THREE.CanvasTexture {
+  return makeTexture(
+    `bldg-wall-${baseHex}`,
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, w, h);
+      // Horizontal masonry courses + subtle weathering grime at bottom
+      ctx.strokeStyle = 'rgba(20, 24, 32, 0.24)';
+      ctx.lineWidth = 2;
+      const rowH = 16;
+      for (let y = 0; y < h; y += rowH) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+        const offset = (y / rowH) % 2 === 0 ? 0 : 16;
+        for (let x = offset; x < w; x += 32) {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y + rowH);
+          ctx.stroke();
+        }
+      }
+      const grime = ctx.createLinearGradient(0, h * 0.55, 0, h);
+      grime.addColorStop(0, 'rgba(15, 23, 42, 0)');
+      grime.addColorStop(1, 'rgba(15, 23, 42, 0.34)');
+      ctx.fillStyle = grime;
+      ctx.fillRect(0, h * 0.55, w, h * 0.45);
+    },
+    { repeat: [2, 2] },
+  );
+}
+
+/** Organic billowing multi-lobe flame sprite texture for true volumetric flamethrower & fireballs! */
+export function getFlamePuffTexture(): THREE.CanvasTexture {
+  return makeTexture('flame-puff-v1', 128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const lobes: [number, number, number][] = [
+      [64, 66, 46],
+      [46, 60, 32],
+      [82, 58, 30],
+      [58, 44, 28],
+      [72, 78, 28],
+      [64, 56, 36],
+    ];
+    for (const [cx, cy, r] of lobes) {
+      const g = ctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+      g.addColorStop(0, 'rgba(255, 251, 235, 0.92)');
+      g.addColorStop(0.28, 'rgba(253, 224, 71, 0.82)');
+      g.addColorStop(0.58, 'rgba(249, 115, 22, 0.58)');
+      g.addColorStop(0.84, 'rgba(220, 38, 38, 0.24)');
+      g.addColorStop(1, 'rgba(153, 27, 27, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+/** Soft billowing dark charcoal smoke plume sprite texture for explosions & scorch trails. */
+export function getSmokePuffTexture(): THREE.CanvasTexture {
+  return makeTexture('smoke-puff-v1', 128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const lobes: [number, number, number][] = [
+      [64, 64, 48],
+      [46, 56, 34],
+      [82, 60, 32],
+      [60, 46, 30],
+      [68, 80, 30],
+    ];
+    for (const [cx, cy, r] of lobes) {
+      const g = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+      g.addColorStop(0, 'rgba(42, 46, 56, 0.68)');
+      g.addColorStop(0.55, 'rgba(28, 32, 40, 0.42)');
+      g.addColorStop(1, 'rgba(15, 18, 24, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
 }
 
 /** Concrete sidewalk paving slabs texture. */

@@ -18,16 +18,25 @@ import {
 } from '../data/config';
 import { buildSurvivor3D, updateSurvivorRig3D, type SurvivorRig3D } from '../models/CharacterBuilder';
 import { buildCityArena3D, type CityArena3D, type ExplosiveBarrel3D } from '../models/EnvironmentBuilder';
+import { buildSupplyDrop3D, buildTurret3D } from '../models/WeaponBuilder';
 import { acquireZombieRig3D, releaseZombieRig3D, updateZombieRig3D, type ZombieKind, type ZombieRig3D } from '../models/ZombieBuilder';
 import {
   playBossSiren,
+  playCryoShatter,
+  playDashSound,
   playExplosionSound,
   playHitImpact,
   playHurtSound,
+  playLaserCharge,
+  playLaserFire,
   playLevelUpFanfare,
+  playMortarLaunch,
+  playOrbitalStrike,
   playPickupSound,
   playReviveSound,
   playSawCleave,
+  playShieldBreak,
+  playSupplyOpen,
   playTeslaSound,
   playWeaponShot,
   playZombieDeath,
@@ -35,8 +44,9 @@ import {
 } from './AudioSynth';
 import { VFXSystem3D, type PickupKind3D } from './VFXSystem';
 
-const ARENA_HALF = 44;
+const ARENA_HALF = 76;
 const ZOMBIE_KINDS: ZombieKind[] = ['walker', 'runner', 'brute', 'bloater', 'boss'];
+const BOSS_NAMES = ['重装屠夫', '激光暴君', '炮火巨兽'];
 
 type ActiveZombie = {
   id: number;
@@ -62,7 +72,43 @@ type ActiveZombie = {
   bossChargeCd: number;
   bossTelegraph: number;
   spitCd: number;
+  slowTimer: number;
+  brittleMult: number;
+  burnTimer: number;
+  burnDps: number;
+  bossVariant: number;
+  bossEnraged: boolean;
+  bossSkillCd: number;
+  bossLaserPhase: 'none' | 'warn' | 'fire';
+  bossLaserTimer: number;
+  bossLaserAngle: number;
+  bossLaserSweepDir: number;
+  bossSpiralLeft: number;
+  bossSpiralCd: number;
   rig: ZombieRig3D;
+};
+
+type MortarZone = {
+  startX: number;
+  startZ: number;
+  x: number;
+  z: number;
+  r: number;
+  life: number;
+  maxLife: number;
+  dmg: number;
+  group: THREE.Group;
+  fill: THREE.Mesh;
+  shell: THREE.Mesh;
+};
+
+type ActiveTurret = {
+  x: number;
+  z: number;
+  life: number;
+  fireCd: number;
+  yaw: number;
+  rig: { root: THREE.Group; head: THREE.Group };
 };
 
 type EnemyProjectile = {
@@ -91,6 +137,7 @@ type ActiveBullet = {
   cosmetic?: boolean;
   heavy?: boolean;
   isOrb?: boolean;
+  ignites?: boolean;
   mesh: THREE.Mesh;
 };
 
@@ -237,6 +284,12 @@ export type HudSnapshot = {
   goldEarned: number;
   bossHp: number;
   bossMaxHp: number;
+  bossName: string;
+  bossEnraged: boolean;
+  dashCd: number;
+  dashMaxCd: number;
+  shieldActive: boolean;
+  supplyProgress: number;
   difficulty: DifficultyId;
   downed: boolean;
   isCoop: boolean;
@@ -273,8 +326,24 @@ export type EngineCallbacks = {
 const geoBullet = new THREE.CapsuleGeometry(0.11, 0.56, 4, 6);
 const geoPlasmaOrb = new THREE.SphereGeometry(0.28, 10, 10);
 const geoAcidOrb = new THREE.SphereGeometry(0.27, 8, 8);
+const geoMortarRing = new THREE.RingGeometry(2.35, 2.6, 28);
+const geoMortarFill = new THREE.CircleGeometry(2.5, 28);
+const geoMortarShell = new THREE.SphereGeometry(0.32, 8, 8);
 const matAcidOrb = new THREE.MeshBasicMaterial({ color: '#A3E635' });
 const matBossOrb = new THREE.MeshBasicMaterial({ color: '#FB923C' });
+const matMortarShell = new THREE.MeshBasicMaterial({ color: '#FDE047' });
+const matMortarRing = new THREE.MeshBasicMaterial({
+  color: '#EF4444',
+  transparent: true,
+  opacity: 0.92,
+  side: THREE.DoubleSide,
+});
+const matMortarFill = new THREE.MeshBasicMaterial({
+  color: '#DC2626',
+  transparent: true,
+  opacity: 0.34,
+  side: THREE.DoubleSide,
+});
 const bulletMatCache = new Map<string, THREE.MeshBasicMaterial>();
 
 function getBulletMat(colorHex: string): THREE.MeshBasicMaterial {
@@ -378,6 +447,17 @@ export class ZombieGameEngine3D {
   private hitMarkers: HitMarker[] = [];
   private ashMotes: THREE.Points;
 
+  // Pooled Boss Laser, Mortar Danger Circles + Arcing Shells, Deployable Turrets & Tactical Supply Drop
+  private bossLaserWarnGroup: THREE.Group;
+  private bossLaserBeamGroup: THREE.Group;
+  private bossLaserOrb: THREE.Mesh;
+  private mortarZones: MortarZone[] = [];
+  private mortarPool: { group: THREE.Group; fill: THREE.Mesh; shell: THREE.Mesh }[] = [];
+  private turrets: ActiveTurret[] = [];
+  private turretPool: { root: THREE.Group; head: THREE.Group }[] = [];
+  private supplyDropRig: { root: THREE.Group; ring: THREE.Mesh; beam: THREE.Mesh };
+  private supplyState = { active: false, x: 0, z: 0, progress: 0, reqTime: 2.4 };
+
   // Lobby & Combat Co-op Teammate 3D Rigs
   private lobbyPeerRigs: { id: string; name: string; outfit: OutfitId; weapon: WeaponId; rig: SurvivorRig3D }[] = [];
   private remotePeers = new Map<string, RemotePeer3D>();
@@ -438,6 +518,18 @@ export class ZombieGameEngine3D {
   private droneCd = 0.5;
   private molotovCd = 2;
   private teslaCd = 1.6;
+  private turretCd = 2.0;
+  private cryoCd = 2.5;
+  private orbitalCd = 3.0;
+  private shieldActive = false;
+  private shieldCd = 0;
+  private dashCd = 0;
+  private readonly dashMaxCd = 3.2;
+  private dashTimer = 0;
+  private dashDirX = 0;
+  private dashDirZ = 1;
+  private supplyCd = 36;
+  private bossSpawnCount = 0;
   private sawAngle = 0;
   private droneAngle = 0;
   private camX = 0;
@@ -478,7 +570,7 @@ export class ZombieGameEngine3D {
 
     this.scene = new THREE.Scene();
 
-    this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 150);
+    this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.4, 185);
     this.camera.position.set(0, 2.45, 5.4);
     this.camera.lookAt(0, 1.0, 0);
 
@@ -523,6 +615,63 @@ export class ZombieGameEngine3D {
 
     this.selfDownRing = makeDownedRing();
     this.scene.add(this.selfDownRing);
+
+    // Reusable Boss Laser Telegraph & Blazing Sweep Beam (Zero WebGL leaks)
+    this.bossLaserWarnGroup = new THREE.Group();
+    const warnLine = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 22, 6),
+      new THREE.MeshBasicMaterial({ color: '#FCA5A5', transparent: true, opacity: 0.72 }),
+    );
+    warnLine.rotation.x = Math.PI / 2;
+    warnLine.position.set(0, 0, 11);
+    this.bossLaserWarnGroup.add(warnLine);
+    const warnStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 22),
+      new THREE.MeshBasicMaterial({ color: '#EF4444', transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
+    );
+    warnStrip.rotation.x = -Math.PI / 2;
+    warnStrip.position.set(0, -1.25, 11);
+    this.bossLaserWarnGroup.add(warnStrip);
+    this.bossLaserWarnGroup.visible = false;
+    this.scene.add(this.bossLaserWarnGroup);
+
+    this.bossLaserBeamGroup = new THREE.Group();
+    const outerBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.48, 0.48, 22, 12),
+      new THREE.MeshBasicMaterial({ color: '#DC2626', transparent: true, opacity: 0.68, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    outerBeam.rotation.x = Math.PI / 2;
+    outerBeam.position.set(0, 0, 11);
+    this.bossLaserBeamGroup.add(outerBeam);
+    const innerBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.18, 22, 8),
+      new THREE.MeshBasicMaterial({ color: '#FEF9C3' }),
+    );
+    innerBeam.rotation.x = Math.PI / 2;
+    innerBeam.position.set(0, 0, 11);
+    this.bossLaserBeamGroup.add(innerBeam);
+    // Glowing plasma focus rings spaced along the laser beam
+    const ringGeo = new THREE.TorusGeometry(0.56, 0.06, 6, 14);
+    const ringMat = new THREE.MeshBasicMaterial({ color: '#F97316', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending });
+    for (let r = 1; r <= 4; r += 1) {
+      const pr = new THREE.Mesh(ringGeo, ringMat);
+      pr.position.set(0, 0, r * 4.4);
+      this.bossLaserBeamGroup.add(pr);
+    }
+    this.bossLaserBeamGroup.visible = false;
+    this.scene.add(this.bossLaserBeamGroup);
+
+    // Pulsing Crimson-Gold Plasma Charge Orb at the Boss Cannon Origin
+    this.bossLaserOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 12, 10),
+      new THREE.MeshBasicMaterial({ color: '#FEF08A', transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending }),
+    );
+    this.bossLaserOrb.visible = false;
+    this.scene.add(this.bossLaserOrb);
+
+    this.supplyDropRig = buildSupplyDrop3D();
+    this.supplyDropRig.root.visible = false;
+    this.scene.add(this.supplyDropRig.root);
 
     // Atmospheric drifting ash motes
     const moteCount = 100;
@@ -579,7 +728,7 @@ export class ZombieGameEngine3D {
 
       if (next.lightingMood === 'day') {
         this.scene.background = new THREE.Color('#6F8299');
-        this.scene.fog = new THREE.FogExp2('#6F8299', 0.011);
+        this.scene.fog = new THREE.FogExp2('#6F8299', 0.0085);
         this.hemiLight.color.set('#E0F2FE');
         this.hemiLight.groundColor.set('#64748B');
         this.hemiLight.intensity = 1.45;
@@ -592,7 +741,7 @@ export class ZombieGameEngine3D {
         for (const b of this.arena.lampBulbs) b.color.set('#CBD5E1');
       } else if (next.lightingMood === 'night') {
         this.scene.background = new THREE.Color('#131C2B');
-        this.scene.fog = new THREE.FogExp2('#131C2B', 0.016);
+        this.scene.fog = new THREE.FogExp2('#131C2B', 0.013);
         this.hemiLight.color.set('#60A5FA');
         this.hemiLight.groundColor.set('#1E293B');
         this.hemiLight.intensity = 0.95;
@@ -605,7 +754,7 @@ export class ZombieGameEngine3D {
         for (const b of this.arena.lampBulbs) b.color.set('#FEF08A');
       } else {
         this.scene.background = new THREE.Color('#384457');
-        this.scene.fog = new THREE.FogExp2('#384457', 0.0125);
+        this.scene.fog = new THREE.FogExp2('#384457', 0.0098);
         this.hemiLight.color.set('#B9D2EB');
         this.hemiLight.groundColor.set('#5C4A3D');
         this.hemiLight.intensity = 1.28;
@@ -674,6 +823,10 @@ export class ZombieGameEngine3D {
     this.lobbyAutoSpin = true;
   }
 
+  public setLobbyAutoSpin(enabled: boolean) {
+    this.lobbyAutoSpin = enabled;
+  }
+
   private clearRemotePeers() {
     for (const rp of this.remotePeers.values()) {
       this.scene.remove(rp.rig.root);
@@ -717,8 +870,119 @@ export class ZombieGameEngine3D {
     else this.scene.remove(ep.mesh);
   }
 
+  private spawnMortarZone(startX: number, startZ: number, x: number, z: number, dmg: number) {
+    if (this.mortarZones.length >= 16) return;
+    let entry = this.mortarPool.pop();
+    if (!entry) {
+      const group = new THREE.Group();
+      const ring = new THREE.Mesh(geoMortarRing, matMortarRing);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06;
+      const fill = new THREE.Mesh(geoMortarFill, matMortarFill);
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.y = 0.05;
+      group.add(ring, fill);
+      const shell = new THREE.Mesh(geoMortarShell, matMortarShell);
+      this.scene.add(shell);
+      entry = { group, fill, shell };
+    }
+    entry.group.position.set(x, 0, z);
+    entry.group.visible = true;
+    entry.fill.scale.setScalar(0.06);
+    entry.shell.visible = true;
+    entry.shell.position.set(startX, 3.2, startZ);
+    if (!entry.group.parent) this.scene.add(entry.group);
+    if (!entry.shell.parent) this.scene.add(entry.shell);
+    this.mortarZones.push({
+      startX,
+      startZ,
+      x,
+      z,
+      r: 2.6,
+      life: 1.15,
+      maxLife: 1.15,
+      dmg,
+      group: entry.group,
+      fill: entry.fill,
+      shell: entry.shell,
+    });
+  }
+
+  private clearMortarsAndTurrets() {
+    for (const mz of this.mortarZones) {
+      mz.group.visible = false;
+      mz.shell.visible = false;
+      if (this.mortarPool.length < 18) this.mortarPool.push({ group: mz.group, fill: mz.fill, shell: mz.shell });
+      else {
+        this.scene.remove(mz.group);
+        this.scene.remove(mz.shell);
+      }
+    }
+    this.mortarZones = [];
+    for (const tr of this.turrets) {
+      tr.rig.root.visible = false;
+      if (this.turretPool.length < 6) this.turretPool.push(tr.rig);
+      else this.scene.remove(tr.rig.root);
+    }
+    this.turrets = [];
+    this.bossLaserWarnGroup.visible = false;
+    this.bossLaserBeamGroup.visible = false;
+    this.bossLaserOrb.visible = false;
+    this.supplyDropRig.root.visible = false;
+    this.supplyState.active = false;
+    this.supplyState.progress = 0;
+  }
+
+  public triggerDash() {
+    if (!this.running || this.paused || this.downed || this.dashCd > 0) return;
+    let dx = 0;
+    let dz = 0;
+    if (this.keys.has('w') || this.keys.has('arrowup')) dz -= 1;
+    if (this.keys.has('s') || this.keys.has('arrowdown')) dz += 1;
+    if (this.keys.has('a') || this.keys.has('arrowleft')) dx -= 1;
+    if (this.keys.has('d') || this.keys.has('arrowright')) dx += 1;
+    if (this.joystick.active && Math.hypot(this.joystick.dx, this.joystick.dy) > 0.1) {
+      dx += this.joystick.dx;
+      dz += this.joystick.dy;
+    }
+    const len = Math.hypot(dx, dz);
+    if (len > 0.05) {
+      this.dashDirX = dx / len;
+      this.dashDirZ = dz / len;
+    } else {
+      this.dashDirX = Math.sin(this.yaw);
+      this.dashDirZ = Math.cos(this.yaw);
+    }
+    this.dashTimer = 0.22;
+    this.dashCd = this.dashMaxCd;
+    this.invuln = Math.max(this.invuln, 0.36);
+    this.vfx.spawnShockwave(this.px, this.pz, 2.2, '#38BDF8', 0.24);
+    this.vfx.spawnBurst(this.px, 0.9, this.pz, '#38BDF8', 10, 6.2, 0.8);
+    playDashSound();
+    this.emitHud();
+  }
+
   private applySelfDamage(amount: number) {
     if (this.downed || this.invuln > 0) return;
+    if (this.shieldActive) {
+      this.shieldActive = false;
+      const shLv = this.skills.shield ?? 1;
+      this.shieldCd = Math.max(5.5, 16 - shLv * 2.4);
+      this.invuln = 0.65;
+      this.vfx.spawnShockwave(this.px, this.pz, 5.8, '#38BDF8', 0.42);
+      this.vfx.spawnBurst(this.px, 1.1, this.pz, '#7DD3FC', 18, 8.5, 1.0);
+      playShieldBreak();
+      for (const z of this.zombies) {
+        if (z.hp <= 0) continue;
+        const d = Math.hypot(z.x - this.px, z.z - this.pz);
+        if (d < 5.8) {
+          const ang = Math.atan2(z.z - this.pz, z.x - this.px);
+          this.damageZombie(z, 28 + shLv * 12, false, Math.cos(ang) * 14, Math.sin(ang) * 14, this.coop?.selfId, false);
+        }
+      }
+      this.emitHud();
+      return;
+    }
     this.hp = Math.max(0, this.hp - amount);
     this.hurtFlash = 0.55;
     this.invuln = this.difficulty === 'nightmare' ? 0.24 : this.difficulty === 'hard' ? 0.32 : 0.42;
@@ -767,6 +1031,7 @@ export class ZombieGameEngine3D {
     this.pendingClientHits = [];
     this.pendingClientBarrels = [];
     this.vfx.clearAll();
+    this.clearMortarsAndTurrets();
     this.selfDownRing.visible = false;
     this.lobbyPad.visible = true;
     this.lobbySpotLight.intensity = 5.2;
@@ -857,6 +1122,7 @@ export class ZombieGameEngine3D {
     this.pendingClientHits = [];
     this.pendingClientBarrels = [];
     this.vfx.clearAll();
+    this.clearMortarsAndTurrets();
 
     for (const br of this.arena.barrels) {
       br.alive = true;
@@ -916,6 +1182,15 @@ export class ZombieGameEngine3D {
     this.droneCd = 0.4;
     this.molotovCd = 1.8;
     this.teslaCd = 1.4;
+    this.turretCd = 1.8;
+    this.cryoCd = 2.0;
+    this.orbitalCd = 2.6;
+    this.shieldActive = (this.skills.shield ?? 0) > 0;
+    this.shieldCd = 0;
+    this.dashCd = 0;
+    this.dashTimer = 0;
+    this.supplyCd = 34;
+    this.bossSpawnCount = 0;
     this.spawnCd = 0.2;
     this.surgeCd = this.difficulty === 'nightmare' ? 6.5 : this.difficulty === 'hard' ? 9.5 : 13.5;
     this.groanCd = 1.5;
@@ -1044,6 +1319,9 @@ export class ZombieGameEngine3D {
       const uz = Math.cos(pkt.yaw);
       if (spec.isBeam) {
         this.vfx.spawnBeam(pkt.x, pkt.y, pkt.z, pkt.x + ux * spec.range, pkt.y, pkt.z + uz * spec.range, spec.color, true, 0.18);
+      } else if (spec.isFlame) {
+        const fLen = Math.max(1.8, this.raycastObstacleDist(pkt.x, pkt.z, ux, uz, spec.range));
+        this.vfx.spawnFlameJet(pkt.x, pkt.y, pkt.z, ux, uz, fLen);
       } else {
         const count = Math.min(3, spec.pellets);
         for (let i = 0; i < count; i += 1) {
@@ -1139,6 +1417,19 @@ export class ZombieGameEngine3D {
             bossChargeCd: 5,
             bossTelegraph: 0,
             spitCd: 3.0,
+            slowTimer: 0,
+            brittleMult: 1,
+            burnTimer: 0,
+            burnDps: 0,
+            bossVariant: 0,
+            bossEnraged: false,
+            bossSkillCd: 3.5,
+            bossLaserPhase: 'none',
+            bossLaserTimer: 0,
+            bossLaserAngle: 0,
+            bossLaserSweepDir: 1,
+            bossSpiralLeft: 0,
+            bossSpiralCd: 0,
             rig,
           });
         }
@@ -1198,10 +1489,7 @@ export class ZombieGameEngine3D {
         br.alive = false;
         br.mesh.visible = false;
       }
-      this.vfx.spawnShockwave(pkt.x, pkt.z, 6.2, '#FB923C', 0.38);
-      this.vfx.spawnBurst(pkt.x, 0.8, pkt.z, '#FB923C', 24, 11, 1.35);
-      this.vfx.spawnDecal(pkt.x, pkt.z, 2.8, '#09090B');
-      this.vfx.flashBlastLight(pkt.x, 2.2, pkt.z, '#FB923C', 10);
+      this.vfx.spawnCinematicExplosion(pkt.x, pkt.z, 6.2, '#FB923C');
       this.vfx.spawnFirePool(pkt.x, pkt.z, 3.8, 0, 2.5);
       this.addShake(0.5);
       playExplosionSound();
@@ -1239,6 +1527,11 @@ export class ZombieGameEngine3D {
     if (skillId === 'vitality') {
       this.maxHp = this.computeMaxHp(this.outfit, this.skills);
       this.hp = Math.min(this.maxHp, this.hp + 35);
+    } else if (skillId === 'shield') {
+      this.shieldActive = true;
+      this.shieldCd = 0;
+    } else if (skillId === 'turret') {
+      this.turretCd = 0.2;
     }
     this.vfx.spawnShockwave(this.px, this.pz, 5.5, '#E5A93C', 0.45);
     this.vfx.spawnBurst(this.px, 1.0, this.pz, '#FACC15', 16, 7.2);
@@ -1360,6 +1653,12 @@ export class ZombieGameEngine3D {
       goldEarned: this.goldEarned,
       bossHp: activeBoss ? Math.ceil(activeBoss.hp) : 0,
       bossMaxHp: activeBoss ? Math.ceil(activeBoss.maxHp) : 0,
+      bossName: activeBoss ? BOSS_NAMES[activeBoss.bossVariant % BOSS_NAMES.length] : '',
+      bossEnraged: activeBoss ? activeBoss.bossEnraged : false,
+      dashCd: Math.max(0, Math.round(this.dashCd * 10) / 10),
+      dashMaxCd: this.dashMaxCd,
+      shieldActive: this.shieldActive,
+      supplyProgress: this.supplyState.active ? Math.min(1, this.supplyState.progress / this.supplyState.reqTime) : 0,
       difficulty: this.difficulty,
       downed: this.downed,
       isCoop: Boolean(this.coop),
@@ -1418,6 +1717,51 @@ export class ZombieGameEngine3D {
     return [nx, nz];
   }
 
+  /** Returns true if a projectile circle (x, z, r) overlaps any solid arena obstacle (buildings, cars, crates, etc.). */
+  private hitsObstacle(x: number, z: number, r = 0.16): boolean {
+    for (const ob of this.arena.obstacles) {
+      if (Math.abs(x - ob.x) <= ob.hx + r && Math.abs(z - ob.z) <= ob.hz + r) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 2D slab-method raycast returning distance to the first solid obstacle along (ux, uz), clamped to maxDist. */
+  private raycastObstacleDist(x0: number, z0: number, ux: number, uz: number, maxDist: number): number {
+    let best = maxDist;
+    const invX = Math.abs(ux) > 1e-6 ? 1 / ux : Infinity;
+    const invZ = Math.abs(uz) > 1e-6 ? 1 / uz : Infinity;
+    for (const ob of this.arena.obstacles) {
+      const minX = ob.x - ob.hx;
+      const maxX = ob.x + ob.hx;
+      const minZ = ob.z - ob.hz;
+      const maxZ = ob.z + ob.hz;
+      let tmin = 0;
+      let tmax = best;
+      if (Number.isFinite(invX)) {
+        const tx1 = (minX - x0) * invX;
+        const tx2 = (maxX - x0) * invX;
+        tmin = Math.max(tmin, Math.min(tx1, tx2));
+        tmax = Math.min(tmax, Math.max(tx1, tx2));
+      } else if (x0 < minX || x0 > maxX) {
+        continue;
+      }
+      if (Number.isFinite(invZ)) {
+        const tz1 = (minZ - z0) * invZ;
+        const tz2 = (maxZ - z0) * invZ;
+        tmin = Math.max(tmin, Math.min(tz1, tz2));
+        tmax = Math.min(tmax, Math.max(tz1, tz2));
+      } else if (z0 < minZ || z0 > maxZ) {
+        continue;
+      }
+      if (tmax >= tmin && tmin >= 0 && tmin < best) {
+        best = tmin;
+      }
+    }
+    return best;
+  }
+
   private spawnPickup(kind: PickupKind3D, x: number, z: number, value: number) {
     if (this.pickups.length > 105 && kind === 'xp') {
       this.pickups[0].value += value;
@@ -1451,11 +1795,7 @@ export class ZombieGameEngine3D {
   }
 
   private explodeAt(x: number, z: number, radius: number, damage: number, colorHex: string, leaveFire = true) {
-    this.vfx.spawnShockwave(x, z, radius, colorHex, 0.38);
-    this.vfx.spawnBurst(x, 0.8, z, colorHex, 26, 11.5, 1.4);
-    this.vfx.spawnBurst(x, 0.6, z, '#FEF08A', 12, 8.5, 1.15);
-    this.vfx.spawnDecal(x, z, radius * 0.48, '#09090B');
-    this.vfx.flashBlastLight(x, 2.2, z, colorHex, 10);
+    this.vfx.spawnCinematicExplosion(x, z, radius, colorHex);
     if (leaveFire) {
       this.vfx.spawnFirePool(x, z, radius * 0.62, damage * 0.35, 2.5);
     }
@@ -1600,7 +1940,8 @@ export class ZombieGameEngine3D {
       return;
     }
 
-    const dmg = Math.max(1, Math.round(rawDmg * (isCrit ? 2 : 1)));
+    const brittle = z.slowTimer > 0 ? z.brittleMult : 1;
+    const dmg = Math.max(1, Math.round(rawDmg * brittle * (isCrit ? 2 : 1)));
     z.hp -= dmg;
     z.hitFlash = 0.105;
     z.hitSquash = isCrit || heavy ? 1.0 : 0.75;
@@ -1619,6 +1960,12 @@ export class ZombieGameEngine3D {
     }
 
     if (z.hp <= 0) {
+      if (z.kind === 'boss') {
+        this.bossLaserWarnGroup.visible = false;
+        this.bossLaserBeamGroup.visible = false;
+        this.bossLaserOrb.visible = false;
+        this.vfx.spawnCinematicExplosion(z.x, z.z, 6.8, '#EF4444');
+      }
       if (!attackerId || attackerId === this.coop?.selfId) {
         this.kills += 1;
       }
@@ -1716,6 +2063,7 @@ export class ZombieGameEngine3D {
     this.scene.add(rig.root);
 
     const maxHp = Math.round(cfg.hp * waveScale);
+    const bossVariant = kind === 'boss' ? this.bossSpawnCount++ % BOSS_NAMES.length : 0;
     this.zombies.push({
       id: this.nextId++,
       kind,
@@ -1740,6 +2088,19 @@ export class ZombieGameEngine3D {
       bossChargeCd: 4.0,
       bossTelegraph: 0,
       spitCd: 2.2 + Math.random() * 1.6,
+      slowTimer: 0,
+      brittleMult: 1,
+      burnTimer: 0,
+      burnDps: 0,
+      bossVariant,
+      bossEnraged: false,
+      bossSkillCd: 2.6,
+      bossLaserPhase: 'none',
+      bossLaserTimer: 0,
+      bossLaserAngle: 0,
+      bossLaserSweepDir: 1,
+      bossSpiralLeft: 0,
+      bossSpiralCd: 0,
       rig,
     });
   }
@@ -1756,12 +2117,18 @@ export class ZombieGameEngine3D {
     const sk = this.skills;
 
     const dmgMult = 1 + (this.meta.metaLevels.attack ?? 0) * 0.1 + (outfitSpec.bonus.damage ?? 0) + (sk.damage ?? 0) * 0.24;
-    const speedMult = 1 + (this.meta.metaLevels.agility ?? 0) * 0.06 + (outfitSpec.bonus.speed ?? 0) + (sk.boots ?? 0) * 0.14;
+    const speedMult =
+      1 +
+      (this.meta.metaLevels.agility ?? 0) * 0.06 +
+      (outfitSpec.bonus.speed ?? 0) +
+      (sk.boots ?? 0) * 0.14 +
+      (weaponSpec.moveSpeedBonus ?? 0);
     const critChance = Math.min(0.75, 0.08 + (outfitSpec.bonus.crit ?? 0) + (sk.crit ?? 0) * 0.12);
     const pickupRadius = 4.2 * (1 + (this.meta.metaLevels.greed ?? 0) * 0.2 + (outfitSpec.bonus.pickup ?? 0) + (sk.magnet ?? 0) * 0.45);
     const goldMult = (1 + (this.meta.metaLevels.greed ?? 0) * 0.2) * diffSpec.goldMult;
 
-    // 1. Player Movement (disabled while downed in co-op)
+    // 1. Player Movement & Active Tactical Dash (disabled while downed in co-op)
+    this.dashCd = Math.max(0, this.dashCd - dt);
     let mx = 0;
     let mz = 0;
     if (!this.downed) {
@@ -1775,7 +2142,15 @@ export class ZombieGameEngine3D {
       }
     }
     const mLen = Math.hypot(mx, mz);
-    if (mLen > 0.01) {
+    if (this.dashTimer > 0 && !this.downed) {
+      this.dashTimer = Math.max(0, this.dashTimer - dt);
+      const [nx, nz] = this.pushOutOfObstacles(this.px + this.dashDirX * 27 * dt, this.pz + this.dashDirZ * 27 * dt, 0.65);
+      this.px = nx;
+      this.pz = nz;
+      this.walkPhase += dt * 22;
+      this.moving = true;
+      this.vfx.spawnBurst(this.px, 0.85, this.pz, '#38BDF8', 2, 2.5, 0.72);
+    } else if (mLen > 0.01) {
       const spd = 8.4 * speedMult;
       const [nx, nz] = this.pushOutOfObstacles(this.px + (mx / mLen) * spd * dt, this.pz + (mz / mLen) * spd * dt, 0.65);
       this.px = nx;
@@ -1784,6 +2159,16 @@ export class ZombieGameEngine3D {
       this.moving = true;
     } else {
       this.moving = false;
+    }
+
+    // Energy Shield Dome Recharge
+    const shieldLv = this.downed ? 0 : sk.shield ?? 0;
+    if (shieldLv > 0 && !this.shieldActive) {
+      this.shieldCd -= dt;
+      if (this.shieldCd <= 0) {
+        this.shieldActive = true;
+        this.vfx.spawnShockwave(this.px, this.pz, 2.6, '#38BDF8', 0.34);
+      }
     }
 
     this.recoil = Math.max(0, this.recoil - dt * 6.8);
@@ -1927,18 +2312,33 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // 3. Auto-Aim & Main Weapon Fire
+    // 3. Auto-Aim & Main Weapon Fire (prefer zombies with clear line of sight around buildings/cars!)
     let nearest: ActiveZombie | null = null;
     let nearestDist = weaponSpec.range + 4;
+    let nearestClear: ActiveZombie | null = null;
+    let nearestClearDist = weaponSpec.range + 4;
     if (!this.downed) {
       for (const z of this.zombies) {
         if (z.hp <= 0) continue;
-        const d = Math.hypot(z.x - this.px, z.z - this.pz);
+        const dx = z.x - this.px;
+        const dz = z.z - this.pz;
+        const d = Math.hypot(dx, dz);
         if (d < nearestDist) {
           nearestDist = d;
           nearest = z;
         }
+        if (d < nearestClearDist && d > 0.05) {
+          const hitD = this.raycastObstacleDist(this.px, this.pz, dx / d, dz / d, d);
+          if (hitD >= d - z.r) {
+            nearestClearDist = d;
+            nearestClear = z;
+          }
+        }
       }
+    }
+    if (nearestClear) {
+      nearest = nearestClear;
+      nearestDist = nearestClearDist;
     }
     if (nearest) {
       const targetYaw = Math.atan2(nearest.x - this.px, nearest.z - this.pz);
@@ -1980,8 +2380,8 @@ export class ZombieGameEngine3D {
       const totalPierce = weaponSpec.pierce + (sk.pierce ?? 0);
       const isHeavyGun = weaponSpec.id === 'shotgun' || weaponSpec.id === 'railgun' || weaponSpec.id === 'plasma';
 
-      this.vfx.flashMuzzleLight(mx0, my0 + 0.3, mz0, weaponSpec.color, weaponSpec.id === 'shotgun' ? 8.5 : 5.8);
-      if (!weaponSpec.isBeam && weaponSpec.id !== 'plasma') {
+      this.vfx.flashMuzzleLight(mx0, my0 + 0.3, mz0, weaponSpec.color, weaponSpec.id === 'shotgun' ? 8.5 : weaponSpec.isFlame ? 7.2 : 5.8);
+      if (!weaponSpec.isBeam && !weaponSpec.isFlame && weaponSpec.id !== 'plasma') {
         this.vfx.spawnShellCasing(this.px, 1.15, this.pz, aimX, aimZ);
       }
       playWeaponShot(this.weapon);
@@ -2006,7 +2406,11 @@ export class ZombieGameEngine3D {
           const a = this.yaw + off;
           const ux = Math.sin(a);
           const uz = Math.cos(a);
-          this.vfx.spawnBeam(mx0, my0, mz0, mx0 + ux * weaponSpec.range, my0, mz0 + uz * weaponSpec.range, weaponSpec.color, true, 0.22);
+          const beamLen = this.raycastObstacleDist(mx0, mz0, ux, uz, weaponSpec.range);
+          this.vfx.spawnBeam(mx0, my0, mz0, mx0 + ux * beamLen, my0, mz0 + uz * beamLen, weaponSpec.color, true, 0.22);
+          if (beamLen < weaponSpec.range - 0.1) {
+            this.vfx.spawnBurst(mx0 + ux * beamLen, my0, mz0 + uz * beamLen, '#FDE68A', 5, 5.5, 0.85);
+          }
 
           let hits = 0;
           const sorted = [...this.zombies]
@@ -2016,7 +2420,7 @@ export class ZombieGameEngine3D {
             const dx = z.x - mx0;
             const dz = z.z - mz0;
             const proj = dx * ux + dz * uz;
-            if (proj < 0 || proj > weaponSpec.range) continue;
+            if (proj < 0 || proj > beamLen) continue;
             if (Math.abs(dx * -uz + dz * ux) <= z.r + 0.45) {
               this.damageZombie(
                 z,
@@ -2037,13 +2441,61 @@ export class ZombieGameEngine3D {
             const dx = br.x - mx0;
             const dz = br.z - mz0;
             const proj = dx * ux + dz * uz;
-            if (proj > 0 && proj < weaponSpec.range && Math.abs(dx * -uz + dz * ux) <= br.r + 0.3) {
+            if (proj > 0 && proj < beamLen && Math.abs(dx * -uz + dz * ux) <= br.r + 0.3) {
               if (this.isHostOrSolo()) this.detonateBarrel(br);
               else this.pendingClientBarrels.push(br.id);
             }
           }
         }
+      } else if (weaponSpec.isFlame) {
+        // True Volumetric 3D Flame Cone Stream (ZERO solid bullet spheres — billowing flames blocked by solid cover!)
+        const coneRange = weaponSpec.range + (sk.pierce ?? 0) * 0.7;
+        const centerObst = Math.max(1.6, this.raycastObstacleDist(mx0, mz0, aimX, aimZ, coneRange));
+        this.vfx.spawnFlameJet(mx0, my0, mz0, aimX, aimZ, centerObst);
+        const coneHalfCos = Math.cos(0.42 + (sk.multishot ?? 0) * 0.05);
+        const flameDmg = weaponSpec.damage * (1 + (sk.multishot ?? 0) * 0.25) * dmgMult;
+
+        for (const z of this.zombies) {
+          if (z.hp <= 0) continue;
+          const dx = z.x - mx0;
+          const dz = z.z - mz0;
+          const dist = Math.hypot(dx, dz);
+          if (dist > coneRange + z.r || dist < 0.01) continue;
+          const dot = (dx / dist) * aimX + (dz / dist) * aimZ;
+          if (dot < coneHalfCos && dist > 1.8) continue;
+          // Ensure flame does not burn through buildings/cars!
+          if (this.raycastObstacleDist(mx0, mz0, dx / dist, dz / dist, dist) < dist - z.r) continue;
+          z.burnTimer = 2.8;
+          z.burnDps = Math.max(z.burnDps, flameDmg * 0.65);
+          this.damageZombie(
+            z,
+            flameDmg,
+            Math.random() < critChance,
+            (dx / dist) * weaponSpec.knockback,
+            (dz / dist) * weaponSpec.knockback,
+            this.coop?.selfId,
+            true,
+            false,
+          );
+        }
+        for (const br of this.arena.barrels) {
+          if (!br.alive) continue;
+          const dx = br.x - mx0;
+          const dz = br.z - mz0;
+          const dist = Math.hypot(dx, dz);
+          if (dist <= coneRange + br.r && dist > 0.01 && (dx / dist) * aimX + (dz / dist) * aimZ >= coneHalfCos) {
+            if (this.raycastObstacleDist(mx0, mz0, dx / dist, dz / dist, dist) >= dist - br.r) {
+              br.hp -= flameDmg * 1.4;
+              if (br.hp <= 0) {
+                if (this.isHostOrSolo()) this.detonateBarrel(br);
+                else this.pendingClientBarrels.push(br.id);
+              }
+            }
+          }
+        }
       } else {
+        const rightSideX = -aimZ;
+        const rightSideZ = aimX;
         for (let i = 0; i < totalPellets; i += 1) {
           const fan =
             totalPellets > 1
@@ -2052,14 +2504,17 @@ export class ZombieGameEngine3D {
           const a = this.yaw + fan;
           const ux = Math.sin(a);
           const uz = Math.cos(a);
-          const isOrb = weaponSpec.splashRadius > 0;
+          const isOrb = weaponSpec.splashRadius > 0 || Boolean(weaponSpec.isFlame);
+          const dualOff = weaponSpec.id === 'dual_smg' ? (i % 2 === 0 ? 0.24 : -0.24) : 0;
+          const sx0 = mx0 + rightSideX * dualOff;
+          const sz0 = mz0 + rightSideZ * dualOff;
           const bMesh = this.acquireBulletMesh(weaponSpec.color, isOrb);
-          bMesh.position.set(mx0, my0, mz0);
+          bMesh.position.set(sx0, my0, sz0);
           bMesh.rotation.set(Math.PI / 2, 0, -a);
 
           this.bullets.push({
-            x: mx0,
-            z: mz0,
+            x: sx0,
+            z: sz0,
             vx: ux * weaponSpec.bulletSpeed,
             vz: uz * weaponSpec.bulletSpeed,
             damage: weaponSpec.damage * dmgMult,
@@ -2071,33 +2526,36 @@ export class ZombieGameEngine3D {
             life: weaponSpec.range / weaponSpec.bulletSpeed,
             heavy: isHeavyGun,
             isOrb,
+            ignites: Boolean(weaponSpec.isFlame),
             mesh: bMesh,
           });
         }
       }
     }
 
-    // 4. 3D Roguelite Gadgets (active while alive)
+    // 4. 3D Roguelite Gadgets & Super-Weapon Evolutions (active while alive)
     const sawLv = this.downed ? 0 : sk.sawblade ?? 0;
-    const sawCount = sawLv > 0 ? sawLv + 1 : 0;
+    const sawEvolved = !this.downed && (sk.evo_sawblade ?? 0) > 0;
+    const sawCount = sawEvolved ? 6 : sawLv > 0 ? sawLv + 1 : 0;
     if (sawCount > 0) {
-      this.sawAngle += dt * (3.6 + sawLv * 0.45);
-      const sawR = 3.25;
+      this.sawAngle += dt * (sawEvolved ? 6.4 : 3.6 + sawLv * 0.45);
+      const sawR = sawEvolved ? 3.85 : 3.25;
+      const sawDmg = (sawEvolved ? 52 + sawLv * 14 : 22 + sawLv * 7) * dmgMult;
       for (let i = 0; i < sawCount; i += 1) {
         const a = this.sawAngle + (Math.PI * 2 * i) / sawCount;
         const sx = this.px + Math.cos(a) * sawR;
         const sz = this.pz + Math.sin(a) * sawR;
         for (const z of this.zombies) {
           if (z.hp <= 0 || z.hitFlash > 0) continue;
-          if (Math.hypot(z.x - sx, z.z - sz) <= z.r + 0.9) {
+          if (Math.hypot(z.x - sx, z.z - sz) <= z.r + (sawEvolved ? 1.15 : 0.9)) {
             const ang = Math.atan2(z.z - this.pz, z.x - this.px);
             playSawCleave();
             this.damageZombie(
               z,
-              (22 + sawLv * 7) * dmgMult,
+              sawDmg,
               Math.random() < critChance,
-              Math.cos(ang) * 6.5,
-              Math.sin(ang) * 6.5,
+              Math.cos(ang) * (sawEvolved ? 9.5 : 6.5),
+              Math.sin(ang) * (sawEvolved ? 9.5 : 6.5),
               this.coop?.selfId,
               true,
               true,
@@ -2108,39 +2566,52 @@ export class ZombieGameEngine3D {
     }
 
     const droneLv = this.downed ? 0 : sk.drone ?? 0;
-    const droneCount = droneLv > 0 ? Math.min(3, Math.ceil(droneLv / 1.5)) : 0;
+    const droneEvolved = !this.downed && (sk.evo_drone ?? 0) > 0;
+    const droneCount = droneEvolved ? 3 : droneLv > 0 ? Math.min(3, Math.ceil(droneLv / 1.5)) : 0;
     if (droneCount > 0) {
-      this.droneAngle += dt * 1.9;
+      this.droneAngle += dt * (droneEvolved ? 2.5 : 1.9);
       this.droneCd -= dt;
       if (this.droneCd <= 0 && nearest) {
-        this.droneCd = Math.max(0.24, 0.72 - droneLv * 0.09);
+        this.droneCd = droneEvolved ? 0.34 : Math.max(0.24, 0.72 - droneLv * 0.09);
         for (const dp of this.vfx.getDronePositions()) {
           const dx = nearest.x - dp.x;
           const dz = nearest.z - dp.z;
           const dLen = Math.hypot(dx, dz) || 1;
-          const bMesh = this.acquireBulletMesh('#22D3EE', false);
+          const isMissile = droneEvolved;
+          const bMesh = this.acquireBulletMesh(isMissile ? '#FB923C' : '#22D3EE', isMissile);
           bMesh.position.set(dp.x, dp.y, dp.z);
           bMesh.rotation.set(Math.PI / 2, 0, -Math.atan2(dx, dz));
           this.bullets.push({
             x: dp.x,
             z: dp.z,
-            vx: (dx / dLen) * 32,
-            vz: (dz / dLen) * 32,
-            damage: (17 + droneLv * 5) * dmgMult,
+            vx: (dx / dLen) * (isMissile ? 26 : 32),
+            vz: (dz / dLen) * (isMissile ? 26 : 32),
+            damage: (isMissile ? 44 + droneLv * 11 : 17 + droneLv * 5) * dmgMult,
             crit: Math.random() < critChance,
             pierceLeft: 0,
             hitIds: new Set(),
-            knockback: 2.5,
-            splashRadius: 0,
-            life: 0.75,
-            isOrb: false,
+            knockback: isMissile ? 7 : 2.5,
+            splashRadius: isMissile ? 2.8 : 0,
+            life: 0.85,
+            heavy: isMissile,
+            isOrb: isMissile,
             mesh: bMesh,
           });
         }
       }
     }
 
-    this.vfx.syncOrbitalGadgets(this.px, this.pz, sawCount, this.sawAngle, droneCount, this.droneAngle, this.time);
+    this.vfx.syncOrbitalGadgets(
+      this.px,
+      this.pz,
+      sawCount,
+      this.sawAngle,
+      droneCount,
+      this.droneAngle,
+      this.time,
+      sawEvolved,
+      droneEvolved,
+    );
 
     const moloLv = this.downed ? 0 : sk.molotov ?? 0;
     if (moloLv > 0) {
@@ -2159,17 +2630,18 @@ export class ZombieGameEngine3D {
     }
 
     const teslaLv = this.downed ? 0 : sk.tesla ?? 0;
-    if (teslaLv > 0) {
+    const teslaEvolved = !this.downed && (sk.evo_tesla ?? 0) > 0;
+    if (teslaLv > 0 || teslaEvolved) {
       this.teslaCd -= dt;
-      if (this.teslaCd <= 0 && nearest && nearestDist < 18) {
-        this.teslaCd = Math.max(1.2, 2.9 - teslaLv * 0.3);
-        const chains = teslaLv + 2;
+      if (this.teslaCd <= 0 && nearest && nearestDist < 19) {
+        this.teslaCd = teslaEvolved ? 0.8 : Math.max(1.2, 2.9 - teslaLv * 0.3);
+        const chains = teslaEvolved ? 10 : teslaLv + 2;
         const visited = new Set<number>();
         let cx = this.px;
         let cz = this.pz;
         for (let c = 0; c < chains; c += 1) {
           let bestZ: ActiveZombie | null = null;
-          let bestD = 12;
+          let bestD = teslaEvolved ? 15 : 12;
           for (const z of this.zombies) {
             if (z.hp <= 0 || visited.has(z.id)) continue;
             const d = Math.hypot(z.x - cx, z.z - cz);
@@ -2180,12 +2652,150 @@ export class ZombieGameEngine3D {
           }
           if (!bestZ) break;
           visited.add(bestZ.id);
-          this.vfx.spawnBeam(cx, 1.35, cz, bestZ.x, 1.25, bestZ.z, '#C084FC', true, 0.26);
-          this.damageZombie(bestZ, (36 + teslaLv * 14) * dmgMult, Math.random() < critChance, 0, 0, this.coop?.selfId, true, true);
+          this.vfx.spawnBeam(cx, 1.35, cz, bestZ.x, 1.25, bestZ.z, teslaEvolved ? '#FACC15' : '#C084FC', true, 0.28);
+          if (teslaEvolved) {
+            this.vfx.spawnBeam(cx, 1.5, cz, bestZ.x, 1.4, bestZ.z, '#A855F7', false, 0.22);
+          }
+          const tDmg = (teslaEvolved ? 72 + teslaLv * 18 : 36 + teslaLv * 14) * dmgMult;
+          this.damageZombie(bestZ, tDmg, Math.random() < critChance, 0, 0, this.coop?.selfId, true, true);
           cx = bestZ.x;
           cz = bestZ.z;
         }
         playTeslaSound();
+      }
+    }
+
+    // 4b. Deployable 3D Auto-Turret
+    const turretLv = this.downed ? 0 : sk.turret ?? 0;
+    if (turretLv > 0) {
+      const maxTurrets = Math.min(3, 1 + Math.floor(turretLv / 2));
+      this.turretCd -= dt;
+      if (this.turretCd <= 0 && this.turrets.length < maxTurrets) {
+        this.turretCd = Math.max(5.5, 11.5 - turretLv * 1.1);
+        const rig = this.turretPool.pop() ?? buildTurret3D();
+        rig.root.position.set(this.px, 0, this.pz);
+        rig.root.visible = true;
+        if (!rig.root.parent) this.scene.add(rig.root);
+        this.vfx.spawnShockwave(this.px, this.pz, 2.2, '#22D3EE', 0.3);
+        this.turrets.push({ x: this.px, z: this.pz, life: 18, fireCd: 0.2, yaw: this.yaw, rig });
+      }
+    }
+    for (let i = this.turrets.length - 1; i >= 0; i -= 1) {
+      const tr = this.turrets[i];
+      tr.life -= dt;
+      tr.fireCd -= dt;
+      if (tr.life <= 0) {
+        tr.rig.root.visible = false;
+        if (this.turretPool.length < 6) this.turretPool.push(tr.rig);
+        else this.scene.remove(tr.rig.root);
+        this.turrets.splice(i, 1);
+        continue;
+      }
+      let bestZ: ActiveZombie | null = null;
+      let bestD = 17;
+      for (const z of this.zombies) {
+        if (z.hp <= 0) continue;
+        const d = Math.hypot(z.x - tr.x, z.z - tr.z);
+        if (d < bestD) {
+          bestD = d;
+          bestZ = z;
+        }
+      }
+      if (bestZ) {
+        const dx = bestZ.x - tr.x;
+        const dz = bestZ.z - tr.z;
+        tr.yaw = Math.atan2(dx, dz);
+        tr.rig.head.rotation.y = tr.yaw;
+        if (tr.fireCd <= 0) {
+          tr.fireCd = Math.max(0.18, 0.36 - Math.max(1, turretLv) * 0.032);
+          const dLen = Math.hypot(dx, dz) || 1;
+          const bMesh = this.acquireBulletMesh('#38BDF8', false);
+          bMesh.position.set(tr.x, 1.0, tr.z);
+          bMesh.rotation.set(Math.PI / 2, 0, -tr.yaw);
+          this.bullets.push({
+            x: tr.x,
+            z: tr.z,
+            vx: (dx / dLen) * 34,
+            vz: (dz / dLen) * 34,
+            damage: (20 + Math.max(1, turretLv) * 7) * dmgMult,
+            crit: Math.random() < critChance,
+            pierceLeft: 0,
+            hitIds: new Set(),
+            knockback: 2.5,
+            splashRadius: 0,
+            life: 0.65,
+            isOrb: false,
+            mesh: bMesh,
+          });
+        }
+      }
+    }
+
+    // 4c. Cryo Liquid-Nitrogen Grenade (Slow + Brittle Damage Amp)
+    const cryoLv = this.downed ? 0 : sk.cryo ?? 0;
+    if (cryoLv > 0) {
+      this.cryoCd -= dt;
+      if (this.cryoCd <= 0 && this.zombies.length > 0) {
+        this.cryoCd = Math.max(2.4, 4.9 - cryoLv * 0.45);
+        const candidates = this.zombies.filter((z) => z.hp > 0 && Math.hypot(z.x - this.px, z.z - this.pz) < 16);
+        const target = candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : null;
+        if (target) {
+          const r = 3.6 + cryoLv * 0.45;
+          const brittle = 1.2 + cryoLv * 0.07;
+          this.vfx.spawnShockwave(target.x, target.z, r, '#7DD3FC', 0.42);
+          this.vfx.spawnBurst(target.x, 0.9, target.z, '#BAE6FD', 16, 7.5, 1.1);
+          playCryoShatter();
+          for (const z of this.zombies) {
+            if (z.hp <= 0) continue;
+            if (Math.hypot(z.x - target.x, z.z - target.z) <= r + z.r) {
+              z.slowTimer = Math.max(z.slowTimer, 3.6);
+              z.brittleMult = Math.max(z.brittleMult, brittle);
+              this.damageZombie(z, (32 + cryoLv * 14) * dmgMult, false, 0, 0, this.coop?.selfId, true, false);
+            }
+          }
+        }
+      }
+    }
+
+    // 4d. Orbital Satellite Sky Laser (Locks Boss / Highest-HP Zombie!)
+    const orbitalLv = this.downed ? 0 : sk.orbital ?? 0;
+    if (orbitalLv > 0) {
+      this.orbitalCd -= dt;
+      if (this.orbitalCd <= 0 && this.zombies.length > 0) {
+        let bestTarget: ActiveZombie | null = null;
+        let bestScore = -1;
+        for (const z of this.zombies) {
+          if (z.hp <= 0) continue;
+          const d = Math.hypot(z.x - this.px, z.z - this.pz);
+          if (d > 22) continue;
+          const score = z.hp + (z.kind === 'boss' ? 99999 : z.kind === 'brute' ? 500 : 0);
+          if (score > bestScore) {
+            bestScore = score;
+            bestTarget = z;
+          }
+        }
+        if (bestTarget) {
+          this.orbitalCd = Math.max(2.5, 5.5 - orbitalLv * 0.52);
+          const strikeR = 2.4 + orbitalLv * 0.28;
+          this.vfx.spawnSkyBeam(bestTarget.x, bestTarget.z, strikeR, '#38BDF8', 0.58);
+          playOrbitalStrike();
+          this.addShake(0.42);
+          for (const z of this.zombies) {
+            if (z.hp <= 0) continue;
+            if (Math.hypot(z.x - bestTarget.x, z.z - bestTarget.z) <= strikeR + z.r) {
+              this.damageZombie(
+                z,
+                (130 + orbitalLv * 48) * dmgMult,
+                Math.random() < critChance,
+                0,
+                0,
+                this.coop?.selfId,
+                true,
+                true,
+              );
+            }
+          }
+        }
       }
     }
 
@@ -2206,9 +2816,11 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // 6. Bullets & Collisions
+    // 6. Bullets & Collisions (strictly blocked by solid obstacles — zero pass-through!)
     for (let i = this.bullets.length - 1; i >= 0; i -= 1) {
       const b = this.bullets[i];
+      const prevX = b.x;
+      const prevZ = b.z;
       b.x += b.vx * dt;
       b.z += b.vz * dt;
       b.life -= dt;
@@ -2216,6 +2828,19 @@ export class ZombieGameEngine3D {
       b.mesh.position.z = b.z;
 
       let remove = b.life <= 0 || Math.abs(b.x) > ARENA_HALF || Math.abs(b.z) > ARENA_HALF;
+
+      if (!remove) {
+        const midX = (prevX + b.x) * 0.5;
+        const midZ = (prevZ + b.z) * 0.5;
+        if (this.hitsObstacle(midX, midZ, 0.14) || this.hitsObstacle(b.x, b.z, 0.14)) {
+          if (!b.cosmetic && b.splashRadius > 0) {
+            this.explodeAt(prevX, prevZ, b.splashRadius, b.damage, '#E879F9', true);
+          } else {
+            this.vfx.spawnBurst(prevX, 0.95, prevZ, '#FDE68A', 3, 4.5, 0.7);
+          }
+          remove = true;
+        }
+      }
 
       if (!remove && !b.cosmetic) {
         for (const br of this.arena.barrels) {
@@ -2243,6 +2868,10 @@ export class ZombieGameEngine3D {
               this.explodeAt(b.x, b.z, b.splashRadius, b.damage, '#E879F9', true);
               remove = true;
               break;
+            }
+            if (b.ignites) {
+              z.burnTimer = 2.6;
+              z.burnDps = Math.max(z.burnDps, b.damage * 0.55);
             }
             this.damageZombie(
               z,
@@ -2279,6 +2908,10 @@ export class ZombieGameEngine3D {
       ep.mesh.position.z = ep.z;
 
       let rm = ep.life <= 0 || Math.abs(ep.x) > ARENA_HALF || Math.abs(ep.z) > ARENA_HALF;
+      if (!rm && this.hitsObstacle(ep.x, ep.z, ep.r * 0.55)) {
+        this.vfx.spawnBurst(ep.x, 1.0, ep.z, '#A3E635', 5, 4.8, 0.75);
+        rm = true;
+      }
       if (!rm && !this.downed && Math.hypot(this.px - ep.x, this.pz - ep.z) <= ep.r + 0.6) {
         this.vfx.spawnBurst(ep.x, 1.0, ep.z, '#A3E635', 6, 6, 0.9);
         this.applySelfDamage(ep.damage);
@@ -2290,7 +2923,53 @@ export class ZombieGameEngine3D {
       }
     }
 
+    // 6c. Boss Mortar Danger Zones + Arcing Fiery Shells -> Cinematic Shell Detonation!
+    for (let i = this.mortarZones.length - 1; i >= 0; i -= 1) {
+      const mz = this.mortarZones[i];
+      mz.life -= dt;
+      const pct = Math.max(0.02, Math.min(1, 1 - mz.life / mz.maxLife));
+      mz.fill.scale.setScalar(pct);
+      // Parabolic fiery artillery shell arc from Boss shoulder mortars to target ring!
+      const sx = mz.startX + (mz.x - mz.startX) * pct;
+      const sz = mz.startZ + (mz.z - mz.startZ) * pct;
+      const sy = 3.2 * (1 - pct) + 4 * 10.5 * pct * (1 - pct);
+      mz.shell.position.set(sx, sy, sz);
+      if (Math.random() < dt * 26) {
+        this.vfx.spawnVolumetricPuff({
+          x: sx,
+          y: sy,
+          z: sz,
+          vy: 0.4,
+          startScale: 0.45,
+          endScale: 1.1,
+          duration: 0.28,
+          isSmoke: Math.random() < 0.45,
+          colorHex: '#FEF08A',
+          opacity: 0.72,
+          colorShiftFlame: true,
+        });
+      }
+      if (mz.life <= 0) {
+        this.vfx.spawnCinematicExplosion(mz.x, mz.z, mz.r * 1.35, '#F97316');
+        this.vfx.spawnFirePool(mz.x, mz.z, 1.85, 0, 2.4);
+        this.addShake(0.38);
+        playExplosionSound();
+        if (!this.downed && Math.hypot(this.px - mz.x, this.pz - mz.z) <= mz.r) {
+          this.applySelfDamage(mz.dmg);
+        }
+        mz.group.visible = false;
+        mz.shell.visible = false;
+        if (this.mortarPool.length < 18) this.mortarPool.push({ group: mz.group, fill: mz.fill, shell: mz.shell });
+        else {
+          this.scene.remove(mz.group);
+          this.scene.remove(mz.shell);
+        }
+        this.mortarZones.splice(i, 1);
+      }
+    }
+
     // 7. Zombies Movement (Host simulates AI chasing nearest alive player; Client smoothly interpolates!)
+    let anyBossLaserActive = false;
     if (this.isHostOrSolo()) {
       this.zombies = this.zombies.filter((z) => z.hp > 0);
       const aliveTargets = this.getAlivePlayers();
@@ -2298,6 +2977,33 @@ export class ZombieGameEngine3D {
         const z = this.zombies[i];
         z.hitFlash = Math.max(0, z.hitFlash - dt);
         z.hitSquash = Math.max(0, z.hitSquash - dt * 7.5);
+        if (z.slowTimer > 0) {
+          z.slowTimer = Math.max(0, z.slowTimer - dt);
+          if (z.slowTimer <= 0) z.brittleMult = 1;
+        }
+        if (z.burnTimer > 0) {
+          z.burnTimer = Math.max(0, z.burnTimer - dt);
+          z.hp -= z.burnDps * dt;
+          if (Math.random() < dt * 7) {
+            this.vfx.spawnVolumetricPuff({
+              x: z.x + (Math.random() - 0.5) * 0.45,
+              y: 0.9 + Math.random() * 0.45,
+              z: z.z + (Math.random() - 0.5) * 0.45,
+              vy: 1.4,
+              startScale: 0.34,
+              endScale: 0.88,
+              duration: 0.28,
+              isSmoke: false,
+              colorHex: '#FEF08A',
+              opacity: 0.78,
+              colorShiftFlame: true,
+            });
+          }
+          if (z.hp <= 0) {
+            this.damageZombie(z, 1, false, 0, 0, this.coop?.selfId, false);
+            continue;
+          }
+        }
 
         // Chase nearest alive player in the squad!
         let tx = this.px;
@@ -2317,30 +3023,201 @@ export class ZombieGameEngine3D {
         const dist = Math.hypot(dx, dz) || 1;
         z.yaw = Math.atan2(dx, dz);
 
-        let spd = z.speed;
+        let spd = z.speed * (z.slowTimer > 0 ? 0.5 : 1);
         if (z.kind === 'boss') {
-          z.bossChargeCd -= dt;
-          z.spitCd -= dt;
-          if (z.bossTelegraph > 0) {
+          // 50% HP Enrage Phase + Summon Roar!
+          if (!z.bossEnraged && z.hp < z.maxHp * 0.5) {
+            z.bossEnraged = true;
+            z.speed *= 1.15;
+            this.vfx.spawnSkyBeam(z.x, z.z, 2.4, '#EF4444', 0.65);
+            this.vfx.spawnCinematicExplosion(z.x, z.z, 6.2, '#EF4444');
+            this.addShake(0.6);
+            playZombieGroan('boss');
+            const bName = BOSS_NAMES[z.bossVariant % BOSS_NAMES.length];
+            this.statusBanner = `${bName} 狂暴！召唤尸潮！`;
+            this.statusBannerTimer = 3.0;
+            for (let s = 0; s < 6; s += 1) {
+              const sa = (s / 6) * Math.PI * 2 + Math.random() * 0.3;
+              this.spawnZombie('runner', sa, 9 + Math.random() * 3);
+            }
+          }
+          if (z.bossEnraged && Math.random() < dt * 8) {
+            this.vfx.spawnVolumetricPuff({
+              x: z.x + (Math.random() - 0.5) * 1.4,
+              y: 0.8 + Math.random() * 1.4,
+              z: z.z + (Math.random() - 0.5) * 1.4,
+              vy: 2.2,
+              startScale: 0.45,
+              endScale: 1.25,
+              duration: 0.42,
+              isSmoke: false,
+              colorHex: '#EF4444',
+              opacity: 0.72,
+              colorShiftFlame: true,
+            });
+          }
+
+          // Active Sweeping Crimson Laser (blocked by solid buildings & cars!)
+          if (z.bossLaserPhase !== 'none') {
+            anyBossLaserActive = true;
+            spd *= 0.14;
+            z.bossLaserTimer -= dt;
+            const ux = Math.sin(z.bossLaserAngle);
+            const uz = Math.cos(z.bossLaserAngle);
+            const emitterX = z.x + ux * 1.2;
+            const emitterZ = z.z + uz * 1.2;
+            this.bossLaserOrb.visible = true;
+            this.bossLaserOrb.position.set(emitterX, 1.45, emitterZ);
+            if (z.bossLaserPhase === 'warn') {
+              const laserLen = Math.max(0.8, this.raycastObstacleDist(z.x, z.z, ux, uz, 22));
+              const chargePct = 1 - Math.max(0, z.bossLaserTimer / 0.9);
+              this.bossLaserOrb.scale.setScalar(0.35 + chargePct * 1.15);
+              this.bossLaserWarnGroup.visible = true;
+              this.bossLaserBeamGroup.visible = false;
+              this.bossLaserWarnGroup.position.set(z.x, 1.45, z.z);
+              this.bossLaserWarnGroup.rotation.y = z.bossLaserAngle;
+              this.bossLaserWarnGroup.scale.set(1, 1, laserLen / 22);
+              z.yaw = z.bossLaserAngle;
+              if (z.bossLaserTimer <= 0) {
+                z.bossLaserPhase = 'fire';
+                z.bossLaserTimer = 1.35;
+                this.bossLaserWarnGroup.visible = false;
+                this.bossLaserBeamGroup.visible = true;
+                playLaserFire();
+                this.addShake(0.32);
+              }
+            } else {
+              z.bossLaserAngle += z.bossLaserSweepDir * (1.24 / 1.35) * dt;
+              z.yaw = z.bossLaserAngle;
+              const fux = Math.sin(z.bossLaserAngle);
+              const fuz = Math.cos(z.bossLaserAngle);
+              const laserLen = Math.max(0.8, this.raycastObstacleDist(z.x, z.z, fux, fuz, 22));
+              this.bossLaserOrb.position.set(z.x + fux * 1.2, 1.45, z.z + fuz * 1.2);
+              this.bossLaserOrb.scale.setScalar(1.3 + Math.sin(this.time * 40) * 0.25);
+              this.bossLaserWarnGroup.visible = false;
+              this.bossLaserBeamGroup.visible = true;
+              this.bossLaserBeamGroup.position.set(z.x, 1.45, z.z);
+              this.bossLaserBeamGroup.rotation.y = z.bossLaserAngle;
+              this.bossLaserBeamGroup.scale.set(1, 1, laserLen / 22);
+              // Continuous scorching flames & sparks at laser impact tip!
+              const tipX = z.x + fux * laserLen;
+              const tipZ = z.z + fuz * laserLen;
+              if (Math.random() < dt * 28) {
+                this.vfx.spawnVolumetricPuff({
+                  x: tipX,
+                  y: 0.7,
+                  z: tipZ,
+                  vy: 1.8,
+                  startScale: 0.5,
+                  endScale: 1.5,
+                  duration: 0.3,
+                  isSmoke: false,
+                  colorHex: '#FEF08A',
+                  opacity: 0.85,
+                  colorShiftFlame: true,
+                });
+                this.vfx.spawnBurst(tipX, 0.85, tipZ, '#FDE047', 2, 7.5, 0.8);
+              }
+              // Segment collision check against local player (clamped by obstacle cover & bypassed by Dash i-frames!)
+              if (!this.downed) {
+                const pxRel = this.px - z.x;
+                const pzRel = this.pz - z.z;
+                const proj = Math.max(0, Math.min(laserLen, pxRel * fux + pzRel * fuz));
+                const perp = Math.hypot(pxRel - fux * proj, pzRel - fuz * proj);
+                if (perp <= 0.92) {
+                  this.applySelfDamage(Math.round(z.damage * 0.95));
+                }
+              }
+              if (z.bossLaserTimer <= 0) {
+                z.bossLaserPhase = 'none';
+                this.bossLaserBeamGroup.visible = false;
+                this.bossLaserOrb.visible = false;
+              }
+            }
+          } else if (z.bossSpiralLeft > 0) {
+            // Spiral Bullet Hell Rings
+            spd *= 0.35;
+            z.bossSpiralCd -= dt;
+            if (z.bossSpiralCd <= 0) {
+              const count = z.bossEnraged ? 16 : 12;
+              const offset = z.bossSpiralLeft * 0.24;
+              const pSpd = 9.2 * diffSpec.speedMult;
+              for (let k = 0; k < count; k += 1) {
+                const a = offset + (k / count) * Math.PI * 2;
+                this.spawnEnemyProjectile(z.x, z.z, Math.cos(a) * pSpd, Math.sin(a) * pSpd, Math.round(z.damage * 0.65), true);
+              }
+              z.bossSpiralLeft -= 1;
+              z.bossSpiralCd = 0.48;
+            }
+          } else if (z.bossTelegraph > 0) {
+            // Heavy Charge Telegraph -> High-Speed Rush
             z.bossTelegraph -= dt;
-            spd = z.speed * 0.2;
+            spd *= 0.18;
             if (z.bossTelegraph <= 0) {
-              z.vx += (dx / dist) * 18;
-              z.vz += (dz / dist) * 18;
-              this.vfx.spawnShockwave(z.x, z.z, 4.5, '#EF4444', 0.36);
+              z.vx += (dx / dist) * 19;
+              z.vz += (dz / dist) * 19;
+              this.vfx.spawnShockwave(z.x, z.z, 4.8, '#EF4444', 0.36);
               this.addShake(0.4);
               playZombieGroan('boss');
             }
-          } else if (z.bossChargeCd <= 0 && dist < 16) {
-            z.bossTelegraph = 0.75;
-            z.bossChargeCd = 4.6;
-          } else if (z.spitCd <= 0 && dist < 18) {
-            z.spitCd = this.difficulty === 'nightmare' ? 2.1 : 2.8;
-            const baseA = Math.atan2(dz, dx);
-            for (const spread of [-0.24, 0, 0.24]) {
-              const a = baseA + spread;
-              const pSpd = 10.5 * diffSpec.speedMult;
-              this.spawnEnemyProjectile(z.x, z.z, Math.cos(a) * pSpd, Math.sin(a) * pSpd, Math.round(z.damage * 0.75), true);
+          } else {
+            // 5-Skill Boss Selector biased by Boss Variant
+            z.bossSkillCd -= dt;
+            if (z.bossSkillCd <= 0 && dist < 21) {
+              z.bossSkillCd = (z.bossEnraged ? 2.85 : 3.95);
+              const roll = Math.random();
+              const v = z.bossVariant % 3;
+              // 0: Butcher (Charge/Mortar/Spiral/Laser), 1: Laser Tyrant (Laser/Spiral/Mortar/Charge), 2: Artillery Juggernaut (Mortar/Spiral/Laser/Charge)
+              const pick =
+                v === 1
+                  ? roll < 0.42
+                    ? 'laser'
+                    : roll < 0.7
+                      ? 'spiral'
+                      : roll < 0.88
+                        ? 'mortar'
+                        : 'charge'
+                  : v === 2
+                    ? roll < 0.42
+                      ? 'mortar'
+                      : roll < 0.72
+                        ? 'spiral'
+                        : roll < 0.9
+                          ? 'laser'
+                          : 'charge'
+                    : roll < 0.34
+                      ? 'charge'
+                      : roll < 0.6
+                        ? 'mortar'
+                        : roll < 0.82
+                          ? 'laser'
+                          : 'spiral';
+
+              if (pick === 'laser') {
+                const sweepDir = Math.random() < 0.5 ? 1 : -1;
+                z.bossLaserPhase = 'warn';
+                z.bossLaserTimer = 0.9;
+                z.bossLaserSweepDir = sweepDir;
+                z.bossLaserAngle = Math.atan2(dx, dz) - sweepDir * 0.58;
+                playLaserCharge();
+              } else if (pick === 'mortar') {
+                const shells = z.bossEnraged ? 6 : 4;
+                playMortarLaunch();
+                this.vfx.spawnBurst(z.x, 3.1, z.z, '#FB923C', 10, 7, 1.0);
+                for (let m = 0; m < shells; m += 1) {
+                  const spread = m === 0 ? 0.6 : 3.0 + Math.random() * 4.5;
+                  const ma = Math.random() * Math.PI * 2;
+                  const mxPos = Math.max(-ARENA_HALF + 3, Math.min(ARENA_HALF - 3, tx + Math.cos(ma) * spread));
+                  const mzPos = Math.max(-ARENA_HALF + 3, Math.min(ARENA_HALF - 3, tz + Math.sin(ma) * spread));
+                  this.spawnMortarZone(z.x, z.z, mxPos, mzPos, Math.round(z.damage * 0.9));
+                }
+              } else if (pick === 'spiral') {
+                z.bossSpiralLeft = z.bossEnraged ? 3 : 2;
+                z.bossSpiralCd = 0.05;
+                playZombieGroan('boss');
+              } else {
+                z.bossTelegraph = 0.78;
+              }
             }
           }
         } else if (z.kind === 'bloater') {
@@ -2382,7 +3259,13 @@ export class ZombieGameEngine3D {
           hitFlash: z.hitFlash,
           hitSquash: z.hitSquash,
           telegraph: z.bossTelegraph,
+          enraged: z.bossEnraged,
         });
+      }
+      if (!anyBossLaserActive) {
+        this.bossLaserWarnGroup.visible = false;
+        this.bossLaserBeamGroup.visible = false;
+        this.bossLaserOrb.visible = false;
       }
     } else {
       // Client smooth zombie interpolation
@@ -2475,6 +3358,51 @@ export class ZombieGameEngine3D {
       }
     }
 
+    // 8b. Tactical Supply Drop Event (periodic green flare crate -> heal + gold + free Level-Up 3-pick!)
+    if (this.isHostOrSolo()) {
+      if (!this.supplyState.active) {
+        this.supplyCd -= dt;
+        if (this.supplyCd <= 0) {
+          const sa = Math.random() * Math.PI * 2;
+          const sd = 13 + Math.random() * 7;
+          const [sx, sz] = this.pushOutOfObstacles(this.px + Math.cos(sa) * sd, this.pz + Math.sin(sa) * sd, 1.5);
+          this.supplyState.active = true;
+          this.supplyState.x = sx;
+          this.supplyState.z = sz;
+          this.supplyState.progress = 0;
+          this.supplyDropRig.root.position.set(sx, 0, sz);
+          this.supplyDropRig.root.visible = true;
+          this.vfx.spawnShockwave(sx, sz, 4.5, '#22C55E', 0.45);
+          this.statusBanner = '战术空投已降落 · 前往绿圈占领！';
+          this.statusBannerTimer = 3.2;
+        }
+      } else {
+        this.supplyDropRig.ring.scale.setScalar(1 + Math.sin(this.time * 5.5) * 0.05);
+        if (!this.downed && Math.hypot(this.px - this.supplyState.x, this.pz - this.supplyState.z) <= 3.2) {
+          this.supplyState.progress += dt;
+          if (this.supplyState.progress >= this.supplyState.reqTime) {
+            this.supplyState.active = false;
+            this.supplyState.progress = 0;
+            this.supplyDropRig.root.visible = false;
+            this.supplyCd = 42;
+            playSupplyOpen();
+            this.hp = Math.min(this.maxHp, this.hp + 40);
+            this.vfx.spawnShockwave(this.supplyState.x, this.supplyState.z, 6.2, '#22C55E', 0.45);
+            this.vfx.spawnBurst(this.supplyState.x, 1.1, this.supplyState.z, '#4ADE80', 22, 8.5, 1.1);
+            for (let g = 0; g < 4; g += 1) {
+              const ga = (g / 4) * Math.PI * 2;
+              this.spawnPickup('gold', this.supplyState.x + Math.cos(ga) * 1.1, this.supplyState.z + Math.sin(ga) * 1.1, 14);
+            }
+            this.statusBanner = '空投开启 · +40 HP & 免费强化！';
+            this.statusBannerTimer = 2.6;
+            leveledUp = true;
+          }
+        } else {
+          this.supplyState.progress = Math.max(0, this.supplyState.progress - dt * 0.45);
+        }
+      }
+    }
+
     if (leveledUp) {
       const choices = rollThreeSkills(this.skills);
       if (choices.length > 0) {
@@ -2495,6 +3423,7 @@ export class ZombieGameEngine3D {
         muzzleFlash: this.muzzleFlash,
         hurtFlash: this.hurtFlash,
         firing: this.firingNow,
+        shieldActive: this.shieldActive,
       });
     }
 
@@ -2704,6 +3633,44 @@ export class ZombieGameEngine3D {
       }
     }
 
+    // 3b. Tactical Supply Drop On-Screen Progress Bar / Off-Screen Green Edge Indicator
+    if (this.supplyState.active) {
+      const [sx, sy, vis] = project(this.supplyState.x, 2.6, this.supplyState.z);
+      if (vis && sx >= 20 && sx <= w - 20 && sy >= 20 && sy <= h - 20) {
+        const bw = 64;
+        const bh = 6;
+        ctx.font = '800 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+        ctx.lineWidth = 3;
+        const lbl = this.supplyState.progress > 0 ? '占领空投中...' : '战术空投';
+        ctx.strokeText(lbl, sx, sy - 6);
+        ctx.fillStyle = '#4ADE80';
+        ctx.fillText(lbl, sx, sy - 6);
+        ctx.fillStyle = 'rgba(12, 15, 20, 0.85)';
+        ctx.fillRect(sx - bw / 2 - 1, sy - 4, bw + 2, bh + 2);
+        ctx.fillStyle = '#22C55E';
+        ctx.fillRect(sx - bw / 2, sy - 3, bw * Math.min(1, this.supplyState.progress / this.supplyState.reqTime), bh);
+      } else {
+        const ang = Math.atan2(this.supplyState.z - this.pz, this.supplyState.x - this.px);
+        const ix = Math.max(36, Math.min(w - 36, w / 2 + Math.cos(ang) * (w * 0.44)));
+        const iy = Math.max(66, Math.min(h - 36, h / 2 + Math.sin(ang) * (h * 0.44)));
+        ctx.fillStyle = '#15803D';
+        ctx.beginPath();
+        ctx.arc(ix, iy, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#86EFAC';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#ECFDF5';
+        ctx.font = '900 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('空投', ix, iy);
+      }
+    }
+
     // 4. Crisp Impact Hitmarkers (white cross on normal hit, bold gold X on crits!)
     for (const hm of this.hitMarkers) {
       const [sx, sy, vis] = project(hm.x, hm.y, hm.z);
@@ -2800,6 +3767,195 @@ export class ZombieGameEngine3D {
       ctx.arc(this.joystick.cx, this.joystick.cy, 17, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(229, 169, 60, 0.78)';
       ctx.fill();
+      ctx.restore();
+    }
+
+    // 9. Top-Left Circular Tactical Radar Minimap (圆形小地图)
+    {
+      const narrow = w < 640;
+      const rad = narrow ? 40 : 52;
+      const cx = (narrow ? 12 : 16) + rad;
+      const cy = (narrow ? 14 : 16) + rad;
+      const range = 52; // meters visible from center to rim
+      const scale = rad / range;
+      const specPeer = this.resolveSpectatePeer();
+      const centerX = specPeer ? specPeer.x : this.px;
+      const centerZ = specPeer ? specPeer.z : this.pz;
+
+      ctx.save();
+      // Circular clip + frosted dark radar surface
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(13, 17, 24, 0.84)';
+      ctx.fill();
+      ctx.clip();
+
+      // Subtle arena outer boundary rect
+      const bMinX = cx + (-ARENA_HALF - centerX) * scale;
+      const bMinY = cy + (-ARENA_HALF - centerZ) * scale;
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bMinX, bMinY, ARENA_HALF * 2 * scale, ARENA_HALF * 2 * scale);
+
+      // Main roads cross + ring road subtle tint
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
+      const roadW = 14 * scale;
+      ctx.fillRect(cx + (-centerX) * scale - roadW / 2, bMinY, roadW, ARENA_HALF * 2 * scale);
+      ctx.fillRect(bMinX, cy + (-centerZ) * scale - roadW / 2, ARENA_HALF * 2 * scale, roadW);
+
+      // Green Park Lawns
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.2)';
+      for (const gz of this.arena.grassZones) {
+        const mx = cx + (gz.x - gz.w / 2 - centerX) * scale;
+        const my = cy + (gz.z - gz.d / 2 - centerZ) * scale;
+        ctx.fillRect(mx, my, gz.w * scale, gz.d * scale);
+      }
+
+      // Solid Buildings & Cars/Obstacles
+      for (const ob of this.arena.obstacles) {
+        const ox = cx + (ob.x - centerX) * scale;
+        const oy = cy + (ob.z - centerZ) * scale;
+        if (Math.abs(ox - cx) > rad + 12 || Math.abs(oy - cy) > rad + 12) continue;
+        ctx.fillStyle =
+          ob.kind === 'building'
+            ? 'rgba(226, 232, 240, 0.45)'
+            : ob.kind === 'car'
+              ? 'rgba(148, 163, 184, 0.36)'
+              : 'rgba(100, 116, 139, 0.24)';
+        ctx.fillRect(ox - ob.hx * scale, oy - ob.hz * scale, Math.max(1.5, ob.hx * 2 * scale), Math.max(1.5, ob.hz * 2 * scale));
+      }
+
+      // Radar crosshair & inner range ring
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad * 0.5, 0, Math.PI * 2);
+      ctx.moveTo(cx - rad, cy);
+      ctx.lineTo(cx + rad, cy);
+      ctx.moveTo(cx, cy - rad);
+      ctx.lineTo(cx, cy + rad);
+      ctx.stroke();
+
+      // Alive Explosive Barrels (subtle orange specks)
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.72)';
+      for (const br of this.arena.barrels) {
+        if (!br.alive) continue;
+        const bx = cx + (br.x - centerX) * scale;
+        const by = cy + (br.z - centerZ) * scale;
+        if ((bx - cx) * (bx - cx) + (by - cy) * (by - cy) > rad * rad) continue;
+        ctx.fillRect(bx - 1.2, by - 1.2, 2.4, 2.4);
+      }
+
+      // Active Turrets (cyan squares)
+      ctx.fillStyle = '#22D3EE';
+      for (const tr of this.turrets) {
+        const tx = cx + (tr.x - centerX) * scale;
+        const ty = cy + (tr.z - centerZ) * scale;
+        if ((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy) <= rad * rad) {
+          ctx.fillRect(tx - 2, ty - 2, 4, 4);
+        }
+      }
+
+      // Zombies & Clamped Boss Beacon
+      for (const z of this.zombies) {
+        if (z.hp <= 0) continue;
+        const dx = (z.x - centerX) * scale;
+        const dy = (z.z - centerZ) * scale;
+        const d = Math.hypot(dx, dy);
+        if (z.kind === 'boss') {
+          const clamped = d > rad - 5 ? (rad - 5) / (d || 1) : 1;
+          const bx = cx + dx * clamped;
+          const by = cy + dy * clamped;
+          ctx.fillStyle = '#EF4444';
+          ctx.beginPath();
+          ctx.arc(bx, by, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else if (d <= rad - 2) {
+          ctx.fillStyle = z.kind === 'brute' ? '#F97316' : '#EF4444';
+          ctx.beginPath();
+          ctx.arc(cx + dx, cy + dy, z.kind === 'brute' ? 2.6 : 1.75, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Tactical Supply Drop Beacon (clamped green diamond on rim when far!)
+      if (this.supplyState.active) {
+        const dx = (this.supplyState.x - centerX) * scale;
+        const dy = (this.supplyState.z - centerZ) * scale;
+        const d = Math.hypot(dx, dy);
+        const clamped = d > rad - 5 ? (rad - 5) / (d || 1) : 1;
+        const sx = cx + dx * clamped;
+        const sy = cy + dy * clamped;
+        ctx.fillStyle = '#22C55E';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 4.5);
+        ctx.lineTo(sx + 4.5, sy);
+        ctx.lineTo(sx, sy + 4.5);
+        ctx.lineTo(sx - 4.5, sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ECFDF5';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // Co-op Teammates
+      for (const rp of this.remotePeers.values()) {
+        const dx = (rp.x - centerX) * scale;
+        const dy = (rp.z - centerZ) * scale;
+        const d = Math.hypot(dx, dy);
+        const clamped = d > rad - 4 ? (rad - 4) / (d || 1) : 1;
+        ctx.fillStyle = rp.downed ? '#FACC15' : '#38BDF8';
+        ctx.beginPath();
+        ctx.arc(cx + dx * clamped, cy + dy * clamped, 3.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Center Player Directional Chevron Arrow
+      const aimAngle = specPeer ? specPeer.yaw : this.yaw;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-aimAngle + Math.PI);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(0, -5.5);
+      ctx.lineTo(4.2, 4.2);
+      ctx.lineTo(0, 1.8);
+      ctx.lineTo(-4.2, 4.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#E5A93C';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.restore();
+
+      // Crisp Double Metallic Bezel Ring + North Marker
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad + 2.5, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // Crisp 'N' North badge
+      ctx.fillStyle = 'rgba(15, 20, 28, 0.92)';
+      ctx.beginPath();
+      ctx.arc(cx, cy - rad, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#E5A93C';
+      ctx.font = '900 8px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('N', cx, cy - rad + 0.5);
       ctx.restore();
     }
 

@@ -16,6 +16,9 @@ export type ZombieRig3D = {
   flashing: boolean;
   pustules?: THREE.Mesh[];
   telegraphRing?: THREE.Mesh;
+  bossAuraRing?: THREE.Mesh;
+  bossCore?: THREE.Mesh;
+  bossEmitter?: THREE.Mesh;
 };
 
 // Shared cached geometries across ALL zombies (ZERO per-spawn GPU buffer leaks!)
@@ -26,10 +29,19 @@ const geoBoxArm = new THREE.BoxGeometry(0.18, 0.54, 0.18);
 const geoShadow = new THREE.PlaneGeometry(1.4, 1.4);
 const geoBrutePad = new THREE.BoxGeometry(0.28, 0.28, 0.38);
 const geoPustule = new THREE.SphereGeometry(0.16, 7, 7);
-const geoBossHorn = new THREE.ConeGeometry(0.11, 0.44, 7);
-const geoBossPauldron = new THREE.BoxGeometry(0.32, 0.3, 0.4);
-const geoBossCleaver = new THREE.BoxGeometry(0.06, 0.36, 0.85);
-const geoBossRing = new THREE.RingGeometry(1.3, 1.65, 24);
+const geoBossHorn = new THREE.ConeGeometry(0.1, 0.5, 7);
+const geoBossSpike = new THREE.ConeGeometry(0.065, 0.28, 6);
+const geoBossPauldron = new THREE.BoxGeometry(0.38, 0.34, 0.48);
+const geoBossArmorPlate = new THREE.BoxGeometry(0.76, 0.56, 0.48);
+const geoBossCore = new THREE.OctahedronGeometry(0.18, 0);
+const geoBossCrystal = new THREE.OctahedronGeometry(0.13, 0);
+const geoBossCannon = new THREE.CylinderGeometry(0.13, 0.17, 0.72, 10);
+const geoBossEmitter = new THREE.SphereGeometry(0.12, 8, 8);
+const geoBossMortarTube = new THREE.CylinderGeometry(0.1, 0.12, 0.46, 8);
+const geoBossGauntlet = new THREE.BoxGeometry(0.32, 0.32, 0.38);
+const geoBossVisor = new THREE.BoxGeometry(0.46, 0.11, 0.08);
+const geoBossRing = new THREE.RingGeometry(1.25, 1.62, 28);
+const geoBossAura = new THREE.RingGeometry(0.95, 1.18, 28);
 
 // Shared cached materials per ZombieKind (ZERO per-spawn material leaks!)
 type SharedKindMats = {
@@ -46,8 +58,11 @@ let sharedBruteArmorMat: THREE.MeshStandardMaterial | null = null;
 let sharedPustuleMat: THREE.MeshStandardMaterial | null = null;
 let sharedBossHornMat: THREE.MeshStandardMaterial | null = null;
 let sharedBossPauldronMat: THREE.MeshStandardMaterial | null = null;
-let sharedBossCleaverMat: THREE.MeshStandardMaterial | null = null;
+let sharedBossArmorMat: THREE.MeshStandardMaterial | null = null;
+let sharedBossCoreMat: THREE.MeshStandardMaterial | null = null;
+let sharedBossMetalMat: THREE.MeshStandardMaterial | null = null;
 let sharedBossRingMat: THREE.MeshBasicMaterial | null = null;
+let sharedBossAuraMat: THREE.MeshBasicMaterial | null = null;
 
 function getShadowMat(): THREE.MeshBasicMaterial {
   if (!sharedShadowMat) {
@@ -220,6 +235,9 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
 
   let pustules: THREE.Mesh[] | undefined;
   let telegraphRing: THREE.Mesh | undefined;
+  let bossAuraRing: THREE.Mesh | undefined;
+  let bossCore: THREE.Mesh | undefined;
+  let bossEmitter: THREE.Mesh | undefined;
 
   if (kind === 'brute') {
     if (!sharedBruteArmorMat) {
@@ -257,37 +275,118 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
     if (!sharedBossHornMat) {
       sharedBossHornMat = new THREE.MeshStandardMaterial({
         color: '#F59E0B',
-        emissive: '#D97706',
-        emissiveIntensity: 0.85,
-        metalness: 0.5,
-        roughness: 0.3,
+        emissive: '#EA580C',
+        emissiveIntensity: 0.95,
+        metalness: 0.45,
+        roughness: 0.28,
       });
-      sharedBossPauldronMat = new THREE.MeshStandardMaterial({ color: '#7F1D1D', metalness: 0.65, roughness: 0.35 });
-      sharedBossCleaverMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.9, roughness: 0.2 });
+      sharedBossPauldronMat = new THREE.MeshStandardMaterial({ color: '#7F1D1D', metalness: 0.72, roughness: 0.32 });
+      sharedBossArmorMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.78, roughness: 0.34 });
+      sharedBossCoreMat = new THREE.MeshStandardMaterial({
+        color: '#FEF08A',
+        emissive: '#EF4444',
+        emissiveIntensity: 2.2,
+        roughness: 0.18,
+      });
+      sharedBossMetalMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.9, roughness: 0.22 });
       sharedBossRingMat = new THREE.MeshBasicMaterial({
         color: '#EF4444',
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.75,
+        side: THREE.DoubleSide,
+      });
+      sharedBossAuraMat = new THREE.MeshBasicMaterial({
+        color: '#DC2626',
+        transparent: true,
+        opacity: 0.46,
         side: THREE.DoubleSide,
       });
     }
+
+    // Heavy Obsidian Bio-Armor Chestplate + Pulsing Crimson Bio-Core Reactor
+    const chestArmor = new THREE.Mesh(geoBossArmorPlate, sharedBossArmorMat!);
+    chestArmor.position.set(0, 0.88, 0.02);
+    chestArmor.castShadow = true;
+    body.add(chestArmor);
+
+    bossCore = new THREE.Mesh(geoBossCore, sharedBossCoreMat!);
+    bossCore.position.set(0, 0.88, 0.27);
+    body.add(bossCore);
+
+    // Glowing Visor Strip across Boss face
+    const visor = new THREE.Mesh(geoBossVisor, sharedBossCoreMat!);
+    visor.position.set(0, 1.46, 0.26);
+    body.add(visor);
+
+    // Swept Dual Demon Horns + Spiked Layered Pauldrons + Shoulder Mortar Tubes!
     for (const sx of [-1, 1]) {
       const horn = new THREE.Mesh(geoBossHorn, sharedBossHornMat);
-      horn.position.set(sx * 0.26, 1.78, 0.02);
-      horn.rotation.z = -sx * 0.42;
+      horn.position.set(sx * 0.28, 1.82, 0.05);
+      horn.rotation.z = -sx * 0.48;
+      horn.rotation.x = 0.2;
       body.add(horn);
 
       const pauldron = new THREE.Mesh(geoBossPauldron, sharedBossPauldronMat!);
-      pauldron.position.set(sx * 0.5, 1.12, 0);
+      pauldron.position.set(sx * 0.54, 1.15, 0);
+      pauldron.rotation.z = -sx * 0.14;
+      pauldron.castShadow = true;
       body.add(pauldron);
-    }
-    const cleaver = new THREE.Mesh(geoBossCleaver, sharedBossCleaverMat!);
-    cleaver.position.set(0, 0.06, 0.72);
-    rightArm.add(cleaver);
 
+      // 3 Steel Spikes per shoulder pauldron
+      for (let sp = -1; sp <= 1; sp += 1) {
+        const spike = new THREE.Mesh(geoBossSpike, sharedBossMetalMat!);
+        spike.position.set(sx * 0.58, 1.38, sp * 0.16);
+        spike.rotation.z = -sx * 0.35;
+        body.add(spike);
+      }
+
+      // Twin Shoulder-Mounted Mortar Artillery Tubes behind back!
+      const mortar = new THREE.Mesh(geoBossMortarTube, sharedBossArmorMat!);
+      mortar.position.set(sx * 0.34, 1.48, -0.26);
+      mortar.rotation.x = -0.45;
+      mortar.rotation.z = -sx * 0.18;
+      body.add(mortar);
+    }
+
+    // 4 Glowing Dorsal Mutation Spine Crystals along back
+    for (let c = 0; c < 4; c += 1) {
+      const crys = new THREE.Mesh(geoBossCrystal, sharedBossHornMat);
+      crys.position.set(0, 1.24 - c * 0.18, -0.28 - (c === 1 ? 0.06 : 0));
+      crys.scale.set(0.85, 1.35, 0.85);
+      crys.rotation.x = -0.5;
+      body.add(crys);
+    }
+
+    // Left Arm: Heavy Spiked Siege Gauntlet
+    const gauntlet = new THREE.Mesh(geoBossGauntlet, sharedBossPauldronMat!);
+    gauntlet.position.set(0, 0, 0.52);
+    leftArm.add(gauntlet);
+    const knuckleSpike = new THREE.Mesh(geoBossSpike, sharedBossMetalMat!);
+    knuckleSpike.rotation.x = Math.PI / 2;
+    knuckleSpike.position.set(0, 0, 0.78);
+    leftArm.add(knuckleSpike);
+
+    // Right Arm: Wrist-Mounted Bio-Plasma & Sweeping Laser Cannon!
+    const cannon = new THREE.Mesh(geoBossCannon, sharedBossArmorMat!);
+    cannon.rotation.x = Math.PI / 2;
+    cannon.position.set(0, 0.02, 0.62);
+    cannon.castShadow = true;
+    rightArm.add(cannon);
+
+    bossEmitter = new THREE.Mesh(geoBossEmitter, sharedBossCoreMat!);
+    bossEmitter.position.set(0, 0.02, 1.0);
+    rightArm.add(bossEmitter);
+
+    // Permanent Menacing Boss Ground Aura Ring
+    bossAuraRing = new THREE.Mesh(geoBossAura, sharedBossAuraMat!);
+    bossAuraRing.rotation.x = -Math.PI / 2;
+    bossAuraRing.position.y = 0.04;
+    root.add(bossAuraRing);
+
+    // Charge / Attack Telegraph Ring
     const ring = new THREE.Mesh(geoBossRing, sharedBossRingMat!);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.05;
+    ring.position.y = 0.06;
     ring.visible = false;
     root.add(ring);
     telegraphRing = ring;
@@ -305,12 +404,15 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
     flashing: false,
     pustules,
     telegraphRing,
+    bossAuraRing,
+    bossCore,
+    bossEmitter,
   };
 }
 
 export function updateZombieRig3D(
   rig: ZombieRig3D,
-  opts: { time: number; walkPhase: number; hitFlash: number; hitSquash?: number; telegraph: number },
+  opts: { time: number; walkPhase: number; hitFlash: number; hitSquash?: number; telegraph: number; enraged?: boolean },
 ) {
   const stride = Math.sin(opts.walkPhase) * 0.65;
   const sq = Math.max(0, Math.min(1, opts.hitSquash ?? 0));
@@ -345,5 +447,23 @@ export function updateZombieRig3D(
       const s = 1 + (1 - Math.min(1, opts.telegraph)) * 0.55;
       rig.telegraphRing.scale.setScalar(s);
     }
+  }
+
+  if (rig.bossCore) {
+    const freq = opts.enraged ? 14 : 6;
+    const pulse = 1 + Math.sin(opts.time * freq) * (opts.enraged ? 0.26 : 0.14);
+    rig.bossCore.scale.setScalar(pulse);
+    rig.bossCore.rotation.y = opts.time * (opts.enraged ? 5 : 2);
+  }
+
+  if (rig.bossEmitter) {
+    const pulse = 1 + Math.sin(opts.time * 12) * 0.18;
+    rig.bossEmitter.scale.setScalar(pulse);
+  }
+
+  if (rig.bossAuraRing) {
+    const s = (opts.enraged ? 1.18 : 1.0) + Math.sin(opts.time * (opts.enraged ? 10 : 4.5)) * 0.08;
+    rig.bossAuraRing.scale.setScalar(s);
+    rig.bossAuraRing.rotation.z = opts.time * (opts.enraged ? 3.2 : 1.2);
   }
 }

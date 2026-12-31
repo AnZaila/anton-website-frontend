@@ -13,7 +13,6 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import MusicNoteRoundedIcon from '@mui/icons-material/MusicNoteRounded';
 import MusicOffRoundedIcon from '@mui/icons-material/MusicOffRounded';
 import PauseRoundedIcon from '@mui/icons-material/PauseRounded';
-import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import ShieldRoundedIcon from '@mui/icons-material/ShieldRounded';
@@ -123,6 +122,12 @@ const INITIAL_HUD: HudSnapshot = {
   goldEarned: 0,
   bossHp: 0,
   bossMaxHp: 0,
+  bossName: '',
+  bossEnraged: false,
+  dashCd: 0,
+  dashMaxCd: 3.2,
+  shieldActive: false,
+  supplyProgress: 0,
   difficulty: 'normal',
   downed: false,
   isCoop: false,
@@ -158,6 +163,7 @@ export default function ZombieSurvivorGame() {
   const [settings, setSettings] = useState<ZombieGraphicsSettings>(() => loadZombieSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [freeView, setFreeView] = useState(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [levelChoices, setLevelChoices] = useState<RunSkillSpec[]>([]);
   const [runSummary, setRunSummary] = useState<{
@@ -716,6 +722,13 @@ export default function ZombieSurvivorGame() {
           return;
         }
       }
+      if (phaseRef.current === 'playing' && !settingsOpen && !hudRef.current.downed) {
+        if (k === ' ' || k === 'shift') {
+          e.preventDefault();
+          engineRef.current?.triggerDash();
+          return;
+        }
+      }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         engineRef.current?.setKey(k, true);
         if (phaseRef.current === 'playing' && !settingsOpen) e.preventDefault();
@@ -899,15 +912,25 @@ export default function ZombieSurvivorGame() {
   const acquiredSkills = Object.entries(hud.skills) as [RunSkillId, number][];
   const xpPct = Math.min(100, (hud.xp / Math.max(1, hud.xpNext)) * 100);
   const hpPct = Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100);
+  const totalMetaLv = Object.values(progress.metaLevels).reduce((sum, n) => sum + (n ?? 0), 0);
+  const survivorRankLv = Math.max(1, 1 + totalMetaLv + Math.floor(progress.bestKills / 25));
+  const survivorTitle =
+    survivorRankLv >= 16
+      ? isEn ? 'LEGEND SLAYER' : '传奇清道夫'
+      : survivorRankLv >= 8
+        ? isEn ? 'WASTELAND HUNTER' : '废土猎手'
+        : isEn ? 'SURVIVOR RANGER' : '末日游侠';
+  const rankProgressPct = Math.min(100, ((progress.bestKills % 25) / 25) * 100 || (progress.bestTimeSec > 0 ? 45 : 15));
 
   const iconBtnSx = {
     width: 34,
     height: 34,
-    borderRadius: 1,
-    bgcolor: HUD_BG,
-    border: BORDER_SUBTLE,
-    color: '#E5E7EB',
-    '&:hover': { bgcolor: 'rgba(38, 43, 54, 0.95)', borderColor: 'rgba(255,255,255,0.28)' },
+    borderRadius: '50%',
+    bgcolor: 'rgba(14, 18, 26, 0.72)',
+    backdropFilter: 'blur(6px)',
+    border: '1px solid rgba(255,255,255,0.16)',
+    color: '#F3F4F6',
+    '&:hover': { bgcolor: 'rgba(32, 38, 50, 0.92)', borderColor: 'rgba(255,255,255,0.34)' },
   };
 
   return (
@@ -967,11 +990,11 @@ export default function ZombieSurvivorGame() {
       />
 
       {/* =====================================================================
-          CLEAN AUTHENTIC GAME LOBBY (90% UNOBSTRUCTED 3D SCENE)
+          AAA LIVE-3D GAME LOBBY (INSPIRED BY RACING MASTER SHOWCASE LAYOUT)
       ===================================================================== */}
       {phase === 'hangar' ? (
         <>
-          {/* Top Bar: Minimal Title Left, Gold + 3 Flat Icons Right */}
+          {/* TOP BAR: Left Profile Badge + Mode Chip | Right Resource Pills + Utility Strip */}
           <Stack
             direction="row"
             sx={{
@@ -979,68 +1002,204 @@ export default function ZombieSurvivorGame() {
               top: 0,
               left: 0,
               right: 0,
-              px: { xs: 1.5, sm: 2.25 },
-              py: 1.5,
+              px: { xs: 1.25, sm: 2 },
+              py: 1.35,
               zIndex: 10,
-              alignItems: 'center',
+              alignItems: 'flex-start',
               justifyContent: 'space-between',
               pointerEvents: 'none',
             }}
           >
-            <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+            {/* Top-Left: Back + Avatar Profile Card + Mode Toggle Chip */}
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
               <Tooltip title={isEn ? 'Back to Arcade' : '返回游乐场'}>
                 <IconButton component={Link} to={path('/arcade')} size="small" aria-label={isEn ? 'Back' : '返回'} sx={iconBtnSx}>
                   <ArrowBackRoundedIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
-              <Box>
-                <Typography
+
+              {/* Profile Pill (Square Avatar + Rank Title + Progress Bar) */}
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: 'center',
+                  pr: 1.6,
+                  pl: 0.45,
+                  py: 0.4,
+                  borderRadius: 1.5,
+                  bgcolor: 'rgba(14, 18, 26, 0.72)',
+                  backdropFilter: 'blur(8px)',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                }}
+              >
+                <Box
                   sx={{
-                    fontWeight: 800,
-                    fontSize: { xs: '1rem', sm: '1.18rem' },
-                    letterSpacing: '0.03em',
-                    lineHeight: 1.15,
-                    textShadow: '0 2px 8px rgba(0,0,0,0.75)',
+                    position: 'relative',
+                    width: 40,
+                    height: 40,
+                    borderRadius: 1,
+                    overflow: 'hidden',
+                    bgcolor: activeOutfit.primary,
+                    border: `1.5px solid ${activeOutfit.accent}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
                   }}
                 >
-                  {isEn ? 'ZOMBIE SURVIVOR 3D' : '丧尸围城 3D'}
-                </Typography>
-                {progress.bestTimeSec > 0 ? (
-                  <Typography
+                  <Typography sx={{ fontWeight: 900, fontSize: '0.92rem', color: '#FFFFFF', textShadow: '0 1px 4px rgba(0,0,0,0.7)', mb: 0.7 }}>
+                    {effectiveName.slice(0, 1).toUpperCase()}
+                  </Typography>
+                  <Box
                     sx={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      bgcolor: 'rgba(10, 14, 22, 0.85)',
+                      textAlign: 'center',
                       fontFamily: 'var(--font-mono)',
-                      fontSize: '0.68rem',
-                      color: '#CBD5E1',
-                      textShadow: '0 1px 4px rgba(0,0,0,0.85)',
+                      fontSize: '0.56rem',
+                      fontWeight: 800,
+                      color: '#F3F4F6',
+                      lineHeight: 1.35,
                     }}
                   >
-                    {isEn
-                      ? `BEST ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills} KILLS`
-                      : `最高 ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills} 杀`}
+                    {survivorRankLv}级
+                  </Box>
+                </Box>
+
+                <Box sx={{ minWidth: { xs: 92, sm: 132 } }}>
+                  <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
+                    <Typography sx={{ fontSize: '0.78rem', fontWeight: 800, color: '#F8FAFC', lineHeight: 1.15 }} noWrap>
+                      {effectiveName}
+                    </Typography>
+                    <Typography sx={{ fontSize: '0.62rem', fontWeight: 800, color: ACCENT }} noWrap>
+                      {survivorTitle}
+                    </Typography>
+                  </Stack>
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: '#CBD5E1', mt: 0.2 }}>
+                    {progress.bestTimeSec > 0
+                      ? isEn
+                        ? `BEST ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}K`
+                        : `最高 ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills} 杀`
+                      : isEn
+                        ? 'ZOMBIE SURVIVOR 3D'
+                        : '丧尸围城 3D'}
                   </Typography>
-                ) : null}
+                  <Box sx={{ mt: 0.3, height: 3.5, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}>
+                    <Box
+                      sx={{
+                        height: '100%',
+                        width: `${rankProgressPct}%`,
+                        background: 'linear-gradient(90deg, #A855F7 0%, #E5A93C 100%)',
+                      }}
+                    />
+                  </Box>
+                </Box>
+              </Stack>
+
+              {/* Quick Co-op Mode Toggle Chip */}
+              <Box
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setActivePanel(activePanel === 'coop' ? null : 'coop');
+                  playArcadeSound('click');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') setActivePanel(activePanel === 'coop' ? null : 'coop');
+                }}
+                sx={{
+                  display: { xs: 'none', md: 'flex' },
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  px: 1.15,
+                  py: 0.5,
+                  borderRadius: 1.5,
+                  cursor: 'pointer',
+                  bgcolor: room ? 'rgba(22, 101, 52, 0.72)' : 'rgba(14, 18, 26, 0.64)',
+                  backdropFilter: 'blur(6px)',
+                  border: room ? '1px solid rgba(74, 222, 128, 0.55)' : '1px solid rgba(255,255,255,0.14)',
+                  '&:hover': { borderColor: ACCENT },
+                }}
+              >
+                <GroupsRoundedIcon sx={{ fontSize: 18, color: room ? '#4ADE80' : '#38BDF8' }} />
+                <Typography sx={{ fontSize: '0.6rem', fontWeight: 800, color: '#E2E8F0', lineHeight: 1.1, mt: 0.15 }}>
+                  {room ? `${room.players.length}/4人联机` : isEn ? 'Co-op' : '多人联机'}
+                </Typography>
               </Box>
             </Stack>
 
-            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+            {/* Top-Right: Translucent Resource Pills + Minimal Utility Strip */}
+            <Stack direction="row" spacing={0.7} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+              {/* Gold Resource Pill */}
               <Box
                 sx={{
-                  height: 34,
+                  height: 30,
                   px: 1.35,
-                  borderRadius: 1,
-                  bgcolor: HUD_BG,
-                  border: BORDER_SUBTLE,
+                  borderRadius: 999,
+                  bgcolor: 'rgba(14, 18, 26, 0.72)',
+                  backdropFilter: 'blur(6px)',
+                  border: '1px solid rgba(255,255,255,0.14)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 0.65,
                   fontFamily: 'var(--font-mono)',
-                  fontSize: '0.82rem',
+                  fontSize: '0.78rem',
                   fontWeight: 800,
-                  color: ACCENT,
+                  color: '#F8FAFC',
                 }}
               >
-                <span style={{ opacity: 0.75, fontSize: '0.72rem' }}>G</span>
+                <Box
+                  sx={{
+                    width: 16,
+                    height: 16,
+                    borderRadius: '50%',
+                    bgcolor: ACCENT,
+                    color: ACCENT_DARK,
+                    fontSize: '0.62rem',
+                    fontWeight: 900,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  G
+                </Box>
                 <span>{progress.gold}</span>
+              </Box>
+
+              {/* Armory Unlocked Pill */}
+              <Box
+                onClick={() => {
+                  setActivePanel(activePanel === 'weapons' ? null : 'weapons');
+                  playArcadeSound('click');
+                }}
+                sx={{
+                  display: { xs: 'none', sm: 'flex' },
+                  height: 30,
+                  px: 1.25,
+                  borderRadius: 999,
+                  bgcolor: 'rgba(14, 18, 26, 0.72)',
+                  backdropFilter: 'blur(6px)',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  alignItems: 'center',
+                  gap: 0.6,
+                  cursor: 'pointer',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '0.74rem',
+                  fontWeight: 800,
+                  color: '#E2E8F0',
+                  '&:hover': { borderColor: '#38BDF8' },
+                }}
+              >
+                <Box sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: '#38BDF8', transform: 'rotate(45deg)' }} />
+                <span>
+                  {progress.unlockedWeapons.length}/{WEAPONS.length}
+                </span>
               </Box>
 
               <Tooltip title={isEn ? 'BGM' : '背景音乐'}>
@@ -1084,236 +1243,502 @@ export default function ZombieSurvivorGame() {
             </Stack>
           </Stack>
 
-          {/* Compact Equipped Label (subtle bottom-center above dock, no bloated card) */}
+          {/* LEFT FLOATING SHOWCASE COLUMN (Matches reference's compact left featured tiles, hides when drawer open) */}
           {!activePanel ? (
             <Stack
-              direction="row"
-              spacing={1.25}
+              spacing={0.85}
               sx={{
+                display: { xs: 'none', sm: 'flex' },
                 position: 'absolute',
-                left: '50%',
-                bottom: { xs: 118, sm: 76 },
-                transform: 'translateX(-50%)',
-                zIndex: 8,
-                pointerEvents: 'none',
-                alignItems: 'center',
-                px: 1.5,
-                py: 0.45,
-                borderRadius: 1,
-                bgcolor: 'rgba(14, 17, 22, 0.65)',
-                border: '1px solid rgba(255,255,255,0.08)',
-                whiteSpace: 'nowrap',
+                top: 78,
+                left: 18,
+                width: 176,
+                zIndex: 9,
               }}
             >
-              <Typography sx={{ fontSize: '0.76rem', fontWeight: 700, color: '#F3F4F6' }}>
-                {isEn ? activeWeapon.nameEn : activeWeapon.nameZh}
-              </Typography>
-              <Typography sx={{ fontSize: '0.72rem', color: '#6B7280' }}>|</Typography>
-              <Typography sx={{ fontSize: '0.74rem', color: '#D1D5DB' }}>
-                {isEn ? activeOutfit.nameEn : activeOutfit.nameZh}
-              </Typography>
-              {room ? (
-                <>
-                  <Typography sx={{ fontSize: '0.72rem', color: '#6B7280' }}>|</Typography>
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', fontWeight: 700, color: '#4ADE80' }}>
-                    {room.code} ({room.players.length}/4)
+              {/* Top Mini-Tile Row: Outfits & Armory */}
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.75 }}>
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel('outfits');
+                    playArcadeSound('click');
+                  }}
+                  sx={{
+                    position: 'relative',
+                    p: 0.9,
+                    height: 58,
+                    borderRadius: 1.25,
+                    cursor: 'pointer',
+                    overflow: 'hidden',
+                    background: `linear-gradient(135deg, ${activeOutfit.primary}cc 0%, rgba(15,20,30,0.88) 100%)`,
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    '&:hover': { borderColor: ACCENT },
+                  }}
+                >
+                  <CheckroomRoundedIcon sx={{ fontSize: 18, color: '#FDE68A' }} />
+                  <Typography sx={{ fontWeight: 800, fontSize: '0.72rem', color: '#FFFFFF', textShadow: '0 1px 4px #000' }}>
+                    {isEn ? 'Outfits' : '外观服饰'}
                   </Typography>
-                </>
-              ) : null}
+                </Box>
+
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel('weapons');
+                    playArcadeSound('click');
+                  }}
+                  sx={{
+                    position: 'relative',
+                    p: 0.9,
+                    height: 58,
+                    borderRadius: 1.25,
+                    cursor: 'pointer',
+                    overflow: 'hidden',
+                    background: 'linear-gradient(135deg, rgba(185,28,28,0.72) 0%, rgba(15,20,30,0.9) 100%)',
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    '&:hover': { borderColor: ACCENT },
+                  }}
+                >
+                  <Box
+                    sx={{
+                      position: 'absolute',
+                      top: 0,
+                      right: 0,
+                      px: 0.55,
+                      py: 0.1,
+                      bgcolor: '#E11D48',
+                      fontSize: '0.54rem',
+                      fontWeight: 900,
+                      color: '#FFF',
+                      borderBottomLeftRadius: 4,
+                    }}
+                  >
+                    {WEAPONS.length}枪
+                  </Box>
+                  <GpsFixedRoundedIcon sx={{ fontSize: 18, color: '#FCA5A5' }} />
+                  <Typography sx={{ fontWeight: 800, fontSize: '0.72rem', color: '#FFFFFF', textShadow: '0 1px 4px #000' }}>
+                    {isEn ? 'Armory' : '枪械展库'}
+                  </Typography>
+                </Box>
+              </Box>
+
+              {/* Featured Banner Card: Saved Checkpoint Resume OR Active Loadout Showcase */}
+              {!room && checkpoint ? (
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => launchCombat({ checkpoint, difficulty: checkpoint.difficulty ?? difficulty })}
+                  sx={{
+                    position: 'relative',
+                    p: 1.15,
+                    borderRadius: 1.25,
+                    cursor: 'pointer',
+                    overflow: 'hidden',
+                    background: 'linear-gradient(135deg, rgba(22, 101, 52, 0.82) 0%, rgba(15, 23, 34, 0.92) 100%)',
+                    border: '1px solid rgba(74, 222, 128, 0.55)',
+                    '&:hover': { borderColor: '#4ADE80' },
+                  }}
+                >
+                  <Box
+                    sx={{
+                      display: 'inline-block',
+                      px: 0.65,
+                      py: 0.1,
+                      mb: 0.5,
+                      borderRadius: 0.5,
+                      bgcolor: '#16A34A',
+                      fontSize: '0.58rem',
+                      fontWeight: 900,
+                      color: '#FFF',
+                    }}
+                  >
+                    {isEn ? 'RESUME SAVED' : '存档可继续'}
+                  </Box>
+                  <Typography sx={{ fontWeight: 900, fontSize: '0.84rem', color: '#FFFFFF' }}>
+                    {isEn ? `Wave ${checkpoint.wave} · ${formatTimer(checkpoint.elapsedSec)}` : `第 ${checkpoint.wave} 波 · ${formatTimer(checkpoint.elapsedSec)}`}
+                  </Typography>
+                  <Typography sx={{ fontSize: '0.66rem', color: '#BBF7D0', mt: 0.2 }}>
+                    {isEn ? 'Click to resume immediately →' : '点击立即续战 →'}
+                  </Typography>
+                </Box>
+              ) : (
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel('weapons');
+                    playArcadeSound('click');
+                  }}
+                  sx={{
+                    position: 'relative',
+                    p: 1.15,
+                    borderRadius: 1.25,
+                    cursor: 'pointer',
+                    overflow: 'hidden',
+                    background: 'linear-gradient(135deg, rgba(88, 28, 135, 0.68) 0%, rgba(15, 20, 30, 0.88) 100%)',
+                    border: '1px solid rgba(192, 132, 252, 0.35)',
+                    '&:hover': { borderColor: ACCENT },
+                  }}
+                >
+                  <Box
+                    sx={{
+                      display: 'inline-block',
+                      px: 0.65,
+                      py: 0.1,
+                      mb: 0.45,
+                      borderRadius: 0.5,
+                      bgcolor: '#7C3AED',
+                      fontSize: '0.58rem',
+                      fontWeight: 900,
+                      color: '#FFF',
+                    }}
+                  >
+                    {isEn ? 'ACTIVE LOADOUT' : '当前出战'}
+                  </Box>
+                  <Typography sx={{ fontWeight: 900, fontSize: '0.84rem', color: '#FFFFFF' }} noWrap>
+                    {isEn ? activeWeapon.nameEn : activeWeapon.nameZh}
+                  </Typography>
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.64rem', color: '#CBD5E1', mt: 0.2 }} noWrap>
+                    {isEn ? activeOutfit.nameEn : activeOutfit.nameZh} · DMG {activeWeapon.damage}
+                  </Typography>
+                </Box>
+              )}
+
+              {/* Compact Frosted Shortcut Bars (Permanent Upgrades & Co-op Room) */}
+              <Box
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setActivePanel('upgrades');
+                  playArcadeSound('click');
+                }}
+                sx={{
+                  px: 1.15,
+                  py: 0.75,
+                  borderRadius: 1.25,
+                  cursor: 'pointer',
+                  bgcolor: 'rgba(14, 18, 26, 0.68)',
+                  backdropFilter: 'blur(8px)',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 0.9,
+                  '&:hover': { borderColor: ACCENT },
+                }}
+              >
+                <ShieldRoundedIcon sx={{ fontSize: 18, color: ACCENT }} />
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: '0.76rem', color: '#F8FAFC', lineHeight: 1.15 }}>
+                    {isEn ? 'Upgrades' : '永久强化'}
+                  </Typography>
+                  <Typography sx={{ fontSize: '0.6rem', color: '#94A3B8' }}>
+                    {isEn ? `Level ${totalMetaLv} Rig` : `已强化 ${totalMetaLv} 级属性`}
+                  </Typography>
+                </Box>
+              </Box>
+
+              <Box
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setActivePanel('coop');
+                  playArcadeSound('click');
+                }}
+                sx={{
+                  position: 'relative',
+                  px: 1.15,
+                  py: 0.75,
+                  borderRadius: 1.25,
+                  cursor: 'pointer',
+                  bgcolor: 'rgba(14, 18, 26, 0.68)',
+                  backdropFilter: 'blur(8px)',
+                  border: room ? '1px solid rgba(74, 222, 128, 0.5)' : '1px solid rgba(255,255,255,0.14)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 0.9,
+                  '&:hover': { borderColor: ACCENT },
+                }}
+              >
+                <GroupsRoundedIcon sx={{ fontSize: 18, color: room ? '#4ADE80' : '#38BDF8' }} />
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: '0.76rem', color: '#F8FAFC', lineHeight: 1.15 }}>
+                    {room ? `${room.code} (${room.players.length}/4)` : isEn ? 'Squad Co-op' : '联机大厅'}
+                  </Typography>
+                  <Typography sx={{ fontSize: '0.6rem', color: room ? '#86EFAC' : ACCENT }}>
+                    {room ? (isEn ? 'Room Connected' : '房间已连接') : isEn ? '2–4P Online Co-op' : '支持 2–4 人实时开黑'}
+                  </Typography>
+                </Box>
+              </Box>
             </Stack>
           ) : null}
 
-          {/* Bottom Authentic Game Menu Dock */}
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
+          {/* RIGHT-SIDE FLOATING FREE-VIEW CAMERA TOGGLE PILL (Matches reference's "< 自由模式") */}
+          {!activePanel ? (
+            <Box
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                const next = !freeView;
+                setFreeView(next);
+                engineRef.current?.setLobbyAutoSpin(!next);
+                playArcadeSound('click');
+              }}
+              sx={{
+                display: { xs: 'none', sm: 'flex' },
+                position: 'absolute',
+                right: 0,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                zIndex: 9,
+                pl: 1.25,
+                pr: 1.5,
+                py: 0.75,
+                borderTopLeftRadius: 999,
+                borderBottomLeftRadius: 999,
+                bgcolor: 'rgba(14, 18, 26, 0.72)',
+                backdropFilter: 'blur(8px)',
+                border: '1px solid rgba(255,255,255,0.16)',
+                borderRight: 'none',
+                cursor: 'pointer',
+                alignItems: 'center',
+                gap: 0.75,
+                '&:hover': { borderColor: ACCENT },
+              }}
+            >
+              <ChevronLeftRoundedIcon sx={{ fontSize: 16, color: freeView ? ACCENT : '#CBD5E1' }} />
+              <Box sx={{ textAlign: 'center' }}>
+                <Typography sx={{ fontSize: '0.66rem', fontWeight: 800, color: freeView ? ACCENT : '#F1F5F9', lineHeight: 1.1 }}>
+                  {freeView ? (isEn ? 'Free Cam' : '自由视角') : isEn ? 'Showcase' : '自动展示'}
+                </Typography>
+                <Typography sx={{ fontSize: '0.54rem', color: '#94A3B8', lineHeight: 1.1 }}>
+                  {isEn ? 'Drag 3D' : '可拖拽旋转'}
+                </Typography>
+              </Box>
+            </Box>
+          ) : null}
+
+          {/* BOTTOM SIGNATURE AAA ANGLED ACTION DOCK */}
+          <Box
             sx={{
               position: 'absolute',
-              left: { xs: 12, sm: 20 },
-              right: { xs: 12, sm: 20 },
-              bottom: { xs: 12, sm: 18 },
+              left: 0,
+              right: 0,
+              bottom: 0,
+              px: { xs: 1.25, sm: 2.25 },
+              pb: { xs: 1.25, sm: 1.6 },
+              pt: 2.5,
               zIndex: 12,
-              alignItems: { xs: 'stretch', sm: 'center' },
+              background: 'linear-gradient(0deg, rgba(10,13,20,0.92) 0%, rgba(10,13,20,0.58) 65%, rgba(10,13,20,0) 100%)',
+              display: 'flex',
+              flexDirection: { xs: 'column', sm: 'row' },
+              alignItems: { xs: 'stretch', sm: 'flex-end' },
               justifyContent: 'space-between',
+              gap: 1.25,
+              pointerEvents: 'none',
             }}
           >
-            {/* Left: 4 Flat Compact Menu Buttons (Guns / Outfits / Upgrades / Co-op) */}
-            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+            {/* Bottom-Left: Sleek Typographic Navigation Tabs with Hairline Dividers */}
+            <Stack
+              direction="row"
+              sx={{
+                alignItems: 'center',
+                pointerEvents: 'auto',
+                height: 40,
+                px: 0.5,
+              }}
+            >
               {(
                 [
-                  { id: 'weapons' as const, icon: <GpsFixedRoundedIcon sx={{ fontSize: 16 }} />, zh: '枪械', en: 'Guns' },
-                  { id: 'outfits' as const, icon: <CheckroomRoundedIcon sx={{ fontSize: 16 }} />, zh: '服饰', en: 'Suits' },
-                  { id: 'upgrades' as const, icon: <ShieldRoundedIcon sx={{ fontSize: 16 }} />, zh: '强化', en: 'Rig' },
+                  { id: 'weapons' as const, zh: '枪械', en: 'Guns' },
+                  { id: 'outfits' as const, zh: '服饰', en: 'Suits' },
+                  { id: 'upgrades' as const, zh: '强化', en: 'Rig' },
                   {
                     id: 'coop' as const,
-                    icon: <GroupsRoundedIcon sx={{ fontSize: 16 }} />,
-                    zh: room ? `联机 ${room.players.length}/4` : '联机',
-                    en: room ? `Co-op ${room.players.length}/4` : 'Co-op',
+                    zh: room ? `联机(${room.players.length})` : '联机',
+                    en: room ? `Co-op(${room.players.length})` : 'Co-op',
                   },
                 ] as const
-              ).map((item) => {
+              ).map((item, idx) => {
                 const active = activePanel === item.id;
                 const coopLive = item.id === 'coop' && Boolean(room);
                 return (
-                  <Button
-                    key={item.id}
-                    size="small"
-                    startIcon={item.icon}
-                    onClick={() => {
-                      setActivePanel(active ? null : item.id);
-                      playArcadeSound('click');
-                    }}
-                    sx={{
-                      height: 40,
-                      px: { xs: 1.15, sm: 1.6 },
-                      borderRadius: 1,
-                      fontWeight: 700,
-                      fontSize: '0.8rem',
-                      color: active ? ACCENT_DARK : coopLive ? '#4ADE80' : '#E5E7EB',
-                      bgcolor: active ? ACCENT : HUD_BG,
-                      border: active ? BORDER_ACTIVE : coopLive ? '1px solid rgba(74, 222, 128, 0.45)' : BORDER_SUBTLE,
-                      '&:hover': {
-                        bgcolor: active ? '#F0B84D' : 'rgba(38, 43, 54, 0.95)',
-                      },
-                    }}
-                  >
-                    {isEn ? item.en : item.zh}
-                  </Button>
+                  <Box key={item.id} sx={{ display: 'flex', alignItems: 'center' }}>
+                    {idx > 0 ? <Box sx={{ width: 1, height: 14, bgcolor: 'rgba(255,255,255,0.18)', mx: { xs: 0.5, sm: 0.9 } }} /> : null}
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        setActivePanel(active ? null : item.id);
+                        playArcadeSound('click');
+                      }}
+                      sx={{
+                        minWidth: { xs: 54, sm: 68 },
+                        height: 36,
+                        px: { xs: 0.9, sm: 1.35 },
+                        borderRadius: 0.75,
+                        fontWeight: 800,
+                        fontSize: { xs: '0.82rem', sm: '0.9rem' },
+                        letterSpacing: '0.04em',
+                        color: active ? ACCENT : coopLive ? '#4ADE80' : '#F1F5F9',
+                        borderBottom: active ? `2.5px solid ${ACCENT}` : '2.5px solid transparent',
+                        textShadow: '0 2px 6px rgba(0,0,0,0.85)',
+                        '&:hover': { bgcolor: 'rgba(255,255,255,0.08)' },
+                      }}
+                    >
+                      {isEn ? item.en : item.zh}
+                    </Button>
+                  </Box>
                 );
               })}
             </Stack>
 
-            {/* Right: Difficulty Selector + Optional Resume + Solid Start CTA */}
-            <Stack direction="row" spacing={0.85} sx={{ alignItems: 'center', justifyContent: 'flex-end' }}>
-              {/* 3-Way Flat Difficulty Switcher */}
-              <Stack
-                direction="row"
-                sx={{
-                  height: 40,
-                  p: 0.4,
-                  borderRadius: 1,
-                  bgcolor: HUD_BG,
-                  border: BORDER_SUBTLE,
-                  alignItems: 'center',
-                }}
-              >
+            {/* Bottom-Right: Skewed Angled Difficulty Tabs + Iconic Crimson-Red Circular Start Button */}
+            <Stack direction="row" spacing={1.1} sx={{ alignItems: 'flex-end', justifyContent: 'flex-end', pointerEvents: 'auto' }}>
+              {/* Skewed Parallelogram Mode / Difficulty Deck */}
+              <Stack direction="row" spacing={0.65} sx={{ alignItems: 'flex-end', pb: 0.4 }}>
                 {DIFFICULTIES.map((d) => {
                   const selected = difficulty === d.id;
                   const locked = Boolean(room) && !isHost;
+                  const grad =
+                    d.id === 'normal'
+                      ? 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)'
+                      : d.id === 'hard'
+                        ? 'linear-gradient(135deg, #D97706 0%, #B45309 100%)'
+                        : 'linear-gradient(135deg, #B91C1C 0%, #7F1D1D 100%)';
                   return (
                     <Tooltip key={d.id} title={isEn ? d.subEn : d.subZh}>
-                      <span>
-                        <Button
-                          size="small"
-                          disabled={locked && !selected}
-                          onClick={() => handleSelectDifficulty(d.id)}
-                          sx={{
-                            minWidth: { xs: 44, sm: 54 },
-                            height: 32,
-                            px: 1,
-                            borderRadius: 0.75,
-                            fontSize: '0.76rem',
-                            fontWeight: 800,
-                            color: selected ? '#111318' : '#9CA3AF',
-                            bgcolor: selected ? d.color : 'transparent',
-                            '&:hover': { bgcolor: selected ? d.color : 'rgba(255,255,255,0.06)' },
-                            '&.Mui-disabled': { color: '#4B5563' },
-                          }}
-                        >
-                          {isEn ? d.nameEn : d.nameZh}
-                        </Button>
-                      </span>
+                      <Box
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          if (!locked) handleSelectDifficulty(d.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (!locked && (e.key === 'Enter' || e.key === ' ')) handleSelectDifficulty(d.id);
+                        }}
+                        sx={{
+                          position: 'relative',
+                          minWidth: { xs: 56, sm: 76 },
+                          height: selected ? 44 : 38,
+                          px: { xs: 1, sm: 1.5 },
+                          borderRadius: 0.75,
+                          transform: 'skewX(-14deg)',
+                          background: selected ? grad : 'rgba(20, 26, 36, 0.82)',
+                          border: selected ? '1.5px solid rgba(255,255,255,0.72)' : '1px solid rgba(255,255,255,0.16)',
+                          boxShadow: selected ? '0 4px 14px rgba(0,0,0,0.45)' : 'none',
+                          cursor: locked ? 'not-allowed' : 'pointer',
+                          opacity: locked && !selected ? 0.45 : 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          transition: 'all 0.14s ease',
+                          '&:hover': !locked ? { borderColor: '#FFFFFF' } : undefined,
+                        }}
+                      >
+                        <Box sx={{ transform: 'skewX(14deg)', textAlign: 'center' }}>
+                          <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.74rem', sm: '0.84rem' }, color: '#FFFFFF', lineHeight: 1.1 }}>
+                            {isEn ? d.nameEn : d.nameZh}
+                          </Typography>
+                          <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', color: selected ? '#FEF08A' : '#94A3B8', lineHeight: 1.15 }}>
+                            {d.goldMult}×G
+                          </Typography>
+                        </Box>
+                      </Box>
                     </Tooltip>
                   );
                 })}
               </Stack>
 
-              {!room && checkpoint ? (
-                <Button
-                  size="small"
-                  onClick={() => launchCombat({ checkpoint, difficulty: checkpoint.difficulty ?? difficulty })}
-                  sx={{
-                    height: 40,
-                    px: 1.5,
-                    borderRadius: 1,
-                    fontWeight: 700,
-                    fontSize: '0.78rem',
-                    color: '#E5E7EB',
-                    bgcolor: HUD_BG,
-                    border: '1px solid rgba(34, 197, 94, 0.5)',
-                    '&:hover': { bgcolor: 'rgba(22, 101, 52, 0.65)' },
-                  }}
-                >
-                  {isEn ? `Resume W${checkpoint.wave}` : `继续 W${checkpoint.wave}`}
-                </Button>
-              ) : null}
-
-              {room ? (
-                isHost ? (
-                  <Button
-                    variant="contained"
-                    disabled={!allGuestsReady}
-                    startIcon={<PlayArrowRoundedIcon />}
-                    onClick={startCoopMatch}
+              {/* Iconic Circular Crimson-Red Hero Start Button (Mirrors reference's bottom-right red "比赛" orb!) */}
+              {(() => {
+                const isDisabled = Boolean(room && isHost && !allGuestsReady);
+                const mainLabel = room
+                  ? isHost
+                    ? allGuestsReady
+                      ? isEn ? 'START' : '开始联机'
+                      : isEn ? 'WAIT' : '待准备'
+                    : selfRoomPlayer?.ready
+                      ? isEn ? 'READY' : '已准备'
+                      : isEn ? 'READY UP' : '准备'
+                  : isEn
+                    ? 'PLAY'
+                    : '开始游戏';
+                const subLabel = room
+                  ? `${room.players.length}/4人 · ${activeDiff.nameZh}`
+                  : isEn
+                    ? activeDiff.nameEn
+                    : `${activeDiff.nameZh}模式`;
+                const onStartClick = room ? (isHost ? startCoopMatch : toggleCoopReady) : () => launchCombat({ difficulty });
+                const isReadyGreen = Boolean(room && !isHost && selfRoomPlayer?.ready);
+                return (
+                  <Box
+                    component="button"
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={onStartClick}
                     sx={{
-                      height: 40,
-                      px: 2.5,
-                      borderRadius: 1,
-                      fontWeight: 900,
-                      fontSize: '0.88rem',
-                      color: ACCENT_DARK,
-                      bgcolor: ACCENT,
-                      boxShadow: 'none',
-                      '&:hover': { bgcolor: '#F0B84D', boxShadow: 'none' },
-                      '&.Mui-disabled': { bgcolor: 'rgba(75, 85, 99, 0.6)', color: '#9CA3AF' },
+                      position: 'relative',
+                      width: { xs: 72, sm: 82 },
+                      height: { xs: 72, sm: 82 },
+                      borderRadius: '50%',
+                      border: '2.5px solid rgba(255, 255, 255, 0.42)',
+                      background: isDisabled
+                        ? 'rgba(71, 85, 105, 0.8)'
+                        : isReadyGreen
+                          ? 'radial-gradient(circle at 32% 28%, #22C55E 0%, #15803D 100%)'
+                          : 'radial-gradient(circle at 32% 28%, #FB7185 0%, #E11D48 52%, #9F1239 100%)',
+                      boxShadow: isDisabled ? 'none' : '0 6px 22px rgba(225, 29, 72, 0.48)',
+                      color: '#FFFFFF',
+                      cursor: isDisabled ? 'not-allowed' : 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      transition: 'transform 0.14s ease, filter 0.14s ease',
+                      '&:hover': !isDisabled ? { transform: 'scale(1.04)', filter: 'brightness(1.08)' } : undefined,
+                      '&:active': !isDisabled ? { transform: 'scale(0.97)' } : undefined,
                     }}
                   >
-                    {allGuestsReady
-                      ? isEn ? `Start (${room.players.length}P)` : `开始联机 (${room.players.length}人)`
-                      : isEn ? 'Waiting Ready' : '等待队友准备'}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="contained"
-                    onClick={toggleCoopReady}
-                    sx={{
-                      height: 40,
-                      px: 2.5,
-                      borderRadius: 1,
-                      fontWeight: 900,
-                      fontSize: '0.88rem',
-                      color: selfRoomPlayer?.ready ? '#F3F4F6' : ACCENT_DARK,
-                      bgcolor: selfRoomPlayer?.ready ? '#16A34A' : ACCENT,
-                      boxShadow: 'none',
-                      '&:hover': { bgcolor: selfRoomPlayer?.ready ? '#15803D' : '#F0B84D', boxShadow: 'none' },
-                    }}
-                  >
-                    {selfRoomPlayer?.ready ? (isEn ? 'Ready ✓' : '已准备') : isEn ? 'Ready Up' : '准备就绪'}
-                  </Button>
-                )
-              ) : (
-                <Button
-                  variant="contained"
-                  startIcon={<PlayArrowRoundedIcon />}
-                  onClick={() => launchCombat({ difficulty })}
-                  sx={{
-                    height: 40,
-                    px: 2.8,
-                    borderRadius: 1,
-                    fontWeight: 900,
-                    fontSize: '0.9rem',
-                    letterSpacing: '0.04em',
-                    color: ACCENT_DARK,
-                    bgcolor: ACCENT,
-                    boxShadow: 'none',
-                    '&:hover': { bgcolor: '#F0B84D', boxShadow: 'none' },
-                  }}
-                >
-                  {isEn ? 'PLAY' : '开始游戏'}
-                </Button>
-              )}
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        top: -3,
+                        right: -2,
+                        px: 0.65,
+                        py: 0.1,
+                        borderRadius: 0.6,
+                        bgcolor: '#FACC15',
+                        color: '#111827',
+                        fontSize: '0.56rem',
+                        fontWeight: 900,
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      {isEn ? 'GO' : '出击'}
+                    </Box>
+                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.86rem', sm: '0.98rem' }, lineHeight: 1.15, letterSpacing: '0.03em' }}>
+                      {mainLabel}
+                    </Typography>
+                    <Typography sx={{ fontSize: '0.56rem', color: 'rgba(255,255,255,0.88)', fontWeight: 700, mt: 0.15 }}>
+                      {subLabel}
+                    </Typography>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.55rem', color: 'rgba(255,255,255,0.65)', lineHeight: 1, mt: 0.15 }}>
+                      &gt;&gt;&gt;
+                    </Typography>
+                  </Box>
+                );
+              })()}
             </Stack>
-          </Stack>
+          </Box>
 
           {/* Compact Bottom-Drawer Panel (Guns / Outfits / Upgrades / Co-op Room) */}
           {activePanel ? (
@@ -1734,16 +2159,16 @@ export default function ZombieSurvivorGame() {
             <Box sx={{ height: '100%', width: `${xpPct}%`, bgcolor: '#38BDF8', transition: 'width 0.14s ease-out' }} />
           </Box>
 
-          {/* Top-Left: Level + Compact Skills + Co-op Squad Strip */}
+          {/* Top-Left (right of Circular Minimap): Level + Compact Skills + Co-op Squad Strip */}
           <Stack
             spacing={0.75}
             sx={{
               position: 'absolute',
-              top: 12,
-              left: { xs: 10, sm: 16 },
+              top: 14,
+              left: { xs: 102, sm: 132 },
               zIndex: 11,
               pointerEvents: 'none',
-              maxWidth: { xs: 160, sm: 230 },
+              maxWidth: { xs: 148, sm: 215 },
             }}
           >
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
@@ -1902,8 +2327,9 @@ export default function ZombieSurvivorGame() {
                 }}
               >
                 <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.35 }}>
-                  <Typography sx={{ fontSize: '0.68rem', fontWeight: 800, color: '#FCA5A5' }}>
-                    {isEn ? 'BOSS' : '尸潮领主'}
+                  <Typography sx={{ fontSize: '0.68rem', fontWeight: 800, color: hud.bossEnraged ? '#FACC15' : '#FCA5A5' }}>
+                    {hud.bossName || (isEn ? 'BOSS' : '尸潮领主')}
+                    {hud.bossEnraged ? (isEn ? ' [ENRAGED]' : ' [狂暴]') : ''}
                   </Typography>
                   <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: '#F3F4F6' }}>
                     {hud.bossHp}/{hud.bossMaxHp}
@@ -2007,9 +2433,28 @@ export default function ZombieSurvivorGame() {
             }}
           >
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.45 }}>
-              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', fontWeight: 800, color: hud.downed ? ACCENT : '#F3F4F6' }}>
-                {hud.downed ? (isEn ? 'DOWNED' : '倒地待救') : `HP ${hud.hp}/${hud.maxHp}`}
-              </Typography>
+              <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
+                <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', fontWeight: 800, color: hud.downed ? ACCENT : '#F3F4F6' }}>
+                  {hud.downed ? (isEn ? 'DOWNED' : '倒地待救') : `HP ${hud.hp}/${hud.maxHp}`}
+                </Typography>
+                {hud.shieldActive ? (
+                  <Box
+                    sx={{
+                      px: 0.55,
+                      py: 0.1,
+                      borderRadius: 0.5,
+                      bgcolor: 'rgba(56, 189, 248, 0.22)',
+                      border: '1px solid rgba(56, 189, 248, 0.65)',
+                      fontSize: '0.58rem',
+                      fontWeight: 800,
+                      color: '#7DD3FC',
+                      lineHeight: 1.2,
+                    }}
+                  >
+                    {isEn ? 'SHIELD' : '护盾'}
+                  </Box>
+                ) : null}
+              </Stack>
               <Typography sx={{ fontSize: '0.68rem', color: '#9CA3AF', fontWeight: 600 }}>
                 {isEn ? activeWeapon.nameEn : activeWeapon.nameZh}
               </Typography>
@@ -2025,6 +2470,75 @@ export default function ZombieSurvivorGame() {
               />
             </Box>
           </Box>
+
+          {/* Bottom-Right: Compact Flat Tactical Dash Action Button (Desktop + Mobile Touch) */}
+          {!hud.downed && phase === 'playing' ? (
+            <Box
+              role="button"
+              tabIndex={0}
+              aria-label={isEn ? 'Tactical Dash' : '战术冲刺'}
+              onClick={() => engineRef.current?.triggerDash()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') engineRef.current?.triggerDash();
+              }}
+              sx={{
+                position: 'absolute',
+                right: { xs: 12, sm: 18 },
+                bottom: { xs: 12, sm: 16 },
+                zIndex: 12,
+                width: { xs: 68, sm: 80 },
+                height: { xs: 50, sm: 54 },
+                borderRadius: 1,
+                overflow: 'hidden',
+                bgcolor: HUD_BG,
+                border: hud.dashCd <= 0 ? BORDER_ACTIVE : BORDER_SUBTLE,
+                cursor: hud.dashCd <= 0 ? 'pointer' : 'default',
+                userSelect: 'none',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                transition: 'border-color 0.12s ease',
+              }}
+            >
+              {hud.dashCd > 0 ? (
+                <Box
+                  sx={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: `${Math.min(100, (hud.dashCd / Math.max(0.1, hud.dashMaxCd)) * 100)}%`,
+                    bgcolor: 'rgba(15, 23, 42, 0.72)',
+                    pointerEvents: 'none',
+                  }}
+                />
+              ) : null}
+              <Typography
+                sx={{
+                  position: 'relative',
+                  zIndex: 1,
+                  fontWeight: 900,
+                  fontSize: '0.76rem',
+                  color: hud.dashCd <= 0 ? ACCENT : '#9CA3AF',
+                  lineHeight: 1.15,
+                }}
+              >
+                {hud.dashCd <= 0 ? (isEn ? 'DASH' : '冲刺') : `${hud.dashCd.toFixed(1)}s`}
+              </Typography>
+              <Typography
+                sx={{
+                  position: 'relative',
+                  zIndex: 1,
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: '0.58rem',
+                  color: '#9CA3AF',
+                }}
+              >
+                SPACE
+              </Typography>
+            </Box>
+          ) : null}
 
           {/* Bottom-Center Co-op Spectator Bar (appears automatically when downed while teammates are alive) */}
           {hud.isCoop && hud.downed && phase !== 'gameover' ? (
@@ -2154,6 +2668,7 @@ export default function ZombieSurvivorGame() {
             {levelChoices.map((sk, idx) => {
               const cur = hud.skills[sk.id] ?? 0;
               const nextLv = cur + 1;
+              const isEvo = Boolean(sk.isEvolution);
               return (
                 <Box
                   key={sk.id}
@@ -2166,9 +2681,9 @@ export default function ZombieSurvivorGame() {
                   sx={{
                     p: 2,
                     borderRadius: 1.25,
-                    bgcolor: PANEL_BG,
-                    border: BORDER_SUBTLE,
-                    borderTop: `3px solid ${sk.color}`,
+                    bgcolor: isEvo ? 'rgba(34, 28, 18, 0.96)' : PANEL_BG,
+                    border: isEvo ? BORDER_ACTIVE : BORDER_SUBTLE,
+                    borderTop: `3px solid ${isEvo ? ACCENT : sk.color}`,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
@@ -2178,15 +2693,15 @@ export default function ZombieSurvivorGame() {
                   }}
                 >
                   <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Typography sx={{ fontSize: '0.68rem', fontWeight: 800, color: sk.color }}>
-                      {isEn ? sk.badgeEn : sk.badgeZh}
+                    <Typography sx={{ fontSize: '0.68rem', fontWeight: 800, color: isEvo ? ACCENT : sk.color }}>
+                      {isEvo ? (isEn ? '★ SUPER EVOLUTION' : '★ 超武进化') : isEn ? sk.badgeEn : sk.badgeZh}
                     </Typography>
                     <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: '#6B7280' }}>
                       [{idx + 1}]
                     </Typography>
                   </Stack>
 
-                  <Typography sx={{ fontWeight: 800, fontSize: '0.94rem', color: '#F3F4F6' }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: '0.94rem', color: isEvo ? '#FDE68A' : '#F3F4F6' }}>
                     {isEn ? sk.nameEn : sk.nameZh}
                   </Typography>
 
@@ -2195,7 +2710,7 @@ export default function ZombieSurvivorGame() {
                   </Typography>
 
                   <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', fontWeight: 700, color: ACCENT }}>
-                    {cur === 0 ? (isEn ? 'NEW' : '新技能') : `Lv.${cur} → Lv.${nextLv}`}
+                    {isEvo ? (isEn ? 'EVOLVE' : '突破进化') : cur === 0 ? (isEn ? 'NEW' : '新技能') : `Lv.${cur} → Lv.${nextLv}`}
                   </Typography>
                 </Box>
               );

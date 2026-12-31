@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { VfxDensity } from '../data/config';
-import { getBloodSplatTexture, getGlowTexture } from '../models/TextureFactory';
+import { getBloodSplatTexture, getFlamePuffTexture, getGlowTexture, getSmokePuffTexture } from '../models/TextureFactory';
 import { buildCombatDrone3D, buildSawblade3D } from '../models/WeaponBuilder';
 
 export type PickupKind3D = 'xp' | 'xpBig' | 'gold' | 'medkit' | 'magnet' | 'chest';
@@ -36,6 +36,39 @@ type Beam3D = {
   maxLife: number;
 };
 
+type SkyBeam3D = {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  baseR: number;
+  life: number;
+  maxLife: number;
+};
+
+type VolumetricPuff3D = {
+  sprite: THREE.Sprite;
+  mat: THREE.SpriteMaterial;
+  isSmoke: boolean;
+  vx: number;
+  vy: number;
+  vz: number;
+  drag: number;
+  riseAccel: number;
+  startScale: number;
+  endScale: number;
+  baseOpacity: number;
+  colorShiftFlame: boolean;
+  life: number;
+  maxLife: number;
+};
+
+type BlastCore3D = {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  endScale: number;
+  life: number;
+  maxLife: number;
+};
+
 export type FirePool3D = {
   x: number;
   z: number;
@@ -53,6 +86,11 @@ const geoShell = new THREE.CylinderGeometry(0.035, 0.035, 0.14, 6);
 const geoDecal = new THREE.PlaneGeometry(1.55, 1.55);
 const geoRing = new THREE.RingGeometry(0.76, 1.0, 24);
 const geoFirePool = new THREE.PlaneGeometry(2.1, 2.1);
+const geoSkyBeam = new THREE.CylinderGeometry(1, 1, 24, 14, 1, true);
+const geoBlastCore = new THREE.SphereGeometry(1, 14, 12);
+const colFlameHot = new THREE.Color('#FFFBEB');
+const colFlameMid = new THREE.Color('#F97316');
+const colFlameCool = new THREE.Color('#B91C1C');
 
 // Shared pickup geometries & materials (ZERO per-drop leaks!)
 const geoXpSmall = new THREE.OctahedronGeometry(0.24, 0);
@@ -123,6 +161,12 @@ export class VFXSystem3D {
   private shellPool: THREE.Mesh[] = [];
   private shockwaves: Shockwave3D[] = [];
   private beams: Beam3D[] = [];
+  private skyBeams: SkyBeam3D[] = [];
+  private puffs: VolumetricPuff3D[] = [];
+  private flamePuffPool: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial }[] = [];
+  private smokePuffPool: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial }[] = [];
+  private blastCores: BlastCore3D[] = [];
+  private blastCorePool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
   private decals: THREE.Mesh[] = [];
   private decalCursor = 0;
   private pickupPools: Record<PickupKind3D, THREE.Group[]> = {
@@ -142,8 +186,10 @@ export class VFXSystem3D {
 
   private sawGroup = new THREE.Group();
   private sawMeshes: THREE.Group[] = [];
+  private sawEvolvedState = false;
   private droneGroup = new THREE.Group();
   private droneMeshes: THREE.Group[] = [];
+  private droneEvolvedState = false;
   private density: VfxDensity = 'high';
 
   constructor(scene: THREE.Scene) {
@@ -348,6 +394,230 @@ export class VFXSystem3D {
     this.beams.push({ line, mat, life: duration, maxLife: duration });
   }
 
+  /** Pooled billowing volumetric flame/smoke sprite puff (zero WebGL leaks!). */
+  public spawnVolumetricPuff(opts: {
+    x: number;
+    y: number;
+    z: number;
+    vx?: number;
+    vy?: number;
+    vz?: number;
+    drag?: number;
+    riseAccel?: number;
+    startScale: number;
+    endScale: number;
+    duration: number;
+    isSmoke?: boolean;
+    colorHex?: string;
+    opacity?: number;
+    colorShiftFlame?: boolean;
+  }) {
+    const cap = this.density === 'low' ? 65 : this.density === 'medium' ? 115 : 175;
+    if (this.puffs.length >= cap) return;
+    const isSmoke = Boolean(opts.isSmoke);
+    const pool = isSmoke ? this.smokePuffPool : this.flamePuffPool;
+    let entry = pool.pop();
+    if (!entry) {
+      const mat = new THREE.SpriteMaterial({
+        map: isSmoke ? getSmokePuffTexture() : getFlamePuffTexture(),
+        transparent: true,
+        opacity: 1,
+        blending: isSmoke ? THREE.NormalBlending : THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      this.scene.add(sprite);
+      entry = { sprite, mat };
+    }
+    entry.sprite.visible = true;
+    entry.sprite.position.set(opts.x, opts.y, opts.z);
+    entry.sprite.scale.setScalar(opts.startScale);
+    entry.mat.color.set(opts.colorHex ?? (isSmoke ? '#334155' : '#FFFBEB'));
+    entry.mat.rotation = Math.random() * Math.PI * 2;
+    const baseOpacity = opts.opacity ?? (isSmoke ? 0.65 : 0.92);
+    entry.mat.opacity = baseOpacity;
+    this.puffs.push({
+      sprite: entry.sprite,
+      mat: entry.mat,
+      isSmoke,
+      vx: opts.vx ?? 0,
+      vy: opts.vy ?? 0.6,
+      vz: opts.vz ?? 0,
+      drag: opts.drag ?? 2.2,
+      riseAccel: opts.riseAccel ?? (isSmoke ? 1.8 : 2.1),
+      startScale: opts.startScale,
+      endScale: opts.endScale,
+      baseOpacity,
+      colorShiftFlame: Boolean(opts.colorShiftFlame),
+      life: opts.duration,
+      maxLife: opts.duration,
+    });
+  }
+
+  /** True Volumetric 3D Flamethrower Stream (continuous expanding fiery clouds + rising embers + tail smoke!). */
+  public spawnFlameJet(x: number, y: number, z: number, dirX: number, dirZ: number, maxRange = 9.5) {
+    const count = this.density === 'low' ? 3 : this.density === 'medium' ? 4 : 5;
+    const baseAng = Math.atan2(dirZ, dirX);
+    const speedScale = Math.max(0.45, Math.min(1.15, maxRange / 9.5));
+    for (let i = 0; i < count; i += 1) {
+      const spread = (Math.random() - 0.5) * 0.44;
+      const a = baseAng + spread;
+      const spd = (13.5 + Math.random() * 8.5) * speedScale;
+      const dur = (0.32 + Math.random() * 0.16) * (0.7 + speedScale * 0.3);
+      this.spawnVolumetricPuff({
+        x: x + Math.cos(a) * (0.18 + i * 0.14),
+        y: y + (Math.random() - 0.5) * 0.18,
+        z: z + Math.sin(a) * (0.18 + i * 0.14),
+        vx: Math.cos(a) * spd,
+        vy: 0.35 + Math.random() * 0.7,
+        vz: Math.sin(a) * spd,
+        drag: 2.7,
+        riseAccel: 2.4,
+        startScale: 0.46 + Math.random() * 0.18,
+        endScale: 1.95 + Math.random() * 0.65,
+        duration: dur,
+        isSmoke: false,
+        colorHex: '#FFFBEB',
+        opacity: 0.88,
+        colorShiftFlame: true,
+      });
+    }
+    // Subtle dark combustion smoke wisp at flame tip
+    if (Math.random() < 0.55) {
+      const a = baseAng + (Math.random() - 0.5) * 0.32;
+      const spd = 11 * speedScale;
+      this.spawnVolumetricPuff({
+        x: x + Math.cos(a) * 1.1,
+        y: y + 0.1,
+        z: z + Math.sin(a) * 1.1,
+        vx: Math.cos(a) * spd,
+        vy: 1.1,
+        vz: Math.sin(a) * spd,
+        drag: 2.1,
+        riseAccel: 2.2,
+        startScale: 0.55,
+        endScale: 2.25,
+        duration: 0.55,
+        isSmoke: true,
+        colorHex: '#334155',
+        opacity: 0.44,
+      });
+    }
+    // Fine glowing embers shooting ahead
+    if (Math.random() < 0.7) {
+      this.spawnDirectionalBurst(x, y, z, dirX, dirZ, '#FEF08A', 2, 14 * speedScale, 0.72);
+    }
+  }
+
+  /** Multi-stage Cinematic 3D Explosion (Incandescent core + Fireball plume + Billowing smoke + Dual shockwaves + Shrapnel!). */
+  public spawnCinematicExplosion(x: number, z: number, radius: number, primaryColor = '#F97316') {
+    const rScale = Math.max(0.65, radius / 4.2);
+
+    // 1. Expanding Incandescent Core Flash Sphere
+    if (this.blastCores.length < 10) {
+      let core = this.blastCorePool.pop();
+      if (!core) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: '#FEF9C3',
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const mesh = new THREE.Mesh(geoBlastCore, mat);
+        this.scene.add(mesh);
+        core = { mesh, mat };
+      }
+      core.mesh.visible = true;
+      core.mesh.position.set(x, 0.65, z);
+      core.mesh.scale.setScalar(0.35);
+      core.mat.color.set('#FEF9C3');
+      core.mat.opacity = 0.96;
+      this.blastCores.push({
+        mesh: core.mesh,
+        mat: core.mat,
+        endScale: Math.max(1.45, radius * 0.52),
+        life: 0.22,
+        maxLife: 0.22,
+      });
+    }
+
+    // 2. Volumetric Expanding Fireball Plume
+    const firePuffs = this.density === 'low' ? 5 : this.density === 'medium' ? 8 : 11;
+    for (let i = 0; i < firePuffs; i += 1) {
+      const a = (i / firePuffs) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = (1.8 + Math.random() * 5.2) * rScale;
+      this.spawnVolumetricPuff({
+        x: x + Math.cos(a) * 0.35 * rScale,
+        y: 0.45 + Math.random() * 0.5,
+        z: z + Math.sin(a) * 0.35 * rScale,
+        vx: Math.cos(a) * spd,
+        vy: 1.8 + Math.random() * 3.4,
+        vz: Math.sin(a) * spd,
+        drag: 3.1,
+        riseAccel: 2.2,
+        startScale: 0.9 * rScale,
+        endScale: (2.8 + Math.random() * 1.4) * rScale,
+        duration: 0.38 + Math.random() * 0.22,
+        isSmoke: false,
+        colorHex: '#FFFBEB',
+        opacity: 0.94,
+        colorShiftFlame: true,
+      });
+    }
+
+    // 3. Rising Dark Billowing Smoke Cloud
+    const smokePuffs = this.density === 'low' ? 3 : this.density === 'medium' ? 5 : 7;
+    for (let i = 0; i < smokePuffs; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = (1.0 + Math.random() * 3.2) * rScale;
+      this.spawnVolumetricPuff({
+        x: x + Math.cos(a) * 0.5 * rScale,
+        y: 0.8 + Math.random() * 0.7,
+        z: z + Math.sin(a) * 0.5 * rScale,
+        vx: Math.cos(a) * spd,
+        vy: 2.1 + Math.random() * 2.2,
+        vz: Math.sin(a) * spd,
+        drag: 1.9,
+        riseAccel: 1.8,
+        startScale: 1.15 * rScale,
+        endScale: (3.6 + Math.random() * 1.5) * rScale,
+        duration: 0.72 + Math.random() * 0.35,
+        isSmoke: true,
+        colorHex: '#27272A',
+        opacity: 0.62,
+      });
+    }
+
+    // 4. Dual Expanding Ground Pressure Shockwaves + Shrapnel + Crater + Blast Light
+    this.spawnShockwave(x, z, radius * 0.75, '#FEF08A', 0.22);
+    this.spawnShockwave(x, z, radius * 1.12, primaryColor, 0.42);
+    this.spawnBurst(x, 0.9, z, primaryColor, 20, 12.5, 1.35);
+    this.spawnBurst(x, 0.7, z, '#FEF08A', 12, 10, 1.05);
+    this.spawnDecal(x, z, radius * 0.52, '#09090B');
+    this.flashBlastLight(x, 2.5, z, primaryColor, 12.5);
+  }
+
+  /** Dramatic Sky-to-Ground Orbital Laser Pillar! */
+  public spawnSkyBeam(x: number, z: number, radius: number, colorHex: string, duration = 0.52) {
+    if (this.skyBeams.length >= 8) return;
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geoSkyBeam, mat);
+    mesh.position.set(x, 12, z);
+    mesh.scale.set(radius, 1, radius);
+    this.scene.add(mesh);
+    this.skyBeams.push({ mesh, mat, baseR: radius, life: duration, maxLife: duration });
+    this.spawnShockwave(x, z, radius * 2.4, colorHex, 0.42);
+    this.flashBlastLight(x, 3.5, z, colorHex, 11);
+  }
+
   /** Ring-buffer pooled ground decals (ZERO material/mesh allocations after first 32!) */
   public spawnDecal(x: number, z: number, radius: number, colorHex: string) {
     const mat = getDecalMat(colorHex);
@@ -442,9 +712,16 @@ export class VFXSystem3D {
     droneCount: number,
     droneAngle: number,
     time: number,
+    sawEvolved = false,
+    droneEvolved = false,
   ) {
+    if (this.sawEvolvedState !== sawEvolved) {
+      for (const b of this.sawMeshes) this.sawGroup.remove(b);
+      this.sawMeshes = [];
+      this.sawEvolvedState = sawEvolved;
+    }
     while (this.sawMeshes.length < sawCount) {
-      const blade = buildSawblade3D();
+      const blade = buildSawblade3D(sawEvolved);
       this.sawGroup.add(blade);
       this.sawMeshes.push(blade);
     }
@@ -452,16 +729,21 @@ export class VFXSystem3D {
       const b = this.sawMeshes.pop()!;
       this.sawGroup.remove(b);
     }
-    const sawR = 3.25;
+    const sawR = sawEvolved ? 3.85 : 3.25;
     for (let i = 0; i < this.sawMeshes.length; i += 1) {
       const a = sawAngle + (Math.PI * 2 * i) / this.sawMeshes.length;
       const m = this.sawMeshes[i];
       m.position.set(px + Math.cos(a) * sawR, 0.76, pz + Math.sin(a) * sawR);
-      m.rotation.y = -time * 22;
+      m.rotation.y = -time * (sawEvolved ? 30 : 22);
     }
 
+    if (this.droneEvolvedState !== droneEvolved) {
+      for (const d of this.droneMeshes) this.droneGroup.remove(d);
+      this.droneMeshes = [];
+      this.droneEvolvedState = droneEvolved;
+    }
     while (this.droneMeshes.length < droneCount) {
-      const dg = buildCombatDrone3D();
+      const dg = buildCombatDrone3D(droneEvolved);
       this.droneGroup.add(dg);
       this.droneMeshes.push(dg);
     }
@@ -559,6 +841,79 @@ export class VFXSystem3D {
       bm.mat.opacity = bm.life / bm.maxLife;
     }
 
+    // Sky-to-Ground Orbital Beams
+    for (let i = this.skyBeams.length - 1; i >= 0; i -= 1) {
+      const sb = this.skyBeams[i];
+      sb.life -= dt;
+      if (sb.life <= 0) {
+        this.scene.remove(sb.mesh);
+        sb.mat.dispose();
+        this.skyBeams.splice(i, 1);
+        continue;
+      }
+      const t = sb.life / sb.maxLife;
+      const curR = sb.baseR * (0.25 + t * 0.9);
+      sb.mesh.scale.set(curR, 1, curR);
+      sb.mat.opacity = t * 0.9;
+    }
+
+    // Volumetric Flame & Smoke Puffs (pooled, color-shifting fire -> crimson!)
+    for (let i = this.puffs.length - 1; i >= 0; i -= 1) {
+      const pf = this.puffs[i];
+      pf.life -= dt;
+      if (pf.life <= 0) {
+        pf.sprite.visible = false;
+        const pool = pf.isSmoke ? this.smokePuffPool : this.flamePuffPool;
+        if (pool.length < 180) pool.push({ sprite: pf.sprite, mat: pf.mat });
+        else {
+          this.scene.remove(pf.sprite);
+          pf.mat.dispose();
+        }
+        this.puffs.splice(i, 1);
+        continue;
+      }
+      const p = 1 - pf.life / pf.maxLife;
+      const damp = Math.exp(-pf.drag * dt);
+      pf.vx *= damp;
+      pf.vz *= damp;
+      pf.vy += pf.riseAccel * dt;
+      pf.sprite.position.x += pf.vx * dt;
+      pf.sprite.position.y += pf.vy * dt;
+      pf.sprite.position.z += pf.vz * dt;
+      const sc = pf.startScale + (pf.endScale - pf.startScale) * (1 - Math.pow(1 - p, 2));
+      pf.sprite.scale.setScalar(sc);
+      pf.mat.rotation += (pf.isSmoke ? 0.65 : 1.8) * dt;
+      if (pf.colorShiftFlame) {
+        if (p < 0.35) {
+          pf.mat.color.lerpColors(colFlameHot, colFlameMid, p / 0.35);
+        } else {
+          pf.mat.color.lerpColors(colFlameMid, colFlameCool, (p - 0.35) / 0.65);
+        }
+      }
+      const fadeIn = p < 0.12 ? p / 0.12 : 1;
+      const fadeOut = 1 - Math.pow(p, 1.45);
+      pf.mat.opacity = pf.baseOpacity * fadeIn * fadeOut;
+    }
+
+    // Incandescent Explosion Core Spheres
+    for (let i = this.blastCores.length - 1; i >= 0; i -= 1) {
+      const bc = this.blastCores[i];
+      bc.life -= dt;
+      if (bc.life <= 0) {
+        bc.mesh.visible = false;
+        if (this.blastCorePool.length < 12) this.blastCorePool.push({ mesh: bc.mesh, mat: bc.mat });
+        else {
+          this.scene.remove(bc.mesh);
+          bc.mat.dispose();
+        }
+        this.blastCores.splice(i, 1);
+        continue;
+      }
+      const p = 1 - bc.life / bc.maxLife;
+      bc.mesh.scale.setScalar(0.35 + (bc.endScale - 0.35) * (1 - Math.pow(1 - p, 3)));
+      bc.mat.opacity = (1 - p) * 0.95;
+    }
+
     // Fire pools + light embers
     for (let i = this.firePools.length - 1; i >= 0; i -= 1) {
       const fp = this.firePools[i];
@@ -596,6 +951,30 @@ export class VFXSystem3D {
       bm.mat.dispose();
     }
     this.beams = [];
+    for (const sb of this.skyBeams) {
+      this.scene.remove(sb.mesh);
+      sb.mat.dispose();
+    }
+    this.skyBeams = [];
+    for (const pf of this.puffs) {
+      pf.sprite.visible = false;
+      const pool = pf.isSmoke ? this.smokePuffPool : this.flamePuffPool;
+      if (pool.length < 180) pool.push({ sprite: pf.sprite, mat: pf.mat });
+      else {
+        this.scene.remove(pf.sprite);
+        pf.mat.dispose();
+      }
+    }
+    this.puffs = [];
+    for (const bc of this.blastCores) {
+      bc.mesh.visible = false;
+      if (this.blastCorePool.length < 12) this.blastCorePool.push({ mesh: bc.mesh, mat: bc.mat });
+      else {
+        this.scene.remove(bc.mesh);
+        bc.mat.dispose();
+      }
+    }
+    this.blastCores = [];
     for (const fp of this.firePools) this.scene.remove(fp.group);
     this.firePools = [];
     for (const d of this.decals) d.visible = false;
