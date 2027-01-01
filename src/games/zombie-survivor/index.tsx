@@ -27,7 +27,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { Link, useSearchParams } from 'react-router';
 
-import { api } from '../../api/client';
+import { api, getJson } from '../../api/client';
 import { useSession } from '../../hooks/usePermission';
 import { useI18n } from '../../i18n';
 import { loadArcadeForUser, useArcadeStore } from '../../store/arcade';
@@ -126,6 +126,12 @@ import {
   type BrawlCelebrationEvent,
   type GachaRevealState,
 } from './components/BrawlEffects';
+import {
+  loadLastSeenPatch,
+  markPatchSeen,
+  type PatchNoteEntry,
+} from './data/changelog';
+import { ChangelogModal } from './components/ChangelogModal';
 import { CodexAndBountiesPanel } from './components/CodexAndBountiesPanel';
 import { DebriefDpsPanel } from './components/DebriefDpsPanel';
 import {
@@ -298,6 +304,68 @@ export default function ZombieSurvivorGame() {
   const [checkpoint, setCheckpoint] = useState<ZombieRunCheckpoint | null>(() => loadZombieCheckpoint());
   const [settings, setSettings] = useState<ZombieGraphicsSettings>(() => loadZombieSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const [announcements, setAnnouncements] = useState<PatchNoteEntry[]>([]);
+  const [announcementsLoading, setAnnouncementsLoading] = useState(false);
+  const latestAnnouncementVer = announcements[0]?.version || '';
+  const [hasUnreadPatch, setHasUnreadPatch] = useState(false);
+
+  const fetchAnnouncements = useCallback(() => {
+    setAnnouncementsLoading(true);
+    void getJson<{
+      latestVersion?: string;
+      items?: {
+        id: string;
+        version: string;
+        date: string;
+        titleZh: string;
+        titleEn: string;
+        summaryZh?: string;
+        summaryEn?: string;
+        badgeZh?: string;
+        badgeEn?: string;
+        pinned?: boolean;
+        items: PatchNoteEntry['items'];
+      }[];
+    }>('/arcade/announcements?game=zombie-survivor')
+      .then((res) => {
+        const list = Array.isArray(res.items) ? res.items : [];
+        const mapped: PatchNoteEntry[] = list.map((r) => ({
+          id: r.id,
+          version: r.version,
+          date: r.date,
+          headlineZh: r.titleZh,
+          headlineEn: r.titleEn || r.titleZh,
+          summaryZh: r.summaryZh,
+          summaryEn: r.summaryEn,
+          badgeZh: r.badgeZh,
+          badgeEn: r.badgeEn,
+          pinned: r.pinned,
+          items: Array.isArray(r.items) ? r.items : [],
+        }));
+        setAnnouncements(mapped);
+        const topVer = res.latestVersion || mapped[0]?.version || '';
+        setHasUnreadPatch(Boolean(topVer) && loadLastSeenPatch() !== topVer);
+      })
+      .catch(() => {
+        setAnnouncements([]);
+        setHasUnreadPatch(false);
+      })
+      .finally(() => setAnnouncementsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    fetchAnnouncements();
+  }, [fetchAnnouncements]);
+
+  const openChangelog = useCallback(() => {
+    setChangelogOpen(true);
+    setHasUnreadPatch(false);
+    if (latestAnnouncementVer) {
+      markPatchSeen(latestAnnouncementVer);
+    }
+    playBrawlUiPop(1.15);
+  }, [latestAnnouncementVer]);
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
   const isFullscreen = nativeFullscreen || pseudoFullscreen;
@@ -2040,6 +2108,70 @@ export default function ZombieSurvivorGame() {
                   {room ? `${room.players.length}/4人联机` : isEn ? 'SQUAD' : '多人联机'}
                 </Typography>
               </Box>
+
+              {/* Brawl Stars–Style Update Announcement / Patch Notes Button (with Unread NEW Badge!) */}
+              <Tooltip
+                title={
+                  latestAnnouncementVer
+                    ? isEn
+                      ? `Patch Notes (${latestAnnouncementVer})`
+                      : `版本更新公告 (${latestAnnouncementVer})`
+                    : isEn
+                      ? 'Patch Notes'
+                      : '版本更新公告'
+                }
+              >
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={openChangelog}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') openChangelog();
+                  }}
+                  sx={{
+                    position: 'relative',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    px: { xs: 0.9, sm: 1.15 },
+                    py: { xs: 0.4, sm: 0.55 },
+                    borderRadius: 1.5,
+                    cursor: 'pointer',
+                    background: 'linear-gradient(180deg, #F59E0B 0%, #D97706 100%)',
+                    border: `2.5px solid ${BRAWL_INK}`,
+                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.38), 0 4px 0 #78350F`,
+                    '&:active': { transform: 'translateY(2px) scale(0.96)' },
+                    flexShrink: 0,
+                  }}
+                >
+                  {hasUnreadPatch ? (
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        top: -6,
+                        right: -6,
+                        px: 0.45,
+                        py: 0.06,
+                        borderRadius: 99,
+                        bgcolor: '#EF4444',
+                        border: `1.5px solid ${BRAWL_INK}`,
+                        fontSize: '0.5rem',
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        lineHeight: 1.2,
+                        boxShadow: '0 0 8px rgba(239, 68, 68, 0.85)',
+                      }}
+                    >
+                      NEW
+                    </Box>
+                  ) : null}
+                  <Typography sx={{ fontSize: { xs: '0.88rem', sm: '0.96rem' }, lineHeight: 1 }}>📢</Typography>
+                  <Typography sx={{ fontSize: { xs: '0.56rem', sm: '0.62rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1 }}>
+                    {isEn ? 'NEWS' : '更新公告'}
+                  </Typography>
+                </Box>
+              </Tooltip>
             </Stack>
 
             {/* Top-Right: Chunky Brawl Resource Pills + Animated Gold Delta + Beveled Utility Strip */}
@@ -5374,6 +5506,15 @@ export default function ZombieSurvivorGame() {
         onClose={() => setGachaReveal(null)}
         onRedraw={(count) => handleDrawChips(count)}
       />
+      <ChangelogModal
+        open={changelogOpen}
+        isEn={isEn}
+        notes={announcements}
+        loading={announcementsLoading}
+        canManage={sessionUser?.roleCode === 'admin'}
+        onClose={() => setChangelogOpen(false)}
+        onRefresh={fetchAnnouncements}
+      />
 
       {/* =====================================================================
           UNIFIED BRAWL MENU, PAUSE, AUDIO & GRAPHICS SETTINGS MODAL (LOBBY & COMBAT)
@@ -5778,14 +5919,26 @@ export default function ZombieSurvivorGame() {
                 </Stack>
               </Box>
 
-              <Button
-                fullWidth
-                variant="contained"
-                onClick={closeSettings}
-                sx={{ fontWeight: 800, color: ACCENT_DARK, bgcolor: ACCENT, boxShadow: 'none', '&:hover': { bgcolor: '#F0B84D', boxShadow: 'none' } }}
-              >
-                {isEn ? 'Done' : '确定'}
-              </Button>
+              <Stack direction="row" spacing={0.8}>
+                <Button
+                  fullWidth
+                  onClick={() => {
+                    closeSettings();
+                    openChangelog();
+                  }}
+                  sx={{ ...brawlBtnSx('#F59E0B', '#D97706', '#78350F', '#FFFFFF'), height: 38, fontSize: '0.78rem' }}
+                >
+                  {isEn ? `📢 Patch ${latestAnnouncementVer}` : `📢 更新日志 ${latestAnnouncementVer}`}
+                </Button>
+                <Button
+                  fullWidth
+                  variant="contained"
+                  onClick={closeSettings}
+                  sx={{ ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK), height: 38, fontSize: '0.82rem' }}
+                >
+                  {isEn ? 'Done' : '确定'}
+                </Button>
+              </Stack>
             </Stack>
           </Box>
         </Box>

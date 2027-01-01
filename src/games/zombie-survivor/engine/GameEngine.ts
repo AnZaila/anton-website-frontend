@@ -731,6 +731,9 @@ export class ZombieGameEngine3D {
   private shrineDmgBonus = 0;
   private heartbeatCd = 0;
   private lobbyEmoteTimer = 0;
+  private lobbyDemoWeapon: WeaponId | null = null;
+  private lobbyDemoTimer = 0;
+  private lobbyDemoFireCd = 0;
   private bloodMoonTimer = 0;
   private lastWaveEventWave = 0;
   private clientSniperLines: { x0: number; z0: number; x1: number; z1: number; life: number }[] = [];
@@ -1255,14 +1258,32 @@ export class ZombieGameEngine3D {
     }
   }
 
-  /** Live 3D Armory Weapon Showcase: temporarily equips any weapon (even locked!) & fires a real 3D demo volley! */
+  /** Live 3D Armory Weapon Showcase: fires a full 2.0-second continuous 3D demo volley in the Lobby! */
   public previewWeaponFire(weaponId: WeaponId) {
     if (this.mode !== 'lobby') return;
     const spec = WEAPON_MAP[weaponId];
     if (!spec) return;
     this.syncLobbyLoadout(this.meta.selectedOutfit, weaponId, false);
     this.lobbyAutoSpin = false;
-    this.lobbyYaw = 0.28;
+    this.lobbyYaw = 0.25;
+    this.lobbyDemoWeapon = weaponId;
+    this.lobbyDemoTimer = 2.0;
+    this.lobbyDemoFireCd = 0;
+    this.pinBubbles = this.pinBubbles.filter((b) => b.peerId !== 'lobby');
+    this.pinBubbles.push({
+      peerId: 'lobby',
+      x: 0,
+      z: 0,
+      text: `🔫 试射展示：${spec.nameZh}`,
+      color: spec.color,
+      life: 2.2,
+      maxLife: 2.2,
+    });
+  }
+
+  private emitLobbyDemoShot(weaponId: WeaponId) {
+    const spec = WEAPON_MAP[weaponId];
+    if (!spec) return;
     if (this.playerRig) {
       this.playerRig.root.rotation.y = this.lobbyYaw;
       this.playerRig.root.updateMatrixWorld(true);
@@ -1279,42 +1300,32 @@ export class ZombieGameEngine3D {
     this.vfx.flashMuzzleLight(mx, my + 0.25, mz, spec.color, 9.5);
 
     if (spec.isBeam) {
-      this.vfx.spawnBeam(mx, my, mz, mx + ux * 12, my, mz + uz * 12, spec.color, true, 0.35);
-      this.vfx.spawnShockwave(mx + ux * 5.5, mz + uz * 5.5, 2.4, spec.color, 0.32);
+      this.vfx.spawnBeam(mx, my, mz, mx + ux * 12, my, mz + uz * 12, spec.color, true, 0.28);
+      this.vfx.spawnShockwave(mx + ux * 5.2, mz + uz * 5.2, 2.2, spec.color, 0.28);
     } else if (spec.isFlame) {
-      for (let i = 0; i < 3; i += 1) {
-        this.vfx.spawnFlameJet(mx, my, mz, ux, uz, 6.2);
-      }
+      this.vfx.spawnFlameJet(mx, my, mz, ux, uz, 6.4);
     } else if (spec.isVoid) {
-      this.vfx.spawnShockwave(mx + ux * 4.2, mz + uz * 4.2, 4.4, '#A855F7', 0.45);
-      this.vfx.spawnBurst(mx + ux * 4.2, my, mz + uz * 4.2, '#FACC15', 18, 7.5, 1.15);
+      this.vfx.spawnShockwave(mx + ux * 4.2, mz + uz * 4.2, 4.2, '#A855F7', 0.42);
+      this.vfx.spawnBurst(mx + ux * 4.2, my, mz + uz * 4.2, '#FACC15', 14, 7.2, 1.05);
     } else if (spec.isArc) {
-      this.vfx.spawnBeam(mx, my, mz, mx + ux * 4.2 - uz * 0.9, my, mz + uz * 4.2 + ux * 0.9, '#22D3EE', true, 0.28);
-      this.vfx.spawnBeam(mx + ux * 4.2 - uz * 0.9, my, mz + uz * 4.2 + ux * 0.9, mx + ux * 7.8, my, mz + uz * 7.8, '#FACC15', true, 0.28);
-      this.vfx.spawnBurst(mx + ux * 7.8, my, mz + uz * 7.8, '#38BDF8', 12, 7, 0.95);
+      const midX = mx + ux * 3.8 - uz * (Math.random() - 0.5) * 1.8;
+      const midZ = mz + uz * 3.8 + ux * (Math.random() - 0.5) * 1.8;
+      this.vfx.spawnBeam(mx, my, mz, midX, my, midZ, '#22D3EE', true, 0.22);
+      this.vfx.spawnBeam(midX, my, midZ, mx + ux * 7.6, my, mz + uz * 7.6, '#FACC15', true, 0.22);
+      this.vfx.spawnBurst(mx + ux * 7.6, my, mz + uz * 7.6, '#38BDF8', 8, 6.5, 0.88);
     } else if (spec.isHoming || spec.splashRadius > 0) {
       this.vfx.spawnMuzzleBlast(mx, my, mz, ux, uz, spec.color, true);
-      this.vfx.spawnCinematicExplosion(mx + ux * 5.5, mz + uz * 5.5, 3.2, spec.color);
+      this.vfx.spawnCinematicExplosion(mx + ux * 5.2, mz + uz * 5.2, 2.8, spec.color);
     } else {
       this.vfx.spawnMuzzleBlast(mx, my, mz, ux, uz, spec.color, spec.id === 'shotgun');
       this.vfx.spawnShellCasing(0, 1.1, 0, ux, uz);
-      const cnt = Math.min(5, Math.max(2, spec.pellets));
+      const cnt = Math.min(5, Math.max(1, spec.pellets));
       for (let i = 0; i < cnt; i += 1) {
-        const fan = (i - (cnt - 1) / 2) * 0.08;
+        const fan = cnt > 1 ? (i - (cnt - 1) / 2) * 0.08 : (Math.random() - 0.5) * spec.spread;
         const a = this.lobbyYaw + fan;
-        this.vfx.spawnBeam(mx, my, mz, mx + Math.sin(a) * 7.5, my, mz + Math.cos(a) * 7.5, spec.color, false, 0.14);
+        this.vfx.spawnBeam(mx, my, mz, mx + Math.sin(a) * 7.8, my, mz + Math.cos(a) * 7.8, spec.color, false, 0.12);
       }
     }
-    this.pinBubbles = this.pinBubbles.filter((b) => b.peerId !== 'lobby');
-    this.pinBubbles.push({
-      peerId: 'lobby',
-      x: 0,
-      z: 0,
-      text: `试射：${spec.nameZh}`,
-      color: spec.color,
-      life: 1.8,
-      maxLife: 1.8,
-    });
   }
 
   /** Smoothly transforms BOTH 3D scenery props AND lighting/fog per Stage Mode Chapter! */
@@ -6173,16 +6184,7 @@ export class ZombieGameEngine3D {
         z.yaw = Math.atan2(dx, dz);
 
         let spd = z.speed * (z.slowTimer > 0 ? 0.5 : 1) * (this.bloodMoonTimer > 0 ? 1.2 : 1);
-        if (z.isGoblin) {
-        // Golden Treasure Goblin burst: rains giant Gold coins + guaranteed Medkit!
-        for (let g = 0; g < 6; g += 1) {
-          const ga = (g / 6) * Math.PI * 2;
-          this.spawnPickup('gold', z.x + Math.cos(ga) * 1.1, z.z + Math.sin(ga) * 1.1, 14);
-        }
-        this.spawnPickup('medkit', z.x, z.z, Math.round(this.maxHp * 0.28));
-        this.vfx.spawnShockwave(z.x, z.z, 5.2, '#FACC15', 0.45);
-        playPickupSound('chest');
-      } else if (z.kind === 'boss') {
+        if (z.kind === 'boss') {
           // 50% HP Boss Phase 2 Cut-In + Enrage Roar!
           if (!z.bossEnraged && z.hp < z.maxHp * 0.5) {
             z.bossEnraged = true;
@@ -7502,15 +7504,12 @@ export class ZombieGameEngine3D {
         const dy = (z.z - centerZ) * scale;
         const d = Math.hypot(dx, dy);
         if (z.isGoblin) {
-        // Golden Treasure Goblin burst: rains giant Gold coins + guaranteed Medkit!
-        for (let g = 0; g < 6; g += 1) {
-          const ga = (g / 6) * Math.PI * 2;
-          this.spawnPickup('gold', z.x + Math.cos(ga) * 1.1, z.z + Math.sin(ga) * 1.1, 14);
-        }
-        this.spawnPickup('medkit', z.x, z.z, Math.round(this.maxHp * 0.28));
-        this.vfx.spawnShockwave(z.x, z.z, 5.2, '#FACC15', 0.45);
-        playPickupSound('chest');
-      } else if (z.kind === 'boss') {
+          const clamped = d > rad - 5 ? (rad - 5) / (d || 1) : 1;
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath();
+          ctx.arc(cx + dx * clamped, cy + dy * clamped, 3.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (z.kind === 'boss') {
           const clamped = d > rad - 5 ? (rad - 5) / (d || 1) : 1;
           const bx = cx + dx * clamped;
           const by = cy + dy * clamped;
@@ -7643,7 +7642,28 @@ export class ZombieGameEngine3D {
     }
 
     if (this.mode === 'lobby') {
-      if (this.lobbyAutoSpin) this.lobbyYaw += dt * 0.36;
+      if (this.lobbyDemoTimer > 0 && this.lobbyDemoWeapon) {
+        this.lobbyDemoTimer = Math.max(0, this.lobbyDemoTimer - dt);
+        this.lobbyDemoFireCd -= dt;
+        // Gentle sweeping aim across the lobby showcase during the 2.0s live fire demo!
+        const sweepP = 1 - this.lobbyDemoTimer / 2.0;
+        this.lobbyYaw = 0.22 + Math.sin(sweepP * Math.PI * 2) * 0.34;
+        if (this.lobbyDemoFireCd <= 0) {
+          const spec = WEAPON_MAP[this.lobbyDemoWeapon];
+          this.emitLobbyDemoShot(this.lobbyDemoWeapon);
+          const rate = spec ? Math.max(1.8, Math.min(11, spec.fireRate)) : 4;
+          this.lobbyDemoFireCd = 1 / rate;
+        }
+        if (this.lobbyDemoTimer <= 0) {
+          this.lobbyDemoWeapon = null;
+          this.syncLobbyLoadout(this.meta.selectedOutfit, this.meta.selectedWeapon, false);
+          this.lobbyAutoSpin = true;
+        }
+      } else if (this.lobbyAutoSpin) {
+        this.lobbyYaw += dt * 0.36;
+      }
+      this.recoil = Math.max(0, this.recoil - dt * 7);
+      this.muzzleFlash = Math.max(0, this.muzzleFlash - dt * 14);
       if (this.lobbyEmoteTimer > 0) {
         this.lobbyEmoteTimer = Math.max(0, this.lobbyEmoteTimer - dt);
         this.lobbyYaw += dt * 9.5;
@@ -7658,14 +7678,16 @@ export class ZombieGameEngine3D {
         this.playerRig.root.position.set(0, hopY, 0);
         this.playerRig.root.rotation.y = this.lobbyYaw;
         this.playerRig.root.rotation.x = 0;
-        const demoFlash = (this.time % 3.6) < 0.06 || this.lobbyEmoteTimer > 0.45 ? 0.8 : 0;
+        const idleFlash = (this.time % 3.6) < 0.06 || this.lobbyEmoteTimer > 0.45 ? 0.8 : 0;
+        const activeFlash = this.lobbyDemoTimer > 0 ? this.muzzleFlash : idleFlash;
+        const activeRecoil = this.lobbyDemoTimer > 0 ? this.recoil : idleFlash * 0.5;
         updateSurvivorRig3D(this.playerRig, {
           time: this.time,
           dt,
           walkPhase: 0,
           moving: false,
-          recoil: demoFlash * 0.5,
-          muzzleFlash: demoFlash,
+          recoil: activeRecoil,
+          muzzleFlash: activeFlash,
           hurtFlash: 0,
           firing: true,
         });
