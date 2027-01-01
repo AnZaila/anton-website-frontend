@@ -9,7 +9,6 @@ import FullscreenExitRoundedIcon from '@mui/icons-material/FullscreenExitRounded
 import FullscreenRoundedIcon from '@mui/icons-material/FullscreenRounded';
 import GpsFixedRoundedIcon from '@mui/icons-material/GpsFixedRounded';
 import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import MusicNoteRoundedIcon from '@mui/icons-material/MusicNoteRounded';
 import MusicOffRoundedIcon from '@mui/icons-material/MusicOffRounded';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
@@ -41,7 +40,6 @@ import {
 import { saveGuestMatch, shouldSubmitCloudMatch } from '../../utils/guestMatches';
 import {
   ACHIEVEMENTS,
-  AURAS,
   AURA_MAP,
   BLACK_MARKET_ITEMS,
   CHALLENGE_CONTRACTS,
@@ -54,7 +52,6 @@ import {
   DIFFICULTY_MAP,
   MAX_WEAPON_LEVEL,
   META_UPGRADES,
-  OUTFITS,
   OUTFIT_MAP,
   PRE_RUN_SUPPLIES,
   PRE_RUN_SUPPLY_MAP,
@@ -63,6 +60,7 @@ import {
   TOTAL_STAGE_FLOORS,
   WEAPONS,
   WEAPON_MAP,
+  ZOMBIE_CODEX,
   computeContractGoldMult,
   computeEquippedChipBonuses,
   formatStageCode,
@@ -131,19 +129,19 @@ import {
   markPatchSeen,
   type PatchNoteEntry,
 } from './data/changelog';
+import { ArmoryModal } from './components/ArmoryModal';
+import { BestiaryModal } from './components/BestiaryModal';
 import { ChangelogModal } from './components/ChangelogModal';
-import { CodexAndBountiesPanel } from './components/CodexAndBountiesPanel';
+import { DailyBountiesList, EvolutionRecipesList } from './components/CodexAndBountiesPanel';
 import { DebriefDpsPanel } from './components/DebriefDpsPanel';
 import {
   BlackMarketSvgIcon,
   ChipStatSvgIcon,
   CoopPinSvgIcon,
   SkillSvgIcon,
-  WeaponSvgIcon,
 } from './components/GameIcons';
+import { HeroesModal } from './components/HeroesModal';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
-import { LoadoutPresetsBar } from './components/LoadoutPresetsBar';
-import { StarPowerSelector } from './components/StarPowerSelector';
 import {
   playBrawlUiPop,
   playUpgradeFanfare,
@@ -195,7 +193,7 @@ function readContracts(raw: unknown): ContractId[] {
 }
 
 type Phase = 'hangar' | 'playing' | 'paused' | 'gameover';
-type LobbyPanel = null | 'weapons' | 'outfits' | 'upgrades' | 'chips' | 'prep' | 'coop';
+type LobbyPanel = null | 'weapons' | 'outfits' | 'upgrades' | 'chips' | 'prep' | 'missions' | 'leaderboard' | 'coop';
 
 // Authentic Brawl Stars mobile game surfaces (solid cobalt colors safe for MUI bgcolor, plus gradients via BRAWL_PANEL_BG!)
 const PANEL_BG = '#15254C';
@@ -289,8 +287,9 @@ export default function ZombieSurvivorGame() {
   const [gameMode, setGameMode] = useState<GameModeId>(() => loadZombieGameMode());
   const [selectedSupplies, setSelectedSupplies] = useState<PreRunSupplyId[]>([]);
   const [selectedContracts, setSelectedContracts] = useState<ContractId[]>([]);
-  const [outfitsSubTab, setOutfitsSubTab] = useState<'suits' | 'auras'>('suits');
-  const [prepSubTab, setPrepSubTab] = useState<'codex' | 'leaderboard' | 'supplies' | 'contracts' | 'achievements'>('codex');
+  const [prepSubTab, setPrepSubTab] = useState<'supplies' | 'contracts' | 'evolutions'>('supplies');
+  const [missionsSubTab, setMissionsSubTab] = useState<'bounties' | 'achievements'>('bounties');
+  const [bestiaryOpen, setBestiaryOpen] = useState(false);
   const [blackMarketOpen, setBlackMarketOpen] = useState(false);
   const [summaryAnimPct, setSummaryAnimPct] = useState(1);
   const [chipBanner, setChipBanner] = useState<string | null>(null);
@@ -1919,6 +1918,38 @@ export default function ZombieSurvivorGame() {
         WebkitTouchCallout: 'none',
         touchAction: 'none',
         color: '#F3F4F6',
+        // Custom Brawl-themed slim scrollbars across all Zombie Survivor modals & panels (no native OS scrollbars)
+        '& *::-webkit-scrollbar': {
+          width: 6,
+          height: 6,
+        },
+        '& *::-webkit-scrollbar-track': {
+          background: 'rgba(8, 13, 28, 0.52)',
+          borderRadius: 999,
+          margin: '4px 0',
+        },
+        '& *::-webkit-scrollbar-thumb': {
+          background: 'linear-gradient(180deg, rgba(56, 189, 248, 0.72) 0%, rgba(37, 99, 235, 0.85) 100%)',
+          borderRadius: 999,
+          border: '1.5px solid rgba(11, 18, 33, 0.85)',
+        },
+        '& *::-webkit-scrollbar-thumb:hover': {
+          background: 'linear-gradient(180deg, #FFE14D 0%, #F59E0B 100%)',
+        },
+        '& *::-webkit-scrollbar-button': {
+          display: 'none',
+          width: 0,
+          height: 0,
+        },
+        '& *::-webkit-scrollbar-corner': {
+          background: 'transparent',
+        },
+        '@supports not selector(::-webkit-scrollbar)': {
+          '& *': {
+            scrollbarWidth: 'thin',
+            scrollbarColor: 'rgba(56, 189, 248, 0.7) rgba(8, 13, 28, 0.45)',
+          },
+        },
       }}
     >
       {/* Layer 0: Live Full-Viewport Three.js 3D Scene */}
@@ -2463,7 +2494,7 @@ export default function ZombieSurvivorGame() {
                 </Box>
               </Box>
 
-              {/* Row 3: Featured Saved Checkpoint OR Active Loadout Card (hidden on tiny xs to keep 3D hero super clear) */}
+              {/* Row 3: Featured Saved Checkpoint (if any) */}
               {!room && checkpoint ? (
                 <Box
                   role="button"
@@ -2471,7 +2502,7 @@ export default function ZombieSurvivorGame() {
                   onClick={() => launchCombat({ checkpoint, difficulty: checkpoint.difficulty ?? difficulty })}
                   sx={{
                     ...brawlBtnSx('#4ADE80', '#16A34A', '#14532D', '#FFFFFF'),
-                    p: { xs: 0.8, sm: 1.05 },
+                    p: { xs: 0.75, sm: 0.95 },
                     cursor: 'pointer',
                     textAlign: 'left',
                   }}
@@ -2481,7 +2512,7 @@ export default function ZombieSurvivorGame() {
                       display: 'inline-block',
                       px: 0.65,
                       py: 0.08,
-                      mb: 0.35,
+                      mb: 0.25,
                       borderRadius: 99,
                       bgcolor: BRAWL_YELLOW,
                       border: `1.5px solid ${BRAWL_INK}`,
@@ -2493,39 +2524,13 @@ export default function ZombieSurvivorGame() {
                   >
                     {isEn ? 'RESUME SAVED' : '存档可继续'}
                   </Box>
-                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.74rem', sm: '0.84rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.72rem', sm: '0.82rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                     {isEn ? `W${checkpoint.wave} · ${formatTimer(checkpoint.elapsedSec)}` : `第 ${checkpoint.wave} 波 · ${formatTimer(checkpoint.elapsedSec)}`}
                   </Typography>
                 </Box>
-              ) : (
-                <Box
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    setActivePanel('weapons');
-                    playBrawlUiPop(1.05);
-                  }}
-                  sx={{
-                    ...brawlBtnSx('#6366F1', '#4338CA', '#1E1B4B', '#FFFFFF'),
-                    display: { xs: 'none', sm: 'block' },
-                    p: 1.0,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                  }}
-                >
-                  <Typography sx={{ fontSize: '0.56rem', fontWeight: 900, color: BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
-                    {isEn ? 'ACTIVE LOADOUT' : '当前出战装备'}
-                  </Typography>
-                  <Typography sx={{ fontWeight: 900, fontSize: '0.82rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }} noWrap>
-                    {isEn ? activeWeapon.nameEn : activeWeapon.nameZh}
-                  </Typography>
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: '#E0E7FF', textShadow: 'none' }} noWrap>
-                    {isEn ? activeOutfit.nameEn : activeOutfit.nameZh} · Lv.{progress.weaponLevels[activeWeapon.id] ?? 0}
-                  </Typography>
-                </Box>
-              )}
+              ) : null}
 
-              {/* Row 4: Prep/Medals & Squad Co-op */}
+              {/* Row 3/4: Dedicated Prep (Supplies/Contracts/Recipes) & Dedicated Missions (Bounties/Achievements)! */}
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: { xs: 0.6, sm: 0.8 } }}>
                 <Box
                   role="button"
@@ -2545,7 +2550,56 @@ export default function ZombieSurvivorGame() {
                     justifyContent: 'space-between',
                   }}
                 >
-                  {claimableAchCount > 0 ? (
+                  {selectedSupplies.length + selectedContracts.length > 0 ? (
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        top: -6,
+                        right: -6,
+                        px: 0.55,
+                        py: 0.08,
+                        borderRadius: 99,
+                        bgcolor: '#22C55E',
+                        border: `2px solid ${BRAWL_INK}`,
+                        fontSize: '0.54rem',
+                        fontWeight: 900,
+                        color: BRAWL_INK,
+                        textShadow: 'none',
+                      }}
+                    >
+                      {selectedSupplies.length + selectedContracts.length}
+                    </Box>
+                  ) : null}
+                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>⚔️</Typography>
+                  <Box>
+                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                      {isEn ? 'PREP' : '战前备战'}
+                    </Typography>
+                    <Typography sx={{ fontSize: '0.52rem', color: '#FEF3C7', textShadow: 'none' }} noWrap>
+                      {isEn ? 'Gear · Recipes' : '补给·契约·配方'}
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel('missions');
+                    playBrawlUiPop(1.08);
+                  }}
+                  sx={{
+                    ...brawlBtnSx('#FB923C', '#EA580C', '#7C2D12', '#FFFFFF'),
+                    position: 'relative',
+                    p: { xs: 0.7, sm: 0.85 },
+                    height: { xs: 52, sm: 58 },
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  {claimableBountyCount + claimableAchCount > 0 ? (
                     <Box
                       sx={{
                         position: 'absolute',
@@ -2562,29 +2616,32 @@ export default function ZombieSurvivorGame() {
                         textShadow: 'none',
                       }}
                     >
-                      +{claimableAchCount}
+                      +{claimableBountyCount + claimableAchCount}
                     </Box>
                   ) : null}
-                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>🏆</Typography>
-                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
-                    {isEn ? 'PREP' : '备战·成就'}
-                  </Typography>
+                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>🎯</Typography>
+                  <Box>
+                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                      {isEn ? 'MISSIONS' : '悬赏·成就'}
+                    </Typography>
+                    <Typography sx={{ fontSize: '0.52rem', color: '#FFEDD5', textShadow: 'none' }} noWrap>
+                      {isEn ? 'Daily & Medals' : '每日任务·勋章'}
+                    </Typography>
+                  </Box>
                 </Box>
+              </Box>
 
+              {/* Row 5: Standalone 3D Zombie Bestiary & Standalone Global Leaderboard! */}
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: { xs: 0.6, sm: 0.8 } }}>
                 <Box
                   role="button"
                   tabIndex={0}
                   onClick={() => {
-                    setActivePanel('coop');
-                    playBrawlUiPop(1.05);
+                    setBestiaryOpen(true);
+                    playBrawlUiPop(1.14);
                   }}
                   sx={{
-                    ...brawlBtnSx(
-                      room ? '#4ADE80' : '#22D3EE',
-                      room ? '#16A34A' : '#0284C7',
-                      room ? '#14532D' : '#075985',
-                      '#FFFFFF',
-                    ),
+                    ...brawlBtnSx('#4ADE80', '#16A34A', '#14532D', '#FFFFFF'),
                     position: 'relative',
                     p: { xs: 0.7, sm: 0.85 },
                     height: { xs: 52, sm: 58 },
@@ -2594,10 +2651,62 @@ export default function ZombieSurvivorGame() {
                     justifyContent: 'space-between',
                   }}
                 >
-                  <GroupsRoundedIcon sx={{ fontSize: { xs: 17, sm: 20 }, color: '#FFFFFF' }} />
-                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }} noWrap>
-                    {room ? `联机 ${room.players.length}/4` : isEn ? 'CO-OP' : '多人联机'}
-                  </Typography>
+                  <Box
+                    sx={{
+                      position: 'absolute',
+                      top: -6,
+                      right: -6,
+                      px: 0.55,
+                      py: 0.08,
+                      borderRadius: 99,
+                      bgcolor: BRAWL_YELLOW,
+                      border: `2px solid ${BRAWL_INK}`,
+                      fontSize: '0.54rem',
+                      fontWeight: 900,
+                      color: BRAWL_INK,
+                      textShadow: 'none',
+                    }}
+                  >
+                    {ZOMBIE_CODEX.length}种
+                  </Box>
+                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>🧟</Typography>
+                  <Box>
+                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                      {isEn ? 'BESTIARY' : '丧尸图鉴'}
+                    </Typography>
+                    <Typography sx={{ fontSize: '0.52rem', color: '#DCFCE7', textShadow: 'none' }} noWrap>
+                      {isEn ? '3D Live Demo' : '3D 招式演示'}
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel('leaderboard');
+                    playBrawlUiPop(1.08);
+                  }}
+                  sx={{
+                    ...brawlBtnSx('#22D3EE', '#0284C7', '#075985', '#FFFFFF'),
+                    position: 'relative',
+                    p: { xs: 0.7, sm: 0.85 },
+                    height: { xs: 52, sm: 58 },
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>🏆</Typography>
+                  <Box>
+                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                      {isEn ? 'RANKINGS' : '全服排行'}
+                    </Typography>
+                    <Typography sx={{ fontSize: '0.52rem', color: '#E0F2FE', textShadow: 'none' }} noWrap>
+                      {isEn ? 'Top Survivors' : '存活·击杀·闯关'}
+                    </Typography>
+                  </Box>
                 </Box>
               </Box>
             </Stack>
@@ -2956,7 +3065,7 @@ export default function ZombieSurvivorGame() {
           </Box>
 
           {/* CENTERED BRAWL STARS ROYAL-BLUE MODAL WITH CLICK-OUTSIDE BACKDROP */}
-          {activePanel ? (
+          {activePanel && activePanel !== 'weapons' && activePanel !== 'outfits' ? (
             <Box
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => {
@@ -3008,16 +3117,16 @@ export default function ZombieSurvivorGame() {
                 }}
               >
                 <Typography sx={{ fontWeight: 900, fontSize: '0.96rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, letterSpacing: '0.03em' }}>
-                  {activePanel === 'weapons'
-                    ? isEn ? `Armory & Workshop (${progress.unlockedWeapons.length}/${WEAPONS.length})` : `枪械工坊 (${progress.unlockedWeapons.length}/${WEAPONS.length})`
-                    : activePanel === 'outfits'
-                      ? isEn ? `Outfits & Auras` : `英雄涂装 & 3D 脚底光环`
-                      : activePanel === 'upgrades'
-                        ? isEn ? `Permanent Talents (${totalMetaLv}/80)` : `永久天赋强化 (${totalMetaLv}/80)`
-                        : activePanel === 'chips'
-                          ? isEn ? `Tactical Chip Gacha (${progress.equippedChipIds.length}/3)` : `战术芯片盲盒 (${progress.equippedChipIds.length}/3 已装备)`
-                          : activePanel === 'prep'
-                            ? isEn ? 'Pre-Run Prep, Contracts & Medals' : '战前补给 · 契约 · 成就'
+                  {activePanel === 'upgrades'
+                    ? isEn ? `Permanent Talents (${totalMetaLv}/80)` : `永久天赋强化 (${totalMetaLv}/80)`
+                    : activePanel === 'chips'
+                      ? isEn ? `Tactical Chip Gacha (${progress.equippedChipIds.length}/3)` : `战术芯片盲盒 (${progress.equippedChipIds.length}/3 已装备)`
+                      : activePanel === 'prep'
+                        ? isEn ? 'Pre-Run Prep & Super-Weapon Recipes' : '战前备战 · 挑战契约 · 超武配方'
+                        : activePanel === 'missions'
+                          ? isEn ? 'Daily Bounties & Career Achievements' : '每日悬赏 · 生涯成就'
+                          : activePanel === 'leaderboard'
+                            ? isEn ? 'Global Cloud Leaderboard' : '🏆 全服云端排行榜'
                             : isEn ? 'Online Co-op (2–4P)' : '联机合作房间 (2–4人)'}
                 </Typography>
                 <IconButton size="small" onClick={() => setActivePanel(null)} sx={{ color: '#9CA3AF' }}>
@@ -3029,307 +3138,8 @@ export default function ZombieSurvivorGame() {
                 sx={{
                   p: 1.5,
                   overflowY: 'auto',
-                  '&::-webkit-scrollbar': { width: 4 },
-                  '&::-webkit-scrollbar-thumb': { bgcolor: 'rgba(255,255,255,0.2)', borderRadius: 2 },
                 }}
               >
-                {activePanel === 'weapons' ? (
-                  <Stack spacing={0.85}>
-                    <LoadoutPresetsBar
-                      isEn={isEn}
-                      presets={progress.loadoutPresets ?? []}
-                      onSavePreset={handleSaveLoadoutPreset}
-                      onApplyPreset={handleApplyLoadoutPreset}
-                    />
-                    {WEAPONS.map((w) => {
-                      const unlocked = progress.unlockedWeapons.includes(w.id);
-                      const equipped = progress.selectedWeapon === w.id;
-                      const wLv = progress.weaponLevels[w.id] ?? 0;
-                      const maxed = wLv >= MAX_WEAPON_LEVEL;
-                      const upgCost = getWeaponUpgradeCost(w, wLv);
-                      const canAfford = progress.gold >= w.cost;
-                      const canUpgrade = unlocked && !maxed && progress.gold >= upgCost;
-                      const effDmg = Math.round(w.damage * (1 + wLv * 0.12));
-                      return (
-                        <Box
-                          key={w.id}
-                          onClick={() => {
-                            if (unlocked || canAfford) handleWeaponAction(w.id);
-                          }}
-                          sx={{
-                            p: 1.1,
-                            borderRadius: 1,
-                            bgcolor: equipped ? 'rgba(229, 169, 60, 0.14)' : SURFACE_BG,
-                            border: equipped ? BORDER_ACTIVE : maxed ? '1px solid rgba(250, 204, 21, 0.45)' : BORDER_SUBTLE,
-                            cursor: unlocked || canAfford ? 'pointer' : 'default',
-                          }}
-                        >
-                          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                            <Box sx={{ minWidth: 0, flex: 1 }}>
-                              <Stack direction="row" spacing={0.7} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                                <WeaponSvgIcon id={w.id} size={24} color={w.color} />
-                                <Typography sx={{ fontWeight: 800, fontSize: '0.84rem', color: maxed ? '#FDE68A' : '#F3F4F6' }}>
-                                  {isEn ? w.nameEn : w.nameZh}
-                                </Typography>
-                                {unlocked && wLv > 0 ? (
-                                  <Box
-                                    sx={{
-                                      px: 0.55,
-                                      py: 0.08,
-                                      borderRadius: 0.5,
-                                      bgcolor: maxed ? 'rgba(250, 204, 21, 0.24)' : 'rgba(56, 189, 248, 0.2)',
-                                      fontFamily: 'var(--font-mono)',
-                                      fontSize: '0.6rem',
-                                      fontWeight: 900,
-                                      color: maxed ? '#FACC15' : '#7DD3FC',
-                                    }}
-                                  >
-                                    {maxed ? '★ Lv.5 宗师' : `Lv.${wLv}`}
-                                  </Box>
-                                ) : null}
-                                <Typography sx={{ fontSize: '0.66rem', color: w.color, fontWeight: 700 }}>
-                                  {isEn ? w.tagEn : w.tagZh}
-                                </Typography>
-                              </Stack>
-                              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: '#9CA3AF', mt: 0.2 }}>
-                                DMG {effDmg}{w.pellets > 1 ? `×${w.pellets}` : ''} · {(w.fireRate * (1 + wLv * 0.04)).toFixed(1)}/s
-                              </Typography>
-                              <Typography
-                                sx={{
-                                  fontSize: '0.64rem',
-                                  color: wLv >= 3 ? '#4ADE80' : '#94A3B8',
-                                  mt: 0.25,
-                                  lineHeight: 1.3,
-                                }}
-                              >
-                                {wLv >= 3 ? '✓ ' : '🔒 '}
-                                {isEn ? w.modLv3En : w.modLv3Zh}
-                              </Typography>
-                            </Box>
-
-                            <Stack spacing={0.5} sx={{ alignItems: 'flex-end', flexShrink: 0 }}>
-                              <Button
-                                size="small"
-                                disabled={!unlocked && !canAfford}
-                                startIcon={!unlocked ? <LockOutlinedIcon sx={{ fontSize: 13 }} /> : undefined}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleWeaponAction(w.id);
-                                }}
-                                sx={{
-                                  ...(equipped
-                                    ? brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK)
-                                    : unlocked
-                                      ? brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF')
-                                      : brawlBtnSx('#FB923C', '#D97706', '#78350F', '#FFFFFF')),
-                                  minWidth: 78,
-                                  height: 30,
-                                  fontSize: '0.72rem',
-                                }}
-                              >
-                                {equipped ? (isEn ? 'Equipped' : '已装备') : unlocked ? (isEn ? 'Equip' : '装备') : `${w.cost}G`}
-                              </Button>
-
-                              {unlocked ? (
-                                <Button
-                                  size="small"
-                                  disabled={!canUpgrade}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleWeaponUpgrade(w.id);
-                                  }}
-                                  sx={{
-                                    ...(maxed
-                                      ? brawlBtnSx('#FDE047', '#EAB308', '#A16207', BRAWL_INK)
-                                      : brawlBtnSx('#4ADE80', '#16A34A', BRAWL_GREEN_LIP, '#FFFFFF')),
-                                    minWidth: 78,
-                                    height: 26,
-                                    fontSize: '0.66rem',
-                                  }}
-                                >
-                                  {maxed ? 'MAX ★' : `升星 ${upgCost}G`}
-                                </Button>
-                              ) : null}
-
-                              <Button
-                                size="small"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActivePanel(null);
-                                  window.setTimeout(() => engineRef.current?.previewWeaponFire(w.id), 40);
-                                }}
-                                sx={{
-                                  minWidth: 78,
-                                  height: 22,
-                                  fontSize: '0.6rem',
-                                  fontWeight: 800,
-                                  color: '#BAE6FD',
-                                  bgcolor: 'rgba(14, 165, 233, 0.16)',
-                                  border: '1px solid rgba(56, 189, 248, 0.45)',
-                                  borderRadius: 0.75,
-                                }}
-                              >
-                                {isEn ? '▶ Test Fire' : '🔫 实景试射'}
-                              </Button>
-                            </Stack>
-                          </Stack>
-                        </Box>
-                      );
-                    })}
-                  </Stack>
-                ) : null}
-
-                {activePanel === 'outfits' ? (
-                  <Stack spacing={1}>
-                    <Stack direction="row" spacing={0.7}>
-                      {(
-                        [
-                          { id: 'suits' as const, zh: `角色服饰 (${progress.unlockedOutfits.length}/${OUTFITS.length})`, en: 'Outfits' },
-                          { id: 'auras' as const, zh: `3D 脚底光环 (${progress.unlockedAuras.length}/${AURAS.length})`, en: 'Foot Auras' },
-                        ] as const
-                      ).map((tab) => (
-                        <Button
-                          key={tab.id}
-                          size="small"
-                          onClick={() => setOutfitsSubTab(tab.id)}
-                          sx={{
-                            flex: 1,
-                            height: 28,
-                            fontSize: '0.72rem',
-                            fontWeight: 800,
-                            borderRadius: 0.75,
-                            color: outfitsSubTab === tab.id ? ACCENT_DARK : '#CBD5E1',
-                            bgcolor: outfitsSubTab === tab.id ? ACCENT : SURFACE_BG,
-                            border: outfitsSubTab === tab.id ? BORDER_ACTIVE : BORDER_SUBTLE,
-                          }}
-                        >
-                          {isEn ? tab.en : tab.zh}
-                        </Button>
-                      ))}
-                    </Stack>
-
-                    {outfitsSubTab === 'suits' ? (
-                      <Box>
-                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 0.85 }}>
-                        {OUTFITS.map((o) => {
-                          const unlocked = progress.unlockedOutfits.includes(o.id);
-                          const equipped = progress.selectedOutfit === o.id;
-                          const canAfford = progress.gold >= o.cost;
-                          return (
-                            <Box
-                              key={o.id}
-                              onClick={() => {
-                                if (unlocked || canAfford) handleOutfitAction(o.id);
-                              }}
-                              sx={{
-                                p: 1.15,
-                                borderRadius: 1,
-                                bgcolor: equipped ? 'rgba(229, 169, 60, 0.14)' : SURFACE_BG,
-                                border: equipped ? BORDER_ACTIVE : BORDER_SUBTLE,
-                                cursor: unlocked || canAfford ? 'pointer' : 'default',
-                              }}
-                            >
-                              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.4 }}>
-                                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                                  <Box
-                                    sx={{
-                                      width: 11,
-                                      height: 11,
-                                      borderRadius: '2px',
-                                      bgcolor: o.primary,
-                                      border: `1.5px solid ${o.accent}`,
-                                    }}
-                                  />
-                                  <Typography sx={{ fontWeight: 800, fontSize: '0.82rem' }}>
-                                    {isEn ? o.nameEn : o.nameZh}
-                                  </Typography>
-                                </Stack>
-                                <Typography sx={{ fontSize: '0.68rem', color: '#9CA3AF' }}>
-                                  {equipped ? (isEn ? 'On' : '已穿戴') : unlocked ? '' : `${o.cost}G`}
-                                </Typography>
-                              </Stack>
-                              <Typography sx={{ fontSize: '0.7rem', color: '#D1D5DB', mb: 0.45 }}>
-                                {isEn ? o.bonusTextEn : o.bonusTextZh}
-                              </Typography>
-                              <Box
-                                sx={{
-                                  px: 0.7,
-                                  py: 0.4,
-                                  borderRadius: 0.75,
-                                  bgcolor: 'rgba(15, 23, 42, 0.7)',
-                                  borderLeft: `2.5px solid ${o.ultColor}`,
-                                }}
-                              >
-                                <Typography sx={{ fontSize: '0.66rem', fontWeight: 800, color: o.ultColor, lineHeight: 1.25 }}>
-                                  ★ {isEn ? o.ultNameEn : o.ultNameZh}
-                                </Typography>
-                                <Typography sx={{ fontSize: '0.62rem', color: '#9CA3AF', lineHeight: 1.3 }}>
-                                  {isEn ? o.ultDescEn : o.ultDescZh}
-                                </Typography>
-                              </Box>
-                            </Box>
-                          );
-                        })}
-                        </Box>
-                        <StarPowerSelector
-                          outfitId={progress.selectedOutfit}
-                          isEn={isEn}
-                          gold={progress.gold}
-                          unlocked={progress.unlockedStarPowers ?? []}
-                          selected={progress.selectedStarPowers?.[progress.selectedOutfit]}
-                          onUnlockOrEquip={handleStarPowerAction}
-                        />
-                      </Box>
-                    ) : (
-                      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 0.85 }}>
-                        {AURAS.map((a) => {
-                          const unlocked = progress.unlockedAuras.includes(a.id);
-                          const equipped = progress.selectedAura === a.id;
-                          const canAfford = progress.gold >= a.cost;
-                          return (
-                            <Box
-                              key={a.id}
-                              onClick={() => {
-                                if (unlocked || canAfford) handleAuraAction(a.id);
-                              }}
-                              sx={{
-                                p: 1.15,
-                                borderRadius: 1,
-                                bgcolor: equipped ? 'rgba(229, 169, 60, 0.14)' : SURFACE_BG,
-                                border: equipped ? BORDER_ACTIVE : BORDER_SUBTLE,
-                                cursor: unlocked || canAfford ? 'pointer' : 'default',
-                              }}
-                            >
-                              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.35 }}>
-                                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                                  <Box
-                                    sx={{
-                                      width: 12,
-                                      height: 12,
-                                      borderRadius: '50%',
-                                      bgcolor: a.color,
-                                      boxShadow: a.id !== 'none' ? `0 0 8px ${a.color}` : 'none',
-                                    }}
-                                  />
-                                  <Typography sx={{ fontWeight: 800, fontSize: '0.82rem', color: '#F3F4F6' }}>
-                                    {isEn ? a.nameEn : a.nameZh}
-                                  </Typography>
-                                </Stack>
-                                <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', fontWeight: 800, color: equipped ? ACCENT : '#9CA3AF' }}>
-                                  {equipped ? (isEn ? 'On' : '已佩戴') : unlocked ? (isEn ? 'Equip' : '佩戴') : `${a.cost}G`}
-                                </Typography>
-                              </Stack>
-                              <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8', lineHeight: 1.35 }}>
-                                {isEn ? a.descEn : a.descZh}
-                              </Typography>
-                            </Box>
-                          );
-                        })}
-                      </Box>
-                    )}
-                  </Stack>
-                ) : null}
-
                 {activePanel === 'upgrades' ? (
                   <Stack spacing={0.85}>
                     {META_UPGRADES.map((u) => {
@@ -3562,14 +3372,12 @@ export default function ZombieSurvivorGame() {
 
                 {activePanel === 'prep' ? (
                   <Stack spacing={1}>
-                    <Stack direction="row" spacing={0.4}>
+                    <Stack direction="row" spacing={0.55}>
                       {(
                         [
-                          { id: 'codex' as const, zh: `悬赏·图鉴${claimableBountyCount ? `(+${claimableBountyCount})` : ''}`, en: 'Codex' },
-                          { id: 'leaderboard' as const, zh: '🏆 排行', en: 'Rank' },
-                          { id: 'supplies' as const, zh: `补给${selectedSupplies.length ? `(${selectedSupplies.length})` : ''}`, en: 'Prep' },
-                          { id: 'contracts' as const, zh: `契约${selectedContracts.length ? `(${selectedContracts.length})` : ''}`, en: 'Risk' },
-                          { id: 'achievements' as const, zh: '成就', en: 'Medal' },
+                          { id: 'supplies' as const, zh: `战前补给${selectedSupplies.length ? ` (${selectedSupplies.length})` : ''}`, en: 'Supplies' },
+                          { id: 'contracts' as const, zh: `挑战契约${selectedContracts.length ? ` (${selectedContracts.length})` : ''}`, en: 'Contracts' },
+                          { id: 'evolutions' as const, zh: '超武合成配方', en: 'Evolutions' },
                         ] as const
                       ).map((tab) => (
                         <Button
@@ -3579,11 +3387,11 @@ export default function ZombieSurvivorGame() {
                           sx={{
                             flex: 1,
                             minWidth: 0,
-                            px: 0.35,
-                            height: 28,
-                            fontSize: '0.62rem',
-                            fontWeight: 800,
-                            borderRadius: 0.75,
+                            px: 0.5,
+                            height: 32,
+                            fontSize: '0.72rem',
+                            fontWeight: 900,
+                            borderRadius: 1,
                             color: prepSubTab === tab.id ? ACCENT_DARK : '#CBD5E1',
                             bgcolor: prepSubTab === tab.id ? ACCENT : SURFACE_BG,
                             border: prepSubTab === tab.id ? BORDER_ACTIVE : BORDER_SUBTLE,
@@ -3593,18 +3401,6 @@ export default function ZombieSurvivorGame() {
                         </Button>
                       ))}
                     </Stack>
-
-                    {prepSubTab === 'codex' ? (
-                      <CodexAndBountiesPanel
-                        isEn={isEn}
-                        bounties={todayBounties.items}
-                        onClaimBounty={handleClaimBounty}
-                      />
-                    ) : null}
-
-                    {prepSubTab === 'leaderboard' ? (
-                      <LeaderboardPanel isEn={isEn} currentUsername={sessionUser?.username} />
-                    ) : null}
 
                     {prepSubTab === 'supplies' ? (
                       <Stack spacing={0.75}>
@@ -3694,7 +3490,50 @@ export default function ZombieSurvivorGame() {
                       </Stack>
                     ) : null}
 
-                    {prepSubTab === 'achievements' ? (
+                    {prepSubTab === 'evolutions' ? <EvolutionRecipesList isEn={isEn} /> : null}
+                  </Stack>
+                ) : null}
+
+                {activePanel === 'missions' ? (
+                  <Stack spacing={1}>
+                    <Stack direction="row" spacing={0.65}>
+                      {(
+                        [
+                          { id: 'bounties' as const, zh: `每日悬赏${claimableBountyCount ? ` (+${claimableBountyCount})` : ''}`, en: 'Daily Bounties' },
+                          { id: 'achievements' as const, zh: `生涯成就${claimableAchCount ? ` (+${claimableAchCount})` : ''}`, en: 'Achievements' },
+                        ] as const
+                      ).map((tab) => (
+                        <Button
+                          key={tab.id}
+                          size="small"
+                          onClick={() => setMissionsSubTab(tab.id)}
+                          sx={{
+                            flex: 1,
+                            minWidth: 0,
+                            px: 0.5,
+                            height: 32,
+                            fontSize: '0.74rem',
+                            fontWeight: 900,
+                            borderRadius: 1,
+                            color: missionsSubTab === tab.id ? ACCENT_DARK : '#CBD5E1',
+                            bgcolor: missionsSubTab === tab.id ? ACCENT : SURFACE_BG,
+                            border: missionsSubTab === tab.id ? BORDER_ACTIVE : BORDER_SUBTLE,
+                          }}
+                        >
+                          {isEn ? tab.en : tab.zh}
+                        </Button>
+                      ))}
+                    </Stack>
+
+                    {missionsSubTab === 'bounties' ? (
+                      <DailyBountiesList
+                        isEn={isEn}
+                        bounties={todayBounties.items}
+                        onClaimBounty={handleClaimBounty}
+                      />
+                    ) : null}
+
+                    {missionsSubTab === 'achievements' ? (
                       <Stack spacing={0.75}>
                         {ACHIEVEMENTS.map((a) => {
                           const st = a.check(progress);
@@ -3749,6 +3588,10 @@ export default function ZombieSurvivorGame() {
                       </Stack>
                     ) : null}
                   </Stack>
+                ) : null}
+
+                {activePanel === 'leaderboard' ? (
+                  <LeaderboardPanel isEn={isEn} currentUsername={sessionUser?.username} />
                 ) : null}
 
                 {activePanel === 'coop' ? (
@@ -5943,6 +5786,28 @@ export default function ZombieSurvivorGame() {
           </Box>
         </Box>
       ) : null}
+
+      {/* Standalone 3D Interactive Modals: Bestiary, Armory & Heroes/Auras */}
+      <BestiaryModal open={bestiaryOpen} isEn={isEn} onClose={() => setBestiaryOpen(false)} />
+      <ArmoryModal
+        open={activePanel === 'weapons'}
+        isEn={isEn}
+        progress={progress}
+        onClose={() => setActivePanel(null)}
+        onWeaponAction={handleWeaponAction}
+        onWeaponUpgrade={handleWeaponUpgrade}
+        onSavePreset={handleSaveLoadoutPreset}
+        onApplyPreset={handleApplyLoadoutPreset}
+      />
+      <HeroesModal
+        open={activePanel === 'outfits'}
+        isEn={isEn}
+        progress={progress}
+        onClose={() => setActivePanel(null)}
+        onOutfitAction={handleOutfitAction}
+        onAuraAction={handleAuraAction}
+        onStarPowerAction={handleStarPowerAction}
+      />
     </Box>
   );
 }

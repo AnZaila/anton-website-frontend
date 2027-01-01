@@ -300,16 +300,33 @@ export function generateDailyBounties(dateKey = getTodayDateKey()): DailyBountyS
 }
 
 export type ZombieCodexEntry = {
-  kind: 'walker' | 'runner' | 'brute' | 'bloater' | 'shielder' | 'bomber' | 'shaman' | 'sniper' | 'boss';
+  kind:
+    | 'walker'
+    | 'runner'
+    | 'brute'
+    | 'bloater'
+    | 'shielder'
+    | 'bomber'
+    | 'shaman'
+    | 'sniper'
+    | 'cryo_mage'
+    | 'phantom'
+    | 'pyro_juggernaut'
+    | 'boss';
   nameZh: string;
   nameEn: string;
   tagZh: string;
   tagEn: string;
+  skillNameZh: string;
+  skillNameEn: string;
+  spawnRuleZh: string;
+  spawnRuleEn: string;
   descZh: string;
   descEn: string;
   tipZh: string;
   tipEn: string;
   color: string;
+  stats: { hp: number; speed: number; threat: number };
 };
 
 export const ZOMBIE_CODEX: ZombieCodexEntry[] = [
@@ -319,11 +336,16 @@ export const ZOMBIE_CODEX: ZombieCodexEntry[] = [
     nameEn: 'Walker',
     tagZh: '基础集群',
     tagEn: 'Swarm',
+    skillNameZh: '尸潮扑咬',
+    skillNameEn: 'Infection Lunge',
+    spawnRuleZh: '第 1 波起 · 全难度 / 全章节',
+    spawnRuleEn: 'Wave 1+ · All Modes',
     descZh: '成群结队涌来的都市感染者，单只脆弱但成潮后极易封死走位。',
     descEn: 'Relentless city horde; weak alone but dangerous in swarms.',
     tipZh: '保持绕圈走位，利用穿透或锯刃轻松收割。',
     tipEn: 'Kite in circles; pierce and sawblades shred packs.',
     color: '#84CC16',
+    stats: { hp: 1, speed: 2, threat: 1 },
   },
   {
     kind: 'runner',
@@ -331,35 +353,50 @@ export const ZOMBIE_CODEX: ZombieCodexEntry[] = [
     nameEn: 'Crimson Runner',
     tagZh: '高速突进',
     tagEn: 'Fast',
+    skillNameZh: '血红狂奔',
+    skillNameEn: 'Frenzy Sprint',
+    spawnRuleZh: '第 1 波 10 秒后 · 困难起立即出场',
+    spawnRuleEn: 'Wave 1 (10s+) · Immediate on Hard+',
     descZh: '红衣高速变异体，移动迅捷，专门追咬走位失误的幸存者。',
     descEn: 'Blazing-fast sprinter that hunts slow survivors.',
     tipZh: '冰霜雷减速或击退霰弹能有效打断扑咬。',
     tipEn: 'Cryo freeze or shotgun knockback stops rushes.',
     color: '#EF4444',
-  },
-  {
-    kind: 'brute',
-    nameZh: '重甲巨尸',
-    nameEn: 'Armored Brute',
-    tagZh: '高血精英',
-    tagEn: 'Tank',
-    descZh: '身披厚重肩甲的精英巨尸，生命极高且碰撞伤害惊人。',
-    descEn: 'Heavily armored elite juggernaut with high HP.',
-    tipZh: '切换「锁首领」优先集火，或用轨道光束定点秒杀。',
-    tipEn: 'Switch aim to Boss/Elite priority or Orbital Strike.',
-    color: '#6366F1',
+    stats: { hp: 1, speed: 5, threat: 2 },
   },
   {
     kind: 'bloater',
     nameZh: '酸液喷吐胖子',
     nameEn: 'Acid Bloater',
-    tagZh: '远程毒弹',
-    tagEn: 'Ranged',
-    descZh: '浑身挂满发光毒囊，中距离持续向玩家喷射腐蚀酸球。',
-    descEn: 'Spits corrosive acid orbs from mid-range.',
-    tipZh: '侧向走位躲避毒球，冲刺可触发极限闪避。',
-    tipEn: 'Strafe sideways; Dash through shots for Perfect Dodge.',
-    color: '#A3E635',
+    tagZh: '酸液池 · 毒弹',
+    tagEn: 'Acid Pool',
+    skillNameZh: '剧毒酸液喷射',
+    skillNameEn: 'Corrosive Acid Glob',
+    spawnRuleZh: '第 2 波起 · 困难/噩梦第 1 波起',
+    spawnRuleEn: 'Wave 2+ · Wave 1 on Hard/Nightmare',
+    descZh: '浑身挂满荧光绿毒囊，中距离喷射剧毒酸球；落地与死亡均会炸开冒泡的荧光绿腐蚀酸液池！',
+    descEn: 'Spits glowing neon-green acid orbs that burst into bubbling corrosive puddles!',
+    tipZh: '切勿站在绿色酸液池中；冲刺穿过毒球可触发极限闪避。',
+    tipEn: 'Avoid glowing acid puddles; Dash through orbs for Perfect Dodge.',
+    color: '#84CC16',
+    stats: { hp: 3, speed: 2, threat: 3 },
+  },
+  {
+    kind: 'brute',
+    nameZh: '重甲巨尸',
+    nameEn: 'Armored Brute',
+    tagZh: '震地坦克',
+    tagEn: 'Tank',
+    skillNameZh: '重装震地冲击',
+    skillNameEn: 'Heavy Ground Stomp',
+    spawnRuleZh: '第 2 波起 · 噩梦第 1 波起',
+    spawnRuleEn: 'Wave 2+ · Wave 1 on Nightmare',
+    descZh: '身披厚重肩甲的精英巨尸，生命极高，贴近时会猛踏地面放出震荡波。',
+    descEn: 'Heavily armored elite juggernaut with heavy ground-stomp shockwaves.',
+    tipZh: '切换「锁首领」优先集火，或用轨道光束定点秒杀。',
+    tipEn: 'Switch aim to Boss/Elite priority or Orbital Strike.',
+    color: '#6366F1',
+    stats: { hp: 4, speed: 2, threat: 3 },
   },
   {
     kind: 'shielder',
@@ -367,11 +404,16 @@ export const ZOMBIE_CODEX: ZombieCodexEntry[] = [
     nameEn: 'Riot Shielder',
     tagZh: '正面减伤 75%',
     tagEn: 'Front Shield',
-    descZh: '手持发光防暴重盾推进，正面普通子弹伤害大幅削减 75%！',
-    descEn: 'Front riot shield blocks 75% of frontal bullet damage!',
+    skillNameZh: '能量重盾格挡',
+    skillNameEn: 'Energy Shield Deflect',
+    spawnRuleZh: '第 2 波起 / 闯关 1-3 起 / 困难+',
+    spawnRuleEn: 'Wave 2+ / Stage 1-3+ / Hard+',
+    descZh: '手持发光防暴重盾推进，正面普通子弹伤害大幅削减 75% 并迸射蓝光火花！',
+    descEn: 'Front energy riot shield deflects 75% of frontal bullet damage!',
     tipZh: '使用穿透武器、闪电链、燃烧瓶、爆炸溅射或绕背击破！',
     tipEn: 'Counter with Pierce, Tesla, Molotov, AoE splash, or flank.',
     color: '#38BDF8',
+    stats: { hp: 4, speed: 2, threat: 3 },
   },
   {
     kind: 'bomber',
@@ -379,11 +421,16 @@ export const ZOMBIE_CODEX: ZombieCodexEntry[] = [
     nameEn: 'Volatile Bomber',
     tagZh: '连锁自爆',
     tagEn: 'Explosive',
-    descZh: '背负不稳定赤红油桶狂奔，死亡或贴近时引爆巨型火球！',
+    skillNameZh: '高爆油桶引爆',
+    skillNameEn: 'Volatile Detonation',
+    spawnRuleZh: '第 2 波起 / 闯关 1-3 起 / 困难+',
+    spawnRuleEn: 'Wave 2+ / Stage 1-3+ / Hard+',
+    descZh: '背负不稳定赤红油桶狂奔，死亡或贴近时引爆巨型火球与燃烧区！',
     descEn: 'Carries volatile fuel drum; detonates violently on death!',
     tipZh: '在尸潮密集处提前打爆它，可引发连锁轰炸清场！',
     tipEn: 'Shoot it inside dense hordes to chain-blast nearby zombies!',
     color: '#F97316',
+    stats: { hp: 2, speed: 4, threat: 4 },
   },
   {
     kind: 'shaman',
@@ -391,11 +438,16 @@ export const ZOMBIE_CODEX: ZombieCodexEntry[] = [
     nameEn: 'Blood Shaman',
     tagZh: '群体回血',
     tagEn: 'Healer',
-    descZh: '手握暗紫法杖的变异萨满，周期性吟唱治疗光环为周围丧尸大幅回血！',
-    descEn: 'Channels violet-green pulses that heal nearby zombies!',
+    skillNameZh: '血月生机脉动',
+    skillNameEn: 'Crimson Mend Pulse',
+    spawnRuleZh: '第 3 波起 / 闯关第 2 章起',
+    spawnRuleEn: 'Wave 3+ / Stage Chapter 2+',
+    descZh: '手握暗紫法杖的变异萨满，周期性释放双色治疗脉冲与光链为周围丧尸大幅回血！',
+    descEn: 'Channels violet-green pulses & healing beams for nearby zombies!',
     tipZh: '超高威胁目标！务必第一时间切入或用轨道/闪电秒杀。',
     tipEn: 'Top priority target! Snipe or burst down immediately.',
     color: '#C084FC',
+    stats: { hp: 3, speed: 2, threat: 4 },
   },
   {
     kind: 'sniper',
@@ -403,23 +455,84 @@ export const ZOMBIE_CODEX: ZombieCodexEntry[] = [
     nameEn: 'Cyber Sniper',
     tagZh: '红线狙杀',
     tagEn: 'Laser Snipe',
-    descZh: '佩戴红外瞄具，远距离拉出 1.1 秒猩红激光瞄准线后瞬发超高速狙击弹！',
-    descEn: 'Locks onto you with a 1.1s red laser sight before firing!',
+    skillNameZh: '猩红激光锁定',
+    skillNameEn: 'Crimson Rail Snipe',
+    spawnRuleZh: '第 3 波起 / 闯关第 2 章起',
+    spawnRuleEn: 'Wave 3+ / Stage Chapter 2+',
+    descZh: '佩戴红外瞄具，远距离拉出 1.1 秒猩红激光瞄准线后瞬发超高速穿甲狙击束！',
+    descEn: 'Locks onto you with a 1.1s red laser sight before firing a high-speed rail bolt!',
     tipZh: '红线亮起时立刻侧向冲刺，轻松触发「极限闪避」反打！',
     tipEn: 'Dash sideways before the beam fires to trigger Perfect Dodge!',
     color: '#F43F5E',
+    stats: { hp: 2, speed: 2, threat: 4 },
+  },
+  {
+    kind: 'phantom',
+    nameZh: '暗影闪现刺客',
+    nameEn: 'Phantom Stalker',
+    tagZh: '瞬移突袭 · 新',
+    tagEn: 'Shadow Blink',
+    skillNameZh: '暗影裂隙闪现',
+    skillNameEn: 'Shadow Rift Blink',
+    spawnRuleZh: '无尽第 4 波起 / 困难第 2 波 / 闯关第 2 章起',
+    spawnRuleEn: 'Wave 4+ / Hard W2+ / Stage Ch.2+',
+    descZh: '双持紫晶光刃的虚空刺客，周期性发动「暗影闪现」留下紫色残影与电弧瞬间切近！',
+    descEn: 'Dual-clawed shadow assassin that blinks forward with violet afterimages!',
+    tipZh: '看到紫光闪现立刻反方向走位或开锯刃/力场护体！',
+    tipEn: 'React to the purple warp flash and keep saws/forcefield active!',
+    color: '#E879F9',
+    stats: { hp: 2, speed: 5, threat: 4 },
+  },
+  {
+    kind: 'cryo_mage',
+    nameZh: '极寒冰霜巫师',
+    nameEn: 'Cryo Weaver',
+    tagZh: '冰锥减速 · 新',
+    tagEn: 'Frost Zone',
+    skillNameZh: '极寒冰晶领域',
+    skillNameEn: 'Glacial Spike Nova',
+    spawnRuleZh: '无尽第 5 波起 / 困难第 3 波 / 闯关第 3 章',
+    spawnRuleEn: 'Wave 5+ / Hard W3+ / Stage Ch.3',
+    descZh: '头戴冰晶王冠的寒霜施法者，远程抛射冰晶魔球并爆裂成 3D 冰锥寒域，踏入会被减速冰冻！',
+    descEn: 'Casts crystalline frost orbs that erupt into jagged 3D ice-spike slow zones!',
+    tipZh: '不要被寒域与尸潮夹击，用冲刺快速脱离冰区并集火秒掉它！',
+    tipEn: 'Dash out of icy spike fields immediately and burst the mage down!',
+    color: '#38BDF8',
+    stats: { hp: 3, speed: 2, threat: 4 },
+  },
+  {
+    kind: 'pyro_juggernaut',
+    nameZh: '熔岩重装火魔',
+    nameEn: 'Magma Juggernaut',
+    tagZh: '熔岩火炮 · 新',
+    tagEn: 'Magma Mortar',
+    skillNameZh: '熔核迫击火雨',
+    skillNameEn: 'Molten Mortar Barrage',
+    spawnRuleZh: '无尽第 6 波起 / 噩梦第 4 波 / 闯关第 2 章',
+    spawnRuleEn: 'Wave 6+ / Nightmare W4+ / Stage Ch.2',
+    descZh: '背负双联熔岩炮管的重装火魔，高抛熔岩迫击炮弹，落地炸开持续灼烧的熔岩火海！',
+    descEn: 'Volcanic colossus that lobs arcing magma shells leaving blazing lava pools!',
+    tipZh: '躲开地面红色落点圈，拉扯风筝并用穿甲/黑洞武器破甲！',
+    tipEn: 'Evade red mortar circles and melt its armor with Pierce/Void guns!',
+    color: '#FB923C',
+    stats: { hp: 5, speed: 2, threat: 5 },
   },
   {
     kind: 'boss',
     nameZh: '尸潮机甲领主',
     nameEn: 'Mech Overlord',
-    tagZh: '7 技能 · 二阶段狂暴',
-    tagEn: '7 Skills · Phase 2',
+    tagZh: '7 技能 · 狂暴',
+    tagEn: '7 Skills · Boss',
+    skillNameZh: '核熔震地 · 螺旋弹幕 · 激光扫射',
+    skillNameEn: 'Slam · Spiral Barrage · Laser Sweep',
+    spawnRuleZh: '每 3 波首领战 / 闯关每关压轴',
+    spawnRuleEn: 'Every 3rd Wave / Every Stage Boss',
     descZh: '三章各具招牌技能（熔核火海 / 极寒冰暴 / 十字天基炮），半血进入狂暴二阶段！',
     descEn: 'Chapter-unique signature attacks & enraged Phase 2 at 50% HP!',
     tipZh: '留意红圈与激光预警，善用冲刺极限闪避与超级技能爆发。',
     tipEn: 'Watch telegraphs; chain Perfect Dodges & Ultimates in Phase 2.',
     color: '#FACC15',
+    stats: { hp: 5, speed: 4, threat: 5 },
   },
 ];
 

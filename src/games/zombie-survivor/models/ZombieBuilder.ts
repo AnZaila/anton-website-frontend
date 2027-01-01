@@ -12,6 +12,9 @@ export type ZombieKind =
   | 'bomber'
   | 'shaman'
   | 'sniper'
+  | 'cryo_mage'
+  | 'phantom'
+  | 'pyro_juggernaut'
   | 'boss';
 
 export type ZombieRig3D = {
@@ -65,6 +68,10 @@ const geoShamanStaff = new THREE.CylinderGeometry(0.05, 0.05, 1.45, 7);
 const geoShamanOrb = new THREE.OctahedronGeometry(0.22, 0);
 const geoSniperRifle = new THREE.BoxGeometry(0.11, 0.14, 1.18);
 const geoSniperOptic = new THREE.CylinderGeometry(0.09, 0.09, 0.2, 8);
+const geoCryoCrown = new THREE.ConeGeometry(0.11, 0.36, 6);
+const geoPhantomClaw = new THREE.ConeGeometry(0.075, 0.56, 5);
+const geoPhantomHalo = new THREE.RingGeometry(0.62, 0.78, 22);
+const geoPyroCore = new THREE.OctahedronGeometry(0.22, 0);
 const geoBurnAura = new THREE.ConeGeometry(0.52, 1.15, 7, 1, true);
 const geoFrostAura = new THREE.OctahedronGeometry(0.66, 0);
 const geoBrittleRing = new THREE.RingGeometry(0.58, 0.74, 18);
@@ -94,6 +101,11 @@ let sharedRiotSlitMat: THREE.MeshBasicMaterial | null = null;
 let sharedBombBarrelMat: THREE.MeshStandardMaterial | null = null;
 let sharedShamanOrbMat: THREE.MeshStandardMaterial | null = null;
 let sharedSniperOpticMat: THREE.MeshBasicMaterial | null = null;
+let sharedCryoCrystalMat: THREE.MeshStandardMaterial | null = null;
+let sharedPhantomClawMat: THREE.MeshStandardMaterial | null = null;
+let sharedPhantomHaloMat: THREE.MeshBasicMaterial | null = null;
+let sharedPyroMagmaMat: THREE.MeshStandardMaterial | null = null;
+let sharedPyroArmorMat: THREE.MeshStandardMaterial | null = null;
 let sharedBurnAuraMat: THREE.MeshBasicMaterial | null = null;
 let sharedFrostAuraMat: THREE.MeshBasicMaterial | null = null;
 let sharedBrittleRingMat: THREE.MeshBasicMaterial | null = null;
@@ -131,6 +143,9 @@ function getKindMats(kind: ZombieKind): SharedKindMats {
     bomber: '#B45309',
     shaman: '#7E22CE',
     sniper: '#334155',
+    cryo_mage: '#93C5FD',
+    phantom: '#312E81',
+    pyro_juggernaut: '#44403C',
     boss: '#475569',
   };
   const coatMap: Record<ZombieKind, string> = {
@@ -142,6 +157,9 @@ function getKindMats(kind: ZombieKind): SharedKindMats {
     bomber: '#9A3412',
     shaman: '#3B0764',
     sniper: '#0F172A',
+    cryo_mage: '#0C4A6E',
+    phantom: '#1E1B4B',
+    pyro_juggernaut: '#292524',
     boss: '#450A0A',
   };
   const pantsMap: Record<ZombieKind, string> = {
@@ -153,6 +171,9 @@ function getKindMats(kind: ZombieKind): SharedKindMats {
     bomber: '#431407',
     shaman: '#1E1B4B',
     sniper: '#18181B',
+    cryo_mage: '#082F49',
+    phantom: '#0F0B29',
+    pyro_juggernaut: '#1C1917',
     boss: '#18181B',
   };
 
@@ -183,6 +204,9 @@ const zombiePool: Record<ZombieKind, ZombieRig3D[]> = {
   bomber: [],
   shaman: [],
   sniper: [],
+  cryo_mage: [],
+  phantom: [],
+  pyro_juggernaut: [],
   boss: [],
 };
 
@@ -295,6 +319,9 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
     bomber: 1.04,
     shaman: 1.08,
     sniper: 1.0,
+    cryo_mage: 1.12,
+    phantom: 1.02,
+    pyro_juggernaut: 1.54,
     boss: 2.25,
   };
   root.scale.setScalar(scaleMap[kind]);
@@ -454,6 +481,92 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
     specialOrb = new THREE.Mesh(geoSniperOptic, sharedSniperOpticMat!);
     specialOrb.rotation.x = Math.PI / 2;
     specialOrb.position.set(0.14, 1.46, 0.3);
+    body.add(specialOrb);
+  } else if (kind === 'cryo_mage') {
+    if (!sharedCryoCrystalMat) {
+      sharedCryoCrystalMat = new THREE.MeshStandardMaterial({
+        color: '#E0F2FE',
+        emissive: '#38BDF8',
+        emissiveIntensity: 2.1,
+        metalness: 0.3,
+        roughness: 0.12,
+      });
+    }
+    // Ice Crown Spires atop head
+    for (const cx of [-0.18, 0, 0.18]) {
+      const spire = new THREE.Mesh(geoCryoCrown, sharedCryoCrystalMat!);
+      spire.position.set(cx, 1.78 + (cx === 0 ? 0.08 : 0), 0);
+      spire.rotation.z = -cx * 1.4;
+      body.add(spire);
+    }
+    // Glacial Staff + Floating Cryo Prism
+    const staff = new THREE.Mesh(geoShamanStaff, sharedCryoCrystalMat!);
+    staff.position.set(0.46, 1.08, 0.38);
+    staff.rotation.x = 0.22;
+    body.add(staff);
+    specialOrb = new THREE.Mesh(geoShamanOrb, sharedCryoCrystalMat!);
+    specialOrb.position.set(0.46, 1.9, 0.54);
+    body.add(specialOrb);
+  } else if (kind === 'phantom') {
+    if (!sharedPhantomClawMat) {
+      sharedPhantomClawMat = new THREE.MeshStandardMaterial({
+        color: '#F5D0FE',
+        emissive: '#C026D3',
+        emissiveIntensity: 2.3,
+        roughness: 0.15,
+      });
+      sharedPhantomHaloMat = new THREE.MeshBasicMaterial({
+        color: '#D946EF',
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+    }
+    // Twin Glowing Violet Shadow Claws
+    const lClaw = new THREE.Mesh(geoPhantomClaw, sharedPhantomClawMat!);
+    lClaw.rotation.x = Math.PI / 2;
+    lClaw.position.set(0, 0, 0.64);
+    leftArm.add(lClaw);
+    const rClaw = new THREE.Mesh(geoPhantomClaw, sharedPhantomClawMat!);
+    rClaw.rotation.x = Math.PI / 2;
+    rClaw.position.set(0, 0, 0.64);
+    rightArm.add(rClaw);
+    // Spectral Ground Ring
+    bossAuraRing = new THREE.Mesh(geoPhantomHalo, sharedPhantomHaloMat!);
+    bossAuraRing.rotation.x = -Math.PI / 2;
+    bossAuraRing.position.y = 0.05;
+    root.add(bossAuraRing);
+  } else if (kind === 'pyro_juggernaut') {
+    if (!sharedPyroMagmaMat) {
+      sharedPyroMagmaMat = new THREE.MeshStandardMaterial({
+        color: '#FEF08A',
+        emissive: '#F97316',
+        emissiveIntensity: 2.35,
+        roughness: 0.2,
+      });
+      sharedPyroArmorMat = new THREE.MeshStandardMaterial({
+        color: '#1C1917',
+        metalness: 0.72,
+        roughness: 0.38,
+      });
+    }
+    // Heavy Volcanic Shoulder Pauldrons + Twin Magma Mortar Vents + Glowing Furnace Core!
+    for (const sx of [-1, 1]) {
+      const pad = new THREE.Mesh(geoBrutePad, sharedPyroArmorMat!);
+      pad.position.set(sx * 0.48, 1.14, 0);
+      body.add(pad);
+      const vent = new THREE.Mesh(geoBossMortarTube, sharedPyroArmorMat!);
+      vent.position.set(sx * 0.34, 1.46, -0.24);
+      vent.rotation.x = -0.4;
+      vent.rotation.z = -sx * 0.16;
+      body.add(vent);
+      const glowTip = new THREE.Mesh(geoBossEmitter, sharedPyroMagmaMat!);
+      glowTip.position.set(sx * 0.38, 1.66, -0.34);
+      body.add(glowTip);
+    }
+    specialOrb = new THREE.Mesh(geoPyroCore, sharedPyroMagmaMat!);
+    specialOrb.position.set(0, 0.88, 0.24);
     body.add(specialOrb);
   } else if (kind === 'brute') {
     if (!sharedBruteArmorMat) {

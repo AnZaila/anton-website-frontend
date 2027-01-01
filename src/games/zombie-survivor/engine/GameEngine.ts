@@ -108,6 +108,9 @@ const ZOMBIE_KINDS: ZombieKind[] = [
   'bomber',
   'shaman',
   'sniper',
+  'cryo_mage',
+  'phantom',
+  'pyro_juggernaut',
   'boss',
 ];
 const BOSS_NAMES = ['重装屠夫', '激光暴君', '炮火巨兽'];
@@ -214,6 +217,8 @@ type EnemyProjectile = {
   damage: number;
   r: number;
   life: number;
+  kind: 'acid' | 'frost' | 'sniper' | 'boss';
+  trailTick: number;
   mesh: THREE.Mesh;
 };
 
@@ -391,7 +396,16 @@ export type CoopNetPacket =
   | { t: 'barrel_boom'; id: number; kind?: 'fuel' | 'emp' | 'cryo'; x: number; z: number }
   | {
       t: 'enemy_fx';
-      k: 'sniper_lock' | 'shaman_heal' | 'boss_slam' | 'shrine_spawn' | 'shrine_claim' | 'wave_event';
+      k:
+        | 'sniper_lock'
+        | 'shaman_heal'
+        | 'boss_slam'
+        | 'shrine_spawn'
+        | 'shrine_claim'
+        | 'wave_event'
+        | 'acid_pool'
+        | 'frost_pool'
+        | 'phantom_blink';
       x?: number;
       z?: number;
       x1?: number;
@@ -566,7 +580,9 @@ const geoAcidOrb = new THREE.SphereGeometry(0.27, 8, 8);
 const geoMortarRing = new THREE.RingGeometry(2.35, 2.6, 28);
 const geoMortarFill = new THREE.CircleGeometry(2.5, 28);
 const geoMortarShell = new THREE.SphereGeometry(0.32, 8, 8);
-const matAcidOrb = new THREE.MeshBasicMaterial({ color: '#A3E635' });
+const matAcidOrb = new THREE.MeshBasicMaterial({ color: '#84CC16' });
+const matFrostOrb = new THREE.MeshBasicMaterial({ color: '#38BDF8' });
+const matSniperOrb = new THREE.MeshBasicMaterial({ color: '#F43F5E' });
 const matBossOrb = new THREE.MeshBasicMaterial({ color: '#FB923C' });
 const matMortarShell = new THREE.MeshBasicMaterial({ color: '#FDE047' });
 const matMortarRing = new THREE.MeshBasicMaterial({
@@ -839,6 +855,8 @@ export class ZombieGameEngine3D {
   private orbitalCd = 3.0;
   private shieldActive = false;
   private shieldCd = 0;
+  private playerChillTimer = 0;
+  private playerHazardTick = 0;
   private dashCd = 0;
   private readonly dashMaxCd = 3.2;
   private dashTimer = 0;
@@ -1432,16 +1450,37 @@ export class ZombieGameEngine3D {
     else this.scene.remove(mesh);
   }
 
-  private spawnEnemyProjectile(x: number, z: number, vx: number, vz: number, damage: number, isBoss = false) {
+  private spawnEnemyProjectile(
+    x: number,
+    z: number,
+    vx: number,
+    vz: number,
+    damage: number,
+    isBossOrKind: boolean | 'acid' | 'frost' | 'sniper' | 'boss' = false,
+  ) {
     if (this.enemyBullets.length >= 42) return;
-    const mat = isBoss ? matBossOrb : matAcidOrb;
+    const kind: 'acid' | 'frost' | 'sniper' | 'boss' =
+      typeof isBossOrKind === 'string' ? isBossOrKind : isBossOrKind ? 'boss' : 'acid';
+    const mat =
+      kind === 'boss' ? matBossOrb : kind === 'frost' ? matFrostOrb : kind === 'sniper' ? matSniperOrb : matAcidOrb;
     const mesh = this.enemyOrbPool.pop() ?? new THREE.Mesh(geoAcidOrb, mat);
     mesh.material = mat;
-    mesh.scale.setScalar(isBoss ? 1.35 : 1.0);
+    mesh.scale.setScalar(kind === 'boss' ? 1.35 : kind === 'frost' ? 1.22 : kind === 'sniper' ? 0.92 : 1.12);
     mesh.position.set(x, 1.05, z);
     mesh.visible = true;
     if (!mesh.parent) this.scene.add(mesh);
-    this.enemyBullets.push({ x, z, vx, vz, damage, r: isBoss ? 0.46 : 0.34, life: 3.4, mesh });
+    this.enemyBullets.push({
+      x,
+      z,
+      vx,
+      vz,
+      damage,
+      r: kind === 'boss' ? 0.46 : kind === 'frost' ? 0.4 : 0.34,
+      life: kind === 'sniper' ? 1.8 : 3.0,
+      kind,
+      trailTick: 0.03,
+      mesh,
+    });
   }
 
   private releaseEnemyProjectile(ep: EnemyProjectile) {
@@ -2217,6 +2256,9 @@ export class ZombieGameEngine3D {
       bomber: { speed: 5.1, dmg: 26, xp: 20, gold: 0.2 },
       shaman: { speed: 2.95, dmg: 15, xp: 26, gold: 0.26 },
       sniper: { speed: 3.0, dmg: 28, xp: 24, gold: 0.24 },
+      cryo_mage: { speed: 2.9, dmg: 18, xp: 28, gold: 0.26 },
+      phantom: { speed: 5.4, dmg: 22, xp: 26, gold: 0.24 },
+      pyro_juggernaut: { speed: 2.55, dmg: 28, xp: 36, gold: 0.34 },
       boss: { speed: 3.85, dmg: 36, xp: 100, gold: 1 },
     };
 
@@ -3065,6 +3107,9 @@ export class ZombieGameEngine3D {
             bomber: 0.72,
             shaman: 0.72,
             sniper: 0.66,
+            cryo_mage: 0.72,
+            phantom: 0.62,
+            pyro_juggernaut: 1.08,
             boss: 1.55,
           };
           const dmgMap: Record<ZombieKind, number> = {
@@ -3076,6 +3121,9 @@ export class ZombieGameEngine3D {
             bomber: 26,
             shaman: 15,
             sniper: 28,
+            cryo_mage: 18,
+            phantom: 22,
+            pyro_juggernaut: 28,
             boss: 36,
           };
           const diffSpec = DIFFICULTY_MAP[this.difficulty];
@@ -3215,6 +3263,13 @@ export class ZombieGameEngine3D {
       } else if (pkt.k === 'boss_slam') {
         this.vfx.spawnShockwave(x, z, 9.0, '#EF4444', 0.6);
         playLaserCharge();
+      } else if (pkt.k === 'acid_pool') {
+        this.vfx.spawnAcidPool(x, z, 2.4, 4.0, 12);
+      } else if (pkt.k === 'frost_pool') {
+        this.vfx.spawnFrostPool(x, z, 2.6, 3.6, 10);
+        playCryoShatter();
+      } else if (pkt.k === 'phantom_blink') {
+        this.vfx.spawnShadowBlink(x, z, pkt.x1 ?? x, pkt.z1 ?? z, Math.atan2((pkt.x1 ?? x) - x, (pkt.z1 ?? z) - z));
       } else if (pkt.k === 'shrine_spawn') {
         this.shrineState = {
           active: true,
@@ -4083,15 +4138,41 @@ export class ZombieGameEngine3D {
       kind === 'boss' ? 2.4 : kind === 'brute' ? 1.45 : 0.92,
       kind === 'bloater' ? '#4D7C0F' : '#450A0A',
     );
-    this.vfx.spawnBurst(x, 1.0, z, kind === 'bloater' ? '#A3E635' : '#DC2626', kind === 'boss' ? 30 : 10, 8.8, 1.15);
+    this.vfx.spawnBurst(
+      x,
+      1.0,
+      z,
+      kind === 'bloater'
+        ? '#84CC16'
+        : kind === 'cryo_mage'
+          ? '#38BDF8'
+          : kind === 'phantom'
+            ? '#E879F9'
+            : kind === 'pyro_juggernaut'
+              ? '#F97316'
+              : '#DC2626',
+      kind === 'boss' ? 30 : 10,
+      8.8,
+      1.15,
+    );
     playZombieDeath(kind);
     if (kind === 'bloater') {
-      this.vfx.spawnShockwave(x, z, 3.8, '#A3E635', 0.34);
+      const acidDps = Math.round(11 * DIFFICULTY_MAP[this.difficulty].dmgMult);
+      this.vfx.spawnAcidPool(x, z, 2.65, 4.0, acidDps);
       playExplosionSound();
-      if (!this.downed && Math.hypot(this.px - x, this.pz - z) < 3.6) {
-        const blastDmg = Math.round(18 * DIFFICULTY_MAP[this.difficulty].dmgMult);
+      if (!this.downed && Math.hypot(this.px - x, this.pz - z) < 3.4) {
+        const blastDmg = Math.round(16 * DIFFICULTY_MAP[this.difficulty].dmgMult);
         this.applySelfDamage(blastDmg);
       }
+    } else if (kind === 'cryo_mage') {
+      const frostDps = Math.round(9 * DIFFICULTY_MAP[this.difficulty].dmgMult);
+      this.vfx.spawnFrostPool(x, z, 2.8, 3.4, frostDps);
+      playCryoShatter();
+    } else if (kind === 'pyro_juggernaut') {
+      this.vfx.spawnCinematicExplosion(x, z, 4.4, '#F97316');
+      this.vfx.spawnFirePool(x, z, 2.8, 0, 3.4, Math.round(14 * DIFFICULTY_MAP[this.difficulty].dmgMult));
+      this.addShake(0.45);
+      playExplosionSound();
     } else if (kind === 'bomber') {
       // Volatile Bomber chain-explodes violently — damaging BOTH nearby zombies (tactical chain-clear!) & point-blank players!
       this.vfx.spawnCinematicExplosion(x, z, 5.4, '#F97316');
@@ -4209,12 +4290,21 @@ export class ZombieGameEngine3D {
         if (dot < -0.22) {
           shieldMult = 0.25;
           blockedFront = true;
+          this.vfx.spawnBurst(z.x + fwdX * 0.65, 1.1, z.z + fwdZ * 0.65, '#38BDF8', 5, 5.8, 0.72);
         }
       }
     }
 
     const activeSp = this.getActiveStarPower();
-    const isElite = z.kind === 'boss' || z.kind === 'brute' || z.kind === 'shielder' || z.kind === 'shaman' || z.kind === 'sniper';
+    const isElite =
+      z.kind === 'boss' ||
+      z.kind === 'brute' ||
+      z.kind === 'shielder' ||
+      z.kind === 'shaman' ||
+      z.kind === 'sniper' ||
+      z.kind === 'cryo_mage' ||
+      z.kind === 'phantom' ||
+      z.kind === 'pyro_juggernaut';
     const eliteBonus = activeSp === 'agent_pierce' && isElite ? 1.15 : 1;
     const brittle = z.slowTimer > 0 ? z.brittleMult : 1;
     const critMult = 2 + (this.meta.metaLevels.crit_dmg ?? 0) * 0.14;
@@ -4235,11 +4325,11 @@ export class ZombieGameEngine3D {
     const baseKb =
       z.kind === 'boss'
         ? 0.05
-        : z.kind === 'brute' || z.kind === 'shielder'
+        : z.kind === 'brute' || z.kind === 'shielder' || z.kind === 'pyro_juggernaut'
           ? 0.16
-          : z.kind === 'bloater'
+          : z.kind === 'bloater' || z.kind === 'cryo_mage'
             ? 0.28
-            : z.kind === 'runner' || z.kind === 'bomber'
+            : z.kind === 'runner' || z.kind === 'bomber' || z.kind === 'phantom'
               ? 0.36
               : 0.55;
     const kbMult = baseKb * diffKb;
@@ -4464,19 +4554,41 @@ export class ZombieGameEngine3D {
     let kind: ZombieKind = forceKind ?? 'walker';
     if (!forceKind) {
       const r = Math.random();
+      const stageChapter = this.gameMode === 'stage' ? stageIndexToCoord(this.stageIndex).chapter : 0;
       const eliteMult = this.activeContracts.includes('elite_swarm') ? 1.75 : 1.0;
       const allowBloater = this.wave >= 2 || this.difficulty !== 'normal' || this.activeContracts.includes('elite_swarm');
       const allowBrute = this.wave >= 2 || this.difficulty === 'nightmare' || this.activeContracts.includes('elite_swarm');
       const allowSpecials = this.wave >= 2 || (this.gameMode === 'stage' && this.stageIndex >= 2) || this.difficulty !== 'normal';
+      const allowSupport = this.wave >= 3 || stageChapter >= 2 || this.difficulty === 'nightmare';
+      const allowPhantom =
+        stageChapter >= 2 ||
+        (this.gameMode === 'endless' && this.wave >= 4) ||
+        (this.difficulty !== 'normal' && this.wave >= 2);
+      const allowCryo =
+        stageChapter === 3 ||
+        (this.gameMode === 'endless' && this.wave >= 5) ||
+        (this.difficulty !== 'normal' && this.wave >= 3);
+      const allowPyro =
+        stageChapter === 2 ||
+        (this.gameMode === 'endless' && this.wave >= 6) ||
+        (this.difficulty === 'nightmare' && this.wave >= 4);
       const allowRunner = this.wave >= 2 || this.difficulty !== 'normal' || this.elapsedSec > 10;
 
-      if (allowSpecials && r < 0.065 * eliteMult) kind = 'shielder';
-      else if (allowSpecials && r < 0.125 * eliteMult) kind = 'bomber';
-      else if (allowSpecials && this.wave >= 3 && r < 0.175 * eliteMult) kind = 'shaman';
-      else if (allowSpecials && this.wave >= 3 && r < 0.225 * eliteMult) kind = 'sniper';
-      else if (allowBloater && r < 0.34 * eliteMult) kind = 'bloater';
-      else if (allowBrute && r < 0.46 * eliteMult) kind = 'brute';
-      else if (allowRunner && r < (this.difficulty === 'nightmare' ? 0.78 : 0.64)) kind = 'runner';
+      // Chapter-themed weighted roster + difficulty/wave gating!
+      const cryoBias = stageChapter === 3 ? 0.11 : 0.055;
+      const pyroBias = stageChapter === 2 ? 0.1 : 0.05;
+      const phantomBias = stageChapter >= 2 ? 0.08 : 0.055;
+
+      if (allowPyro && r < pyroBias * eliteMult) kind = 'pyro_juggernaut';
+      else if (allowCryo && r < (pyroBias + cryoBias) * eliteMult) kind = 'cryo_mage';
+      else if (allowPhantom && r < (pyroBias + cryoBias + phantomBias) * eliteMult) kind = 'phantom';
+      else if (allowSpecials && r < 0.24 * eliteMult) kind = 'shielder';
+      else if (allowSpecials && r < 0.3 * eliteMult) kind = 'bomber';
+      else if (allowSupport && r < 0.35 * eliteMult) kind = 'shaman';
+      else if (allowSupport && r < 0.4 * eliteMult) kind = 'sniper';
+      else if (allowBloater && r < 0.51 * eliteMult) kind = 'bloater';
+      else if (allowBrute && r < 0.6 * eliteMult) kind = 'brute';
+      else if (allowRunner && r < (this.difficulty === 'nightmare' ? 0.84 : 0.72)) kind = 'runner';
       else kind = 'walker';
     }
 
@@ -4489,6 +4601,9 @@ export class ZombieGameEngine3D {
       bomber: { r: 0.72, hp: 78, speed: 5.15, dmg: 26, xp: 20, gold: 0.2 },
       shaman: { r: 0.72, hp: 145, speed: 2.95, dmg: 15, xp: 26, gold: 0.26 },
       sniper: { r: 0.66, hp: 110, speed: 3.0, dmg: 28, xp: 24, gold: 0.24 },
+      cryo_mage: { r: 0.72, hp: 155, speed: 2.9, dmg: 18, xp: 28, gold: 0.26 },
+      phantom: { r: 0.62, hp: 115, speed: 5.4, dmg: 22, xp: 26, gold: 0.24 },
+      pyro_juggernaut: { r: 1.08, hp: 360, speed: 2.55, dmg: 28, xp: 36, gold: 0.34 },
       boss: { r: 1.55, hp: 4200, speed: 3.9, dmg: 36, xp: 100, gold: 1 },
     };
     const cfg = cfgMap[kind];
@@ -4657,6 +4772,41 @@ export class ZombieGameEngine3D {
 
     // 1. Player Movement & Active Tactical Dash (disabled while downed in co-op)
     this.dashCd = Math.max(0, this.dashCd - dt);
+    this.playerChillTimer = Math.max(0, this.playerChillTimer - dt);
+    this.playerHazardTick = Math.max(0, this.playerHazardTick - dt);
+
+    // Check enemy ground hazards (bubbling green Acid Pools, Cryo Spike Zones, Magma Fire Pools)
+    let hazardSlowMult = this.playerChillTimer > 0 ? 0.74 : 1;
+    if (!this.downed && this.dashTimer <= 0) {
+      let hazardHitDmg = 0;
+      let hazardTint = '';
+      for (const ac of this.vfx.acidPools) {
+        if (ac.enemyDps > 0 && Math.hypot(this.px - ac.x, this.pz - ac.z) <= ac.r + 0.35) {
+          hazardSlowMult = Math.min(hazardSlowMult, 0.84);
+          hazardHitDmg = Math.max(hazardHitDmg, Math.round(ac.enemyDps * 0.48));
+          hazardTint = '#84CC16';
+        }
+      }
+      for (const fr of this.vfx.frostPools) {
+        if ((fr.enemyDps ?? 0) > 0 && Math.hypot(this.px - fr.x, this.pz - fr.z) <= fr.r + 0.35) {
+          hazardSlowMult = Math.min(hazardSlowMult, 0.72);
+          this.playerChillTimer = Math.max(this.playerChillTimer, 0.6);
+          hazardHitDmg = Math.max(hazardHitDmg, Math.round((fr.enemyDps ?? 0) * 0.45));
+          hazardTint = '#38BDF8';
+        }
+      }
+      for (const fp of this.vfx.firePools) {
+        if ((fp.enemyDps ?? 0) > 0 && Math.hypot(this.px - fp.x, this.pz - fp.z) <= fp.r + 0.35) {
+          hazardHitDmg = Math.max(hazardHitDmg, Math.round((fp.enemyDps ?? 0) * 0.5));
+          hazardTint = '#F97316';
+        }
+      }
+      if (hazardHitDmg > 0 && this.playerHazardTick <= 0) {
+        this.playerHazardTick = 0.5;
+        this.vfx.spawnBurst(this.px, 0.55, this.pz, hazardTint, 4, 3.8, 0.72);
+        this.applySelfDamage(hazardHitDmg);
+      }
+    }
 
     // Tick staggered Ultimate sequences & active Ultimate buff duration
     for (let i = this.ultTasks.length - 1; i >= 0; i -= 1) {
@@ -4717,7 +4867,7 @@ export class ZombieGameEngine3D {
       }
       this.vfx.spawnBurst(this.px, 0.85, this.pz, '#38BDF8', 2, 2.5, 0.72);
     } else if (mLen > 0.01) {
-      const spd = 8.4 * speedMult;
+      const spd = 8.4 * speedMult * hazardSlowMult;
       const [nx, nz] = this.pushOutOfObstacles(this.px + (mx / mLen) * spd * dt, this.pz + (mz / mLen) * spd * dt, 0.65);
       this.px = nx;
       this.pz = nz;
@@ -6113,7 +6263,7 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // 6b. Enemy Ranged Acid / Boss Projectiles (punishes standing still!)
+    // 6b. Enemy Ranged Acid / Frost / Sniper / Boss Projectiles (punishes standing still!)
     for (let i = this.enemyBullets.length - 1; i >= 0; i -= 1) {
       const ep = this.enemyBullets[i];
       ep.x += ep.vx * dt;
@@ -6121,18 +6271,42 @@ export class ZombieGameEngine3D {
       ep.life -= dt;
       ep.mesh.position.x = ep.x;
       ep.mesh.position.z = ep.z;
+      ep.trailTick -= dt;
+      if (ep.trailTick <= 0) {
+        ep.trailTick = ep.kind === 'acid' ? 0.055 : ep.kind === 'frost' ? 0.065 : 0.09;
+        const tCol =
+          ep.kind === 'acid' ? '#84CC16' : ep.kind === 'frost' ? '#7DD3FC' : ep.kind === 'sniper' ? '#F43F5E' : '#FB923C';
+        this.vfx.spawnBurst(ep.x, 0.95, ep.z, tCol, 1, 1.8, 0.55);
+      }
 
       let rm = ep.life <= 0 || Math.abs(ep.x) > ARENA_HALF || Math.abs(ep.z) > ARENA_HALF;
+      let hitTarget = false;
       if (!rm && this.hitsObstacle(ep.x, ep.z, ep.r * 0.55)) {
-        this.vfx.spawnBurst(ep.x, 1.0, ep.z, '#A3E635', 5, 4.8, 0.75);
         rm = true;
       }
       if (!rm && !this.downed && Math.hypot(this.px - ep.x, this.pz - ep.z) <= ep.r + 0.6) {
-        this.vfx.spawnBurst(ep.x, 1.0, ep.z, '#A3E635', 6, 6, 0.9);
         this.applySelfDamage(ep.damage);
+        if (ep.kind === 'frost') this.playerChillTimer = Math.max(this.playerChillTimer, 1.8);
+        hitTarget = true;
         rm = true;
       }
       if (rm) {
+        if (ep.kind === 'acid') {
+          const acidDps = Math.round(10 * DIFFICULTY_MAP[this.difficulty].dmgMult);
+          this.vfx.spawnAcidPool(ep.x, ep.z, 2.25, 4.0, acidDps);
+          if (this.coop?.isHost) {
+            this.callbacks.onCoopSend?.({ t: 'enemy_fx', k: 'acid_pool', x: Math.round(ep.x * 10) / 10, z: Math.round(ep.z * 10) / 10 }, 'relay');
+          }
+        } else if (ep.kind === 'frost') {
+          const frostDps = Math.round(9 * DIFFICULTY_MAP[this.difficulty].dmgMult);
+          this.vfx.spawnFrostPool(ep.x, ep.z, 2.55, 3.6, frostDps);
+          playCryoShatter();
+          if (this.coop?.isHost) {
+            this.callbacks.onCoopSend?.({ t: 'enemy_fx', k: 'frost_pool', x: Math.round(ep.x * 10) / 10, z: Math.round(ep.z * 10) / 10 }, 'relay');
+          }
+        } else if (hitTarget || ep.life > 0) {
+          this.vfx.spawnBurst(ep.x, 1.0, ep.z, ep.kind === 'sniper' ? '#F43F5E' : '#FB923C', 6, 6, 0.9);
+        }
         this.releaseEnemyProjectile(ep);
         this.enemyBullets.splice(i, 1);
       }
@@ -6166,7 +6340,7 @@ export class ZombieGameEngine3D {
       }
       if (mz.life <= 0) {
         this.vfx.spawnCinematicExplosion(mz.x, mz.z, mz.r * 1.35, '#F97316');
-        this.vfx.spawnFirePool(mz.x, mz.z, 1.85, 0, 2.4);
+        this.vfx.spawnFirePool(mz.x, mz.z, 2.0, 0, 2.8, Math.round(12 * DIFFICULTY_MAP[this.difficulty].dmgMult));
         this.addShake(0.38);
         playExplosionSound();
         if (!this.downed && Math.hypot(this.px - mz.x, this.pz - mz.z) <= mz.r) {
@@ -6524,10 +6698,69 @@ export class ZombieGameEngine3D {
           }
         } else if (z.kind === 'bloater') {
           z.spitCd -= dt;
-          if (z.spitCd <= 0 && dist < 16 && dist > 3.5) {
+          if (z.spitCd <= 0 && dist < 16 && dist > 3.2) {
             z.spitCd = this.difficulty === 'nightmare' ? 2.4 : this.difficulty === 'hard' ? 3.1 : 3.9;
-            const pSpd = 9.2 * diffSpec.speedMult;
-            this.spawnEnemyProjectile(z.x, z.z, (dx / dist) * pSpd, (dz / dist) * pSpd, Math.round(z.damage * 0.8), false);
+            const pSpd = 9.4 * diffSpec.speedMult;
+            this.vfx.spawnBurst(z.x, 1.25, z.z, '#84CC16', 7, 5.2, 0.85);
+            this.spawnEnemyProjectile(z.x, z.z, (dx / dist) * pSpd, (dz / dist) * pSpd, Math.round(z.damage * 0.8), 'acid');
+          }
+        } else if (z.kind === 'brute') {
+          z.spitCd -= dt;
+          if (z.spitCd <= 0 && dist < 3.6) {
+            z.spitCd = 4.2;
+            this.vfx.spawnShockwave(z.x, z.z, 3.8, '#818CF8', 0.36);
+            this.vfx.spawnBurst(z.x, 0.4, z.z, '#CBD5E1', 8, 5.5, 0.85);
+            if (!this.downed && dist < 3.4) {
+              this.applySelfDamage(Math.round(z.damage * 0.75));
+              this.addShake(0.28);
+            }
+          }
+        } else if (z.kind === 'cryo_mage') {
+          // Cryo Weaver: keeps mid-range & launches crystalline Frost Orbs that erupt into 3D Ice Spike Slow Zones!
+          if (dist < 11.5) spd *= 0.28;
+          z.spitCd -= dt;
+          if (z.spitCd <= 0 && dist < 17.5 && dist > 3.2) {
+            z.spitCd = this.difficulty === 'nightmare' ? 3.0 : this.difficulty === 'hard' ? 3.8 : 4.6;
+            const pSpd = 10.6 * diffSpec.speedMult;
+            this.vfx.spawnBurst(z.x, 1.7, z.z, '#7DD3FC', 8, 5.8, 0.9);
+            this.spawnEnemyProjectile(z.x, z.z, (dx / dist) * pSpd, (dz / dist) * pSpd, Math.round(z.damage * 0.85), 'frost');
+          }
+        } else if (z.kind === 'phantom') {
+          // Phantom Stalker: Shadow Blink teleport with glowing violet afterimage & rift beam!
+          z.spitCd -= dt;
+          if (z.spitCd <= 0 && dist > 5.0 && dist < 15.5) {
+            z.spitCd = this.difficulty === 'nightmare' ? 2.8 : 3.6;
+            const blinkDist = Math.min(5.6, dist - 2.2);
+            const flankAngle = Math.atan2(dz, dx) + (Math.random() < 0.5 ? 0.35 : -0.35);
+            const [bx, bz] = this.pushOutOfObstacles(z.x + Math.cos(flankAngle) * blinkDist, z.z + Math.sin(flankAngle) * blinkDist, z.r);
+            this.vfx.spawnShadowBlink(z.x, z.z, bx, bz, z.yaw);
+            if (this.coop?.isHost) {
+              this.callbacks.onCoopSend?.(
+                {
+                  t: 'enemy_fx',
+                  k: 'phantom_blink',
+                  x: Math.round(z.x * 10) / 10,
+                  z: Math.round(z.z * 10) / 10,
+                  x1: Math.round(bx * 10) / 10,
+                  z1: Math.round(bz * 10) / 10,
+                },
+                'relay',
+              );
+            }
+            z.x = bx;
+            z.z = bz;
+          }
+        } else if (z.kind === 'pyro_juggernaut') {
+          // Magma Juggernaut: lobs arcing molten mortar shells that leave blazing enemy lava pools!
+          if (dist < 8.5) spd *= 0.45;
+          z.spitCd -= dt;
+          if (z.spitCd <= 0 && dist < 17.5 && dist > 3.5) {
+            z.spitCd = this.difficulty === 'nightmare' ? 3.8 : 4.8;
+            playMortarLaunch();
+            this.vfx.spawnBurst(z.x, 2.2, z.z, '#FB923C', 9, 6.2, 0.95);
+            const mxPos = Math.max(-ARENA_HALF + 3, Math.min(ARENA_HALF - 3, tx + (Math.random() - 0.5) * 2.4));
+            const mzPos = Math.max(-ARENA_HALF + 3, Math.min(ARENA_HALF - 3, tz + (Math.random() - 0.5) * 2.4));
+            this.spawnMortarZone(z.x, z.z, mxPos, mzPos, Math.round(z.damage * 0.85));
           }
         } else if (z.kind === 'bomber') {
           // Volatile Bomber: self-detonates if rushing point-blank!
@@ -6539,27 +6772,33 @@ export class ZombieGameEngine3D {
             continue;
           }
         } else if (z.kind === 'shaman') {
-          // Blood Shaman: keeps mid-range & channels green-violet healing pulse for nearby horde!
+          // Blood Shaman: keeps mid-range & channels green-violet healing pulse + tether beams for nearby horde!
           if (dist < 9.5) spd *= 0.25;
           z.shamanHealCd = (z.shamanHealCd ?? 2.8) - dt;
           if (z.shamanHealCd <= 0 && dist < 19) {
             z.shamanHealCd = this.difficulty === 'nightmare' ? 3.6 : 4.8;
             this.vfx.spawnShockwave(z.x, z.z, 7.6, '#A855F7', 0.48);
             this.vfx.spawnShockwave(z.x, z.z, 6.2, '#4ADE80', 0.42);
+            this.vfx.spawnBurst(z.x, 1.8, z.z, '#4ADE80', 9, 5.2, 0.88);
             playShamanHealSound();
             if (this.coop?.isHost) {
               this.callbacks.onCoopSend?.({ t: 'enemy_fx', k: 'shaman_heal', x: Math.round(z.x * 10) / 10, z: Math.round(z.z * 10) / 10 }, 'relay');
             }
+            let beamCount = 0;
             for (const oz of this.zombies) {
               if (oz.hp <= 0 || oz.id === z.id) continue;
               if (Math.hypot(oz.x - z.x, oz.z - z.z) <= 7.6) {
                 const heal = Math.round(oz.maxHp * (oz.kind === 'boss' ? 0.04 : 0.2));
                 oz.hp = Math.min(oz.maxHp, oz.hp + heal);
+                if (beamCount < 5) {
+                  this.vfx.spawnBeam(z.x, 1.75, z.z, oz.x, 1.0, oz.z, '#4ADE80', false, 0.34);
+                  beamCount += 1;
+                }
               }
             }
           }
         } else if (z.kind === 'sniper') {
-          // Cyber Sniper: stops at range, draws 1.15s crimson lock-on laser, then fires high-speed bolt!
+          // Cyber Sniper: stops at range, draws 1.15s crimson lock-on laser, then fires high-speed rail bolt + crimson beam!
           if ((z.sniperAimTimer ?? 0) > 0) {
             spd *= 0.05;
             z.sniperAimTimer = (z.sniperAimTimer ?? 0) - dt;
@@ -6571,9 +6810,12 @@ export class ZombieGameEngine3D {
               const sdx = (z.sniperTargetX ?? tx) - z.x;
               const sdz = (z.sniperTargetZ ?? tz) - z.z;
               const sd = Math.hypot(sdx, sdz) || 1;
+              const ux = sdx / sd;
+              const uz = sdz / sd;
               const pSpd = 23.5 * diffSpec.speedMult;
-              this.spawnEnemyProjectile(z.x, z.z, (sdx / sd) * pSpd, (sdz / sd) * pSpd, Math.round(z.damage * 1.15), true);
-              this.vfx.spawnBurst(z.x, 1.25, z.z, '#F43F5E', 8, 8, 0.85);
+              this.spawnEnemyProjectile(z.x, z.z, ux * pSpd, uz * pSpd, Math.round(z.damage * 1.15), 'sniper');
+              this.vfx.spawnBeam(z.x, 1.25, z.z, z.x + ux * 18, 1.1, z.z + uz * 18, '#F43F5E', true, 0.2);
+              this.vfx.spawnBurst(z.x, 1.25, z.z, '#F43F5E', 10, 8.5, 0.9);
               playLaserFire();
             }
           } else {
@@ -7172,8 +7414,8 @@ export class ZombieGameEngine3D {
     // 3. Zombie Health Bars + Offscreen Boss Edge Indicator
     for (const z of this.zombies) {
       if (z.hp <= 0) continue;
-      if (z.kind !== 'boss' && z.kind !== 'brute' && z.hp >= z.maxHp) continue;
-      const barY = z.kind === 'boss' ? 4.4 : z.kind === 'brute' ? 2.8 : 2.1;
+      if (z.kind !== 'boss' && z.kind !== 'brute' && z.kind !== 'pyro_juggernaut' && z.hp >= z.maxHp) continue;
+      const barY = z.kind === 'boss' ? 4.4 : z.kind === 'brute' || z.kind === 'pyro_juggernaut' ? 2.85 : 2.1;
       const [sx, sy, vis] = project(z.x, barY, z.z);
       if (vis && sx >= -20 && sx <= w + 20 && sy >= -20 && sy <= h + 20) {
         const bw = z.kind === 'boss' ? (isNarrowView ? 66 : 78) : z.kind === 'brute' ? (isNarrowView ? 34 : 42) : (isNarrowView ? 22 : 28);

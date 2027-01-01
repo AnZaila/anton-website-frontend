@@ -81,6 +81,7 @@ export type FirePool3D = {
   z: number;
   r: number;
   dps: number;
+  enemyDps?: number;
   life: number;
   maxLife: number;
   group: THREE.Group;
@@ -91,10 +92,23 @@ export type FrostPool3D = {
   x: number;
   z: number;
   r: number;
+  enemyDps?: number;
   life: number;
   maxLife: number;
   group: THREE.Group;
   mistTick: number;
+};
+
+export type AcidPool3D = {
+  x: number;
+  z: number;
+  r: number;
+  enemyDps: number;
+  life: number;
+  maxLife: number;
+  group: THREE.Group;
+  bubbles: { mesh: THREE.Mesh; phase: number; baseX: number; baseZ: number }[];
+  fumeTick: number;
 };
 
 type ThrownProj3D = {
@@ -137,6 +151,8 @@ const geoMagnet = new THREE.TorusGeometry(0.34, 0.11, 7, 14, Math.PI);
 const geoChest = new THREE.BoxGeometry(1.05, 0.72, 0.74);
 const geoChestLatch = new THREE.BoxGeometry(0.24, 0.24, 0.78);
 const geoIceSpike = new THREE.ConeGeometry(0.22, 0.95, 5);
+const geoAcidBubble = new THREE.SphereGeometry(0.16, 8, 8);
+const geoAcidRim = new THREE.RingGeometry(0.76, 1.0, 26);
 const geoThrownBottle = new THREE.CylinderGeometry(0.11, 0.15, 0.44, 8);
 const geoThrownCap = new THREE.SphereGeometry(0.14, 7, 7);
 
@@ -162,12 +178,29 @@ const matMolotovGlass = new THREE.MeshStandardMaterial({ color: '#F97316', emiss
 const matMolotovWick = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
 const matCryoCanister = new THREE.MeshStandardMaterial({ color: '#38BDF8', emissive: '#0284C7', emissiveIntensity: 1.6, roughness: 0.2 });
 const matCryoCap = new THREE.MeshBasicMaterial({ color: '#E0F2FE' });
+const matAcidBubble = new THREE.MeshStandardMaterial({
+  color: '#BEF264',
+  emissive: '#4ADE80',
+  emissiveIntensity: 1.85,
+  transparent: true,
+  opacity: 0.84,
+  roughness: 0.15,
+});
+const matAcidRim = new THREE.MeshBasicMaterial({
+  color: '#4ADE80',
+  transparent: true,
+  opacity: 0.72,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
 
 const sparkMatCache = new Map<string, THREE.MeshBasicMaterial>();
 const decalMatCache = new Map<string, THREE.MeshBasicMaterial>();
 const haloMatCache = new Map<string, THREE.MeshBasicMaterial>();
 let sharedFireMat: THREE.MeshBasicMaterial | null = null;
 let sharedFrostMat: THREE.MeshBasicMaterial | null = null;
+let sharedAcidMat: THREE.MeshBasicMaterial | null = null;
 
 function getPickupHaloMat(colorHex: string): THREE.MeshBasicMaterial {
   let m = haloMatCache.get(colorHex);
@@ -234,6 +267,19 @@ function getFireMat(): THREE.MeshBasicMaterial {
   return sharedFireMat;
 }
 
+function getAcidMat(): THREE.MeshBasicMaterial {
+  if (!sharedAcidMat) {
+    sharedAcidMat = new THREE.MeshBasicMaterial({
+      map: getGlowTexture('#84CC16'),
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+  }
+  return sharedAcidMat;
+}
+
 export class VFXSystem3D {
   private readonly scene: THREE.Scene;
   private particles: Particle3D[] = [];
@@ -261,6 +307,7 @@ export class VFXSystem3D {
   };
   public firePools: FirePool3D[] = [];
   public frostPools: FrostPool3D[] = [];
+  public acidPools: AcidPool3D[] = [];
   private thrownProjs: ThrownProj3D[] = [];
 
   public readonly muzzleLight: THREE.PointLight;
@@ -897,8 +944,8 @@ export class VFXSystem3D {
     mesh.scale.setScalar(radius);
   }
 
-  /** Blazing 3D Molotov Fire Pool (elevated cleanly above sidewalks/grass with roaring continuous flames!). */
-  public spawnFirePool(x: number, z: number, r: number, dps: number, duration: number) {
+  /** Blazing 3D Molotov / Magma Fire Pool (elevated cleanly above sidewalks/grass with roaring continuous flames!). */
+  public spawnFirePool(x: number, z: number, r: number, dps: number, duration: number, enemyDps = 0) {
     if (this.firePools.length >= 10) {
       const oldest = this.firePools.shift()!;
       this.scene.remove(oldest.group);
@@ -928,11 +975,11 @@ export class VFXSystem3D {
         colorShiftFlame: true,
       });
     }
-    this.firePools.push({ x, z, r, dps, life: duration, maxLife: duration, group, emberTick: 0.04 });
+    this.firePools.push({ x, z, r, dps, enemyDps, life: duration, maxLife: duration, group, emberTick: 0.04 });
   }
 
   /** Persistent 3D Cryo Frozen Zone with glowing frost ground, jagged 3D ice spikes & swirling nitrogen mist! */
-  public spawnFrostPool(x: number, z: number, r: number, duration = 3.4) {
+  public spawnFrostPool(x: number, z: number, r: number, duration = 3.4, enemyDps = 0) {
     if (this.frostPools.length >= 8) {
       const oldest = this.frostPools.shift()!;
       this.scene.remove(oldest.group);
@@ -958,29 +1005,75 @@ export class VFXSystem3D {
       sp.rotation.x = (Math.random() - 0.5) * 0.55;
       group.add(sp);
     }
-
     this.scene.add(group);
-    // Immediate icy shatter cloud
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i / 8) * Math.PI * 2;
-      this.spawnVolumetricPuff({
-        x: x + Math.cos(a) * r * 0.3,
-        y: 0.45,
-        z: z + Math.sin(a) * r * 0.3,
-        vx: Math.cos(a) * 4.5,
-        vy: 1.4 + Math.random() * 1.2,
-        vz: Math.sin(a) * 4.5,
-        drag: 2.8,
-        riseAccel: 0.9,
-        startScale: 0.85,
-        endScale: 2.4,
-        duration: 0.55,
-        isSmoke: false,
-        colorHex: '#BAE6FD',
-        opacity: 0.75,
-      });
+    this.spawnShockwave(x, z, r * 1.1, '#38BDF8', 0.36);
+    this.spawnBurst(x, 0.5, z, '#E0F2FE', 10, 6.2, 0.9);
+    this.frostPools.push({ x, z, r, enemyDps, life: duration, maxLife: duration, group, mistTick: 0.05 });
+  }
+
+  /** Bubbling Radioactive Neon-Green 3D Acid Pool (Acid Bloater signature hazard with rising toxic bubbles & fumes!). */
+  public spawnAcidPool(x: number, z: number, r: number, duration = 4.2, enemyDps = 14) {
+    if (this.acidPools.length >= 10) {
+      const oldest = this.acidPools.shift()!;
+      this.scene.remove(oldest.group);
     }
-    this.frostPools.push({ x, z, r, life: duration, maxLife: duration, group, mistTick: 0.05 });
+    const group = new THREE.Group();
+    group.position.set(x, 0.132, z);
+
+    const disc = new THREE.Mesh(geoFirePool, getAcidMat());
+    disc.rotation.x = -Math.PI / 2;
+    disc.scale.setScalar(r * 1.06);
+    group.add(disc);
+
+    const rim = new THREE.Mesh(geoAcidRim, matAcidRim);
+    rim.rotation.x = -Math.PI / 2;
+    rim.position.y = 0.015;
+    rim.scale.setScalar(r * 0.92);
+    group.add(rim);
+
+    const bubbles: { mesh: THREE.Mesh; phase: number; baseX: number; baseZ: number }[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
+      const dist = (0.18 + Math.random() * 0.56) * r;
+      const bx = Math.cos(a) * dist;
+      const bz = Math.sin(a) * dist;
+      const bMesh = new THREE.Mesh(geoAcidBubble, matAcidBubble);
+      bMesh.position.set(bx, 0.08, bz);
+      group.add(bMesh);
+      bubbles.push({ mesh: bMesh, phase: Math.random() * Math.PI * 2, baseX: bx, baseZ: bz });
+    }
+    this.scene.add(group);
+    this.spawnAcidSplash(x, 0.45, z, r);
+    this.acidPools.push({ x, z, r, enemyDps, life: duration, maxLife: duration, group, bubbles, fumeTick: 0.06 });
+  }
+
+  /** Caustic neon-green acid splatter burst + rising fume puff! */
+  public spawnAcidSplash(x: number, y: number, z: number, radius = 2.0) {
+    this.spawnShockwave(x, z, radius * 1.08, '#84CC16', 0.3);
+    this.spawnBurst(x, y, z, '#A3E635', 9, 6.2, 0.95);
+    this.spawnBurst(x, y + 0.15, z, '#4ADE80', 5, 4.4, 0.78);
+    this.spawnVolumetricPuff({
+      x,
+      y: y + 0.2,
+      z,
+      vy: 1.4,
+      startScale: 0.65,
+      endScale: 2.1,
+      duration: 0.48,
+      isSmoke: false,
+      colorHex: '#84CC16',
+      opacity: 0.72,
+    });
+  }
+
+  /** Phantom Stalker Shadow Blink: violet afterimage + warp rings + purple rift trail! */
+  public spawnShadowBlink(x0: number, z0: number, x1: number, z1: number, yaw: number) {
+    this.spawnDashGhost(x0, z0, yaw, '#D946EF');
+    this.spawnShockwave(x0, z0, 1.85, '#C026D3', 0.3);
+    this.spawnShockwave(x1, z1, 2.2, '#E879F9', 0.34);
+    this.spawnBeam(x0, 1.0, z0, x1, 1.0, z1, '#E879F9', true, 0.26);
+    this.spawnBurst(x0, 0.95, z0, '#A855F7', 8, 5.5, 0.85);
+    this.spawnBurst(x1, 0.95, z1, '#F0ABFC', 10, 6.5, 0.95);
   }
 
   /** Visible Arcing Thrown Molotov Bottle / Cryo Canister flying from survivor to target impact! */
@@ -1428,6 +1521,51 @@ export class VFXSystem3D {
         });
       }
     }
+
+    // Bubbling Radioactive Neon-Green Acid Pools (popping bubbles + rising toxic fumes!)
+    for (let i = this.acidPools.length - 1; i >= 0; i -= 1) {
+      const ac = this.acidPools[i];
+      ac.life -= dt;
+      if (ac.life <= 0) {
+        this.scene.remove(ac.group);
+        this.acidPools.splice(i, 1);
+        continue;
+      }
+      const fadeScale = ac.life < 0.65 ? Math.max(0.12, ac.life / 0.65) : 1;
+      ac.group.scale.setScalar(fadeScale);
+      for (const b of ac.bubbles) {
+        b.phase += dt * 4.2;
+        const cycle = (b.phase % (Math.PI * 2)) / (Math.PI * 2);
+        b.mesh.position.y = 0.06 + cycle * 0.34;
+        const sc = Math.sin(cycle * Math.PI) * 1.15;
+        b.mesh.scale.setScalar(Math.max(0.05, sc));
+      }
+      ac.fumeTick -= dt;
+      if (ac.fumeTick <= 0) {
+        ac.fumeTick = this.density === 'low' ? 0.16 : 0.085;
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * ac.r * 0.82;
+        this.spawnVolumetricPuff({
+          x: ac.x + Math.cos(a) * d,
+          y: 0.28,
+          z: ac.z + Math.sin(a) * d,
+          vx: (Math.random() - 0.5) * 0.7,
+          vy: 1.15 + Math.random() * 0.9,
+          vz: (Math.random() - 0.5) * 0.7,
+          drag: 1.6,
+          riseAccel: 0.7,
+          startScale: 0.52,
+          endScale: 1.55,
+          duration: 0.48,
+          isSmoke: false,
+          colorHex: Math.random() < 0.55 ? '#84CC16' : '#4ADE80',
+          opacity: 0.62 * fadeScale,
+        });
+        if (Math.random() < 0.45) {
+          this.spawnBurst(ac.x + Math.cos(a) * d, 0.26, ac.z + Math.sin(a) * d, '#BEF264', 1, 2.8, 0.72);
+        }
+      }
+    }
   }
 
   public clearAll() {
@@ -1485,6 +1623,8 @@ export class VFXSystem3D {
     this.firePools = [];
     for (const fr of this.frostPools) this.scene.remove(fr.group);
     this.frostPools = [];
+    for (const ac of this.acidPools) this.scene.remove(ac.group);
+    this.acidPools = [];
     for (const tp of this.thrownProjs) this.scene.remove(tp.mesh);
     this.thrownProjs = [];
     for (const d of this.decals) d.visible = false;
