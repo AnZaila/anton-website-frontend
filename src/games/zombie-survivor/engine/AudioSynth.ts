@@ -1338,3 +1338,99 @@ export function playPinPopSound() {
   osc.start(now);
   osc.stop(now + 0.13);
 }
+
+/** Bubbling corrosive acid hiss & sizzle when acid pools form or corrode. */
+export function playAcidSizzle() {
+  if (throttled('acid-sizzle', 220)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoiseBuffer(ctx);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(2400, now);
+  bp.frequency.exponentialRampToValueAtTime(980, now + 0.28);
+  bp.Q.value = 2.6;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.15, now);
+  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+  noise.connect(bp).connect(ng).connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + 0.32);
+
+  // Bubbling pop undertone
+  const pop = ctx.createOscillator();
+  pop.type = 'sine';
+  pop.frequency.setValueAtTime(340, now + 0.03);
+  pop.frequency.exponentialRampToValueAtTime(760, now + 0.12);
+  const pg = ctx.createGain();
+  pg.gain.setValueAtTime(0.11, now + 0.03);
+  pg.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+  pop.connect(pg).connect(ctx.destination);
+  pop.start(now + 0.03);
+  pop.stop(now + 0.15);
+}
+
+/** Eerie phase-warp whoosh when Phantom Stalker teleports! */
+export function playShadowBlink() {
+  if (throttled('shadow-blink', 200)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(860, now);
+  osc.frequency.exponentialRampToValueAtTime(140, now + 0.18);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1100, now);
+  bp.Q.value = 2.2;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.16, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+  osc.connect(bp).connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.22);
+}
+
+/** Crisp layered Elemental Reaction chime + impact burst (Melt / Superconduct / Overload)! */
+export function playElementalReaction(kind: 'melt' | 'superconduct' | 'overload') {
+  if (throttled(`elem-${kind}`, 130)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const chord =
+    kind === 'melt'
+      ? [587.33, 880, 1318.5]
+      : kind === 'superconduct'
+        ? [659.25, 987.77, 1567.98]
+        : [220, 440, 659.25];
+  chord.forEach((f, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = kind === 'overload' ? 'sawtooth' : 'triangle';
+    const t0 = now + idx * 0.025;
+    osc.frequency.setValueAtTime(f, t0);
+    osc.frequency.exponentialRampToValueAtTime(kind === 'overload' ? f * 0.52 : f * 1.18, t0 + 0.2);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.14, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.24);
+  });
+
+  if (kind === 'overload') {
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(150, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.24);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.28, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    sub.connect(sg).connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.28);
+  }
+}

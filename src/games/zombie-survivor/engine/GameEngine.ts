@@ -4,6 +4,7 @@ import {
   BLACK_MARKET_ITEMS,
   COOP_PIN_MAP,
   DIFFICULTY_MAP,
+  IN_RUN_RELIC_MAP,
   MAX_WEAPON_LEVEL,
   OUTFIT_MAP,
   RUN_SKILL_MAP,
@@ -13,6 +14,8 @@ import {
   computeContractGoldMult,
   computeEquippedChipBonuses,
   formatStageCode,
+  getBestiaryMasteryInfo,
+  getTodayDailyChallenge,
   rollThreeSkills,
   stageIndexToCoord,
   triggerHaptic,
@@ -21,8 +24,10 @@ import {
   type BlackMarketItemId,
   type ContractId,
   type CoopPinId,
+  type DailyChallengeSpec,
   type DifficultyId,
   type GameModeId,
+  type InRunRelicId,
   type LightingMood,
   type OutfitId,
   type PreRunSupplyId,
@@ -67,11 +72,13 @@ import {
   type ZombieRig3D,
 } from '../models/ZombieBuilder';
 import {
+  playAcidSizzle,
   playBossPhase2Roar,
   playBossSiren,
   playComboMilestoneSound,
   playCryoShatter,
   playDashSound,
+  playElementalReaction,
   playExplosionSound,
   playHeartbeatSound,
   playHitImpact,
@@ -86,6 +93,7 @@ import {
   playPinPopSound,
   playReviveSound,
   playSawCleave,
+  playShadowBlink,
   playShamanHealSound,
   playShieldBreak,
   playSniperLockSound,
@@ -166,6 +174,7 @@ type ActiveZombie = {
   brittleMult: number;
   burnTimer: number;
   burnDps: number;
+  shockTimer: number;
   bossVariant: number;
   bossEnraged: boolean;
   bossSkillCd: number;
@@ -306,6 +315,7 @@ export type CoopSquadMemberHud = {
   level: number;
   kills: number;
   downed: boolean;
+  ultCharge?: number;
   isSelf?: boolean;
 };
 
@@ -339,6 +349,7 @@ export type CoopNetPacket =
       sawE?: boolean;
       drn?: number;
       drnE?: boolean;
+      ult?: number;
     }
   | { t: 'p_shot'; x: number; y: number; z: number; yaw: number; weapon: WeaponId }
   | {
@@ -475,6 +486,7 @@ type RemotePeer3D = {
   muzzleFlash: number;
   recoil: number;
   reviveProgress: number;
+  ultCharge: number;
   lastSeen: number;
   rig: SurvivorRig3D;
   downRing: THREE.Mesh;
@@ -494,6 +506,16 @@ export type HudSnapshot = {
   bossMaxHp: number;
   bossName: string;
   bossEnraged: boolean;
+  bossSkillCallout: string;
+  bossBannerTitle: string;
+  bossBannerSub: string;
+  bossRushRound: number;
+  dailyChallengeTitle: string;
+  dailyTargetSec: number;
+  liveDps: number;
+  trainingGodMode: boolean;
+  inRunRelics: InRunRelicId[];
+  synergyBuffTimer: number;
   dashCd: number;
   dashMaxCd: number;
   outfit: OutfitId;
@@ -564,6 +586,9 @@ export type RunEndPayload = {
   bestCombo: number;
   ultsUsed: number;
   stageStarsEarned: number;
+  bestiaryKills: Partial<Record<ZombieKind, number>>;
+  bossRushClearSec?: number;
+  dailyChallenge?: { dateKey: string; score: number; kills: number; timeSec: number; cleared: boolean };
 };
 
 export type EngineCallbacks = {
@@ -776,10 +801,30 @@ export class ZombieGameEngine3D {
   private rafId = 0;
   private lastTs = 0;
   private disposed = false;
+  private renderPaused = false;
   private mode: 'lobby' | 'combat' = 'lobby';
   private paused = false;
   private running = false;
   private hudTick = 0;
+  private hitArcs: { angle: number; life: number; maxLife: number }[] = [];
+  private playerAcidTimer = 0;
+  private runBestiaryKills: Partial<Record<ZombieKind, number>> = {};
+  private inRunRelics = new Set<InRunRelicId>();
+  private autoBoltCd = 7.0;
+  private bossSkillCallout = '';
+  private bossSkillCalloutTimer = 0;
+  private bossBannerTitle = '';
+  private bossBannerSub = '';
+  private lastAllyUltAt = 0;
+  private synergyBuffTimer = 0;
+  private bossRushRound = 0;
+  private dailySpec: DailyChallengeSpec | null = null;
+  private trainingGodMode = false;
+  private dpsSamples: { t: number; dmg: number }[] = [];
+  private vampRelicKills = 0;
+  private gpPrevDash = false;
+  private gpPrevUlt = false;
+  private gpPrevPause = false;
 
   private camBlend = 0;
   private lobbyYaw = 0.42;
@@ -1552,6 +1597,87 @@ export class ZombieGameEngine3D {
     this.supplyState.progress = 0;
   }
 
+  public setRenderPaused(paused: boolean) {
+    if (this.renderPaused === paused) return;
+    this.renderPaused = paused;
+    if (!paused && !this.disposed) {
+      this.lastTs = performance.now();
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = window.requestAnimationFrame(this.loop);
+    } else if (paused) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+  }
+
+  public trainingSpawnZombie(kind: ZombieKind, count = 1) {
+    if (!this.running || this.gameMode !== 'training') return;
+    const clamped = Math.max(1, Math.min(20, count));
+    for (let i = 0; i < clamped; i += 1) {
+      const ang = (i / clamped) * Math.PI * 2 + Math.random() * 0.3;
+      this.spawnZombie(kind, ang, kind === 'boss' ? 13 : 9 + Math.random() * 3.5);
+    }
+    this.emitHud();
+  }
+
+  public trainingClearZombies() {
+    if (!this.running || this.gameMode !== 'training') return;
+    for (const z of this.zombies) {
+      this.scene.remove(z.rig.root);
+      releaseZombieRig3D(z.rig);
+    }
+    this.zombies = [];
+    for (const ep of this.enemyBullets) this.releaseEnemyProjectile(ep);
+    this.enemyBullets = [];
+    this.clearMortarsAndTurrets();
+    this.emitHud();
+  }
+
+  public trainingGrantMaxBuild() {
+    if (!this.running || this.gameMode !== 'training') return;
+    const maxSkills: Partial<Record<RunSkillId, number>> = {
+      multishot: 4,
+      rapidfire: 5,
+      pierce: 4,
+      damage: 5,
+      crit: 4,
+      drone: 5,
+      sawblade: 5,
+      molotov: 5,
+      tesla: 5,
+      turret: 5,
+      cryo: 5,
+      orbital: 5,
+      shield: 4,
+      boots: 4,
+      magnet: 4,
+      vitality: 4,
+      evo_sawblade: 1,
+      evo_tesla: 1,
+      evo_drone: 1,
+      evo_molotov: 1,
+      evo_turret: 1,
+      evo_cryo: 1,
+      evo_orbital: 1,
+    };
+    this.skills = maxSkills;
+    this.maxHp = this.computeMaxHp(this.outfit, this.skills);
+    this.hp = this.maxHp;
+    this.ultCharge = 100;
+    this.shieldActive = true;
+    this.vfx.spawnShockwave(this.px, this.pz, 7.5, '#FACC15', 0.5);
+    playLevelUpFanfare();
+    this.statusBanner = '🧪 靶场已加载全满级超武构筑！';
+    this.statusBannerTimer = 2.4;
+    this.emitHud();
+  }
+
+  public trainingSetGodMode(on: boolean) {
+    this.trainingGodMode = on;
+    if (on) this.hp = this.maxHp;
+    this.emitHud();
+  }
+
   public triggerDash() {
     if (!this.running || this.paused || this.downed || this.dashCd > 0) return;
     let dx = 0;
@@ -1623,9 +1749,16 @@ export class ZombieGameEngine3D {
     }
 
     const activeSp = this.getActiveStarPower();
+    const chipBonuses = computeEquippedChipBonuses(this.meta);
+    const ocCdMult = Math.max(0.55, 1 - (this.skills.oc_cd ?? 0) * 0.06);
+    const dailyDashMult = this.gameMode === 'daily' && this.dailySpec ? this.dailySpec.dashCdMult : 1;
     this.dashTimer = 0.22;
     this.dashGhostTick = 0;
-    const baseDashCd = this.dashMaxCd * Math.max(0.55, 1 - (this.meta.metaLevels.gadget_cd ?? 0) * 0.04);
+    const baseDashCd =
+      this.dashMaxCd *
+      Math.max(0.55, 1 - (this.meta.metaLevels.gadget_cd ?? 0) * 0.04) *
+      ocCdMult *
+      dailyDashMult;
     this.dashCd = imminentDanger ? baseDashCd * 0.65 : baseDashCd;
     this.invuln = Math.max(this.invuln, imminentDanger ? 0.55 : 0.36);
     this.vfx.spawnDashGhost(this.px, this.pz, this.yaw, imminentDanger ? '#FACC15' : '#38BDF8', 0.32);
@@ -1639,6 +1772,20 @@ export class ZombieGameEngine3D {
       this.runPerfectDodges += 1;
       this.perfectDodgeBuffTimer = 2.6;
       if (!this.coop) this.slowMoTimer = 0.14;
+      if (chipBonuses.perks.includes('dodge_heal')) {
+        const healAmt = Math.max(8, Math.round(this.maxHp * 0.1));
+        this.hp = Math.min(this.maxHp, this.hp + healAmt);
+        this.floatDmgs.push({
+          x: this.px,
+          y: 2.9,
+          z: this.pz,
+          text: `+${healAmt} 影步再生`,
+          color: '#4ADE80',
+          crit: false,
+          life: 0.85,
+          maxLife: 0.85,
+        });
+      }
       this.vfx.spawnShockwave(this.px, this.pz, 5.2, '#FACC15', 0.36);
       this.vfx.spawnBurst(this.px, 1.0, this.pz, '#FEF08A', 16, 8.8, 1.0);
       this.floatDmgs.push({
@@ -1777,6 +1924,12 @@ export class ZombieGameEngine3D {
 
     this.statusBanner = `释放超级技能【${outfitSpec.ultNameZh}】！`;
     this.statusBannerTimer = 2.6;
+    if (this.coop && performance.now() - this.lastAllyUltAt <= 3200) {
+      this.synergyBuffTimer = 5.0;
+      this.statusBanner = '🔥 战术连携触发！全队伤害 +25%（5s）！';
+      this.statusBannerTimer = 3.0;
+      this.vfx.spawnShockwave(this.px, this.pz, 9.5, '#FACC15', 0.55);
+    }
     this.addShake(0.65);
 
     const broadcastPts: number[] = [];
@@ -1994,8 +2147,16 @@ export class ZombieGameEngine3D {
     this.emitHud();
   }
 
-  private applySelfDamage(amount: number) {
+  private applySelfDamage(amount: number, sourceX?: number, sourceZ?: number) {
     if (this.downed || this.invuln > 0) return;
+    if (this.gameMode === 'training' && this.trainingGodMode) return;
+    const chipBonuses = computeEquippedChipBonuses(this.meta);
+    if (sourceX !== undefined && sourceZ !== undefined) {
+      const ang = Math.atan2(sourceZ - this.pz, sourceX - this.px);
+      if (this.hitArcs.length < 8) {
+        this.hitArcs.push({ angle: ang, life: 0.62, maxLife: 0.62 });
+      }
+    }
     const activeSp = this.getActiveStarPower();
     // Star Power: Ninja Shadow Decoy — 18% passive evasion!
     if (activeSp === 'ninja_decoy' && Math.random() < 0.18) {
@@ -2024,7 +2185,7 @@ export class ZombieGameEngine3D {
       const shLv = this.skills.shield ?? 1;
       this.shieldCd = Math.max(5.5, 16 - shLv * 2.4);
       this.invuln = 0.65;
-      const empR = activeSp === 'riot_emp' ? 8.8 : 5.8;
+      const empR = (activeSp === 'riot_emp' ? 8.8 : 5.8) * (chipBonuses.perks.includes('start_shield') ? 1.55 : 1);
       this.vfx.spawnShockwave(this.px, this.pz, empR, activeSp === 'riot_emp' ? '#FACC15' : '#38BDF8', 0.42);
       this.vfx.spawnBurst(this.px, 1.1, this.pz, '#7DD3FC', 18, 8.5, 1.0);
       if (this.coop) {
@@ -2445,6 +2606,22 @@ export class ZombieGameEngine3D {
     this.clientSniperLines = [];
     this.shrineState = { active: false, used: false, x: 0, z: -6.5, kind: 'blessing', progress: 0 };
     this.stageShrine.root.visible = false;
+    this.hitArcs = [];
+    this.playerAcidTimer = 0;
+    this.runBestiaryKills = {};
+    this.inRunRelics.clear();
+    this.autoBoltCd = 7.0;
+    this.bossSkillCallout = '';
+    this.bossSkillCalloutTimer = 0;
+    this.bossBannerTitle = '';
+    this.bossBannerSub = '';
+    this.lastAllyUltAt = 0;
+    this.synergyBuffTimer = 0;
+    this.bossRushRound = 0;
+    this.dailySpec = this.gameMode === 'daily' ? getTodayDailyChallenge() : null;
+    this.trainingGodMode = false;
+    this.dpsSamples = [];
+    this.vampRelicKills = 0;
 
     this.squadOverSent = false;
     this.choosingSkill = false;
@@ -2461,7 +2638,12 @@ export class ZombieGameEngine3D {
     this.difficulty = checkpoint?.difficulty ?? difficulty;
     const diffSpec = DIFFICULTY_MAP[this.difficulty];
 
-    this.weapon = checkpoint ? checkpoint.weapon : this.meta.selectedWeapon;
+    this.weapon =
+      this.gameMode === 'daily' && this.dailySpec
+        ? this.dailySpec.weapon
+        : checkpoint
+          ? checkpoint.weapon
+          : this.meta.selectedWeapon;
     this.outfit = checkpoint ? checkpoint.outfit : this.meta.selectedOutfit;
     this.skills = checkpoint ? { ...checkpoint.skills } : {};
     if (!checkpoint && this.activeSupplies.includes('starter_gadget')) {
@@ -2515,7 +2697,11 @@ export class ZombieGameEngine3D {
     this.turretCd = 1.8;
     this.cryoCd = 2.0;
     this.orbitalCd = 2.6;
-    this.shieldActive = (this.skills.shield ?? 0) > 0 || (this.meta.metaLevels.medic ?? 0) >= 5;
+    const startChipBonuses = computeEquippedChipBonuses(this.meta);
+    this.shieldActive =
+      (this.skills.shield ?? 0) > 0 ||
+      (this.meta.metaLevels.medic ?? 0) >= 5 ||
+      startChipBonuses.perks.includes('start_shield');
     this.shieldCd = 0;
     this.dashCd = 0;
     this.dashTimer = 0;
@@ -2558,6 +2744,34 @@ export class ZombieGameEngine3D {
       this.stageIndex = startFloor;
       this.stageCleared = Math.max(0, startFloor - 1);
       this.setupStageFloor(startFloor, true);
+    } else if (this.gameMode === 'boss_rush') {
+      this.bossRushRound = 1;
+      this.wave = 3;
+      this.goldEarned = 1500;
+      this.level = 8;
+      this.pendingLevelUps = 6;
+      this.applyStageBiomeLighting(1);
+      this.spawnBossRushRound(1);
+      this.triggerSkillDraft();
+    } else if (this.gameMode === 'daily' && this.dailySpec) {
+      const wCh = this.dailySpec.weather === 'blizzard' ? 3 : this.dailySpec.weather === 'blood_moon' ? 2 : 1;
+      this.applyStageBiomeLighting(wCh);
+      if (this.dailySpec.weather === 'blood_moon') this.bloodMoonTimer = this.dailySpec.targetSec;
+      this.statusBanner = `📅 今日挑战【${this.dailySpec.titleZh}】· 存活 ${this.dailySpec.targetSec} 秒通关！`;
+      this.statusBannerTimer = 4.0;
+      if (this.isHostOrSolo()) {
+        for (let i = 0; i < 6; i += 1) {
+          const a = (i / 6) * Math.PI * 2;
+          this.spawnZombie(i % 2 === 0 ? 'runner' : 'walker', a, 15);
+        }
+      }
+    } else if (this.gameMode === 'training') {
+      this.applyStageBiomeLighting(null);
+      this.goldEarned = 9999;
+      this.ultCharge = 100;
+      this.statusBanner = '🧪 自由靶场 · 使用上方工具栏自由刷怪、测伤与切换满配超武！';
+      this.statusBannerTimer = 4.0;
+      this.spawnZombie('brute', 0, 10);
     } else {
       this.applyStageBiomeLighting(null);
       // Immediate opening surround pack so Hard/Nightmare apply real pressure right away!
@@ -2776,6 +2990,7 @@ export class ZombieGameEngine3D {
       muzzleFlash: 0,
       recoil: 0,
       reviveProgress: 0,
+      ultCharge: 0,
       lastSeen: performance.now(),
       rig,
       downRing,
@@ -2814,6 +3029,7 @@ export class ZombieGameEngine3D {
       peer.sawEvolved = Boolean(pkt.sawE);
       peer.droneCount = Math.max(0, Math.min(3, pkt.drn ?? 0));
       peer.droneEvolved = Boolean(pkt.drnE);
+      if (typeof pkt.ult === 'number') peer.ultCharge = Math.max(0, Math.min(100, pkt.ult));
       peer.lastSeen = performance.now();
       return;
     }
@@ -2908,7 +3124,13 @@ export class ZombieGameEngine3D {
       } else if (pkt.k === 'ult') {
         const oid: OutfitId = pkt.outfit ?? 'agent';
         const oSpec = OUTFIT_MAP[oid] ?? OUTFIT_MAP.agent;
-        this.statusBanner = `「${pkt.who ?? '队友'}」释放了【${oSpec.ultNameZh}】！`;
+        this.lastAllyUltAt = performance.now();
+        if (this.ultBuffTimer > 0 || this.ultTasks.length > 0) {
+          this.synergyBuffTimer = 5.0;
+          this.statusBanner = `🔥 战术连携！「${pkt.who ?? '队友'}」共鸣大招 · 全队伤害 +25%！`;
+        } else {
+          this.statusBanner = `「${pkt.who ?? '队友'}」释放了【${oSpec.ultNameZh}】！`;
+        }
         this.statusBannerTimer = 2.8;
         const pts = pkt.pts ?? [];
         if (oid === 'agent') {
@@ -3159,6 +3381,7 @@ export class ZombieGameEngine3D {
             brittleMult: 1,
             burnTimer: 0,
             burnDps: 0,
+            shockTimer: 0,
             bossVariant: 0,
             bossEnraged: false,
             bossSkillCd: 3.5,
@@ -3609,6 +3832,8 @@ export class ZombieGameEngine3D {
       this.shieldCd = 0;
     } else if (skillId === 'turret' || skillId === 'evo_turret') {
       this.turretCd = 0.2;
+    } else if (skillId === 'oc_area') {
+      this.hp = Math.min(this.maxHp, this.hp + 25);
     }
     this.vfx.spawnShockwave(this.px, this.pz, 5.5, '#E5A93C', 0.45);
     this.vfx.spawnBurst(this.px, 1.0, this.pz, '#FACC15', 16, 7.2);
@@ -3671,6 +3896,7 @@ export class ZombieGameEngine3D {
         level: this.level,
         kills: this.kills,
         downed: this.downed,
+        ultCharge: Math.min(100, Math.floor(this.ultCharge)),
         isSelf: true,
       },
     ];
@@ -3683,6 +3909,7 @@ export class ZombieGameEngine3D {
         level: rp.level,
         kills: rp.kills,
         downed: rp.downed,
+        ultCharge: Math.min(100, Math.floor(rp.ultCharge)),
       });
     }
     return list;
@@ -3745,6 +3972,11 @@ export class ZombieGameEngine3D {
       this.gameMode === 'stage'
         ? Math.max(0, this.stageToSpawn + this.zombies.filter((z) => z.hp > 0).length)
         : 0;
+    const nowT = this.time;
+    while (this.dpsSamples.length > 0 && nowT - this.dpsSamples[0].t > 3.0) {
+      this.dpsSamples.shift();
+    }
+    const liveDps = Math.round(this.dpsSamples.reduce((s, d) => s + d.dmg, 0) / 3.0);
     this.callbacks.onHudUpdate({
       hp: Math.ceil(this.hp),
       maxHp: Math.ceil(this.maxHp),
@@ -3760,9 +3992,21 @@ export class ZombieGameEngine3D {
       bossName: activeBoss
         ? this.gameMode === 'stage'
           ? chSpec.bossNameZh
-          : BOSS_NAMES[activeBoss.bossVariant % BOSS_NAMES.length]
+          : this.gameMode === 'boss_rush'
+            ? STAGE_CHAPTERS[Math.min(2, Math.max(0, this.bossRushRound - 1))].bossNameZh
+            : BOSS_NAMES[activeBoss.bossVariant % BOSS_NAMES.length]
         : '',
       bossEnraged: activeBoss ? activeBoss.bossEnraged : false,
+      bossSkillCallout: this.bossSkillCalloutTimer > 0 ? this.bossSkillCallout : '',
+      bossBannerTitle: this.bossBannerTimer > 0 ? this.bossBannerTitle : '',
+      bossBannerSub: this.bossBannerTimer > 0 ? this.bossBannerSub : '',
+      bossRushRound: this.bossRushRound,
+      dailyChallengeTitle: this.dailySpec?.titleZh ?? '',
+      dailyTargetSec: this.dailySpec?.targetSec ?? 150,
+      liveDps,
+      trainingGodMode: this.trainingGodMode,
+      inRunRelics: [...this.inRunRelics],
+      synergyBuffTimer: Math.max(0, Math.round(this.synergyBuffTimer * 10) / 10),
       dashCd: Math.max(0, Math.round(this.dashCd * 10) / 10),
       dashMaxCd: this.dashMaxCd * (1 - (this.meta.metaLevels.gadget_cd ?? 0) * 0.04),
       outfit: this.outfit,
@@ -3831,20 +4075,38 @@ export class ZombieGameEngine3D {
     this.bossSlamRing.visible = false;
     const diffSpec = DIFFICULTY_MAP[this.difficulty];
     const contractMult = computeContractGoldMult(this.activeContracts);
-    const victoryBonus = victory ? 420 * diffSpec.goldMult : 0;
-    const bonusGold = Math.floor(
-      ((this.elapsedSec * 0.22 + this.kills * 0.18) * diffSpec.goldMult + victoryBonus) * contractMult,
-    );
+    const victoryBonus =
+      victory
+        ? this.gameMode === 'boss_rush'
+          ? 680 * diffSpec.goldMult
+          : this.gameMode === 'daily' && this.dailySpec
+            ? this.dailySpec.rewardGold
+            : 420 * diffSpec.goldMult
+        : 0;
+    const bonusGold =
+      this.gameMode === 'training'
+        ? 0
+        : Math.floor(((this.elapsedSec * 0.22 + this.kills * 0.18) * diffSpec.goldMult + victoryBonus) * contractMult);
     const stageStarsEarned =
       this.gameMode === 'stage' && (victory || this.stageCleared >= 3)
         ? 1 + (this.elapsedSec < 480 ? 1 : 0) + (this.runRevivesUsed === 0 ? 1 : 0)
         : 0;
+    const dailyChallenge =
+      this.gameMode === 'daily' && this.dailySpec
+        ? {
+            dateKey: this.dailySpec.dateKey,
+            score: Math.round(this.kills * 15 + this.elapsedSec * 8 + (victory ? 1500 : 0)),
+            kills: this.kills,
+            timeSec: Math.floor(this.elapsedSec),
+            cleared: victory,
+          }
+        : undefined;
     this.emitHud();
     this.callbacks.onGameOver({
       elapsedSec: Math.floor(this.elapsedSec),
       kills: this.kills,
       wave: this.wave,
-      goldEarned: this.goldEarned,
+      goldEarned: this.gameMode === 'training' ? 0 : this.goldEarned,
       bonusGold,
       difficulty: this.difficulty,
       isCoop: Boolean(this.coop),
@@ -3861,6 +4123,9 @@ export class ZombieGameEngine3D {
       bestCombo: this.bestCombo,
       ultsUsed: this.runUltsUsed,
       stageStarsEarned,
+      bestiaryKills: this.gameMode === 'training' ? {} : { ...this.runBestiaryKills },
+      ...(this.gameMode === 'boss_rush' && victory ? { bossRushClearSec: Math.max(1, Math.floor(this.elapsedSec)) } : {}),
+      ...(dailyChallenge ? { dailyChallenge } : {}),
     });
   }
 
@@ -4259,6 +4524,180 @@ export class ZombieGameEngine3D {
     }
   }
 
+  private spawnBossRushRound(round: number) {
+    this.bossRushRound = round;
+    const chIdx = Math.min(2, Math.max(0, round - 1));
+    const chSpec = STAGE_CHAPTERS[chIdx];
+    this.wave = round * 2 + 2;
+    this.applyStageBiomeLighting(chIdx + 1);
+    const bossCount = round >= 4 ? 2 : 1;
+    this.bossBannerTitle = round >= 4 ? '双生终极领主' : chSpec.bossNameZh;
+    this.bossBannerSub = round >= 4 ? 'BOSS RUSH FINAL · 4/4' : `BOSS RUSH · ROUND ${round}/4 · ${chSpec.nameZh}`;
+    this.bossBannerTimer = 2.6;
+    this.statusBanner = `⚔ Boss 车轮战 第 ${round}/4 战 · 【${this.bossBannerTitle}】降临！`;
+    this.statusBannerTimer = 3.2;
+    playBossSiren();
+    for (let b = 0; b < bossCount; b += 1) {
+      this.spawnZombie('boss', b * Math.PI + 0.4, 15.5);
+      const spawned = this.zombies[this.zombies.length - 1];
+      if (spawned && spawned.kind === 'boss') {
+        applyBossChapterTheme(spawned.rig, chIdx + 1);
+      }
+    }
+  }
+
+  /** Elemental Reaction System: Melt (Fire+Ice), Superconduct (Ice+Lightning), Overload (Fire+Lightning)! */
+  private applyElementToZombie(z: ActiveZombie, elem: 'fire' | 'ice' | 'lightning', baseDmg: number) {
+    if (!this.isHostOrSolo() || z.hp <= 0) return;
+    if (elem === 'fire') {
+      if (z.slowTimer > 0) {
+        // MELT (Fire + Ice): 180% burst damage!
+        z.slowTimer = 0;
+        z.brittleMult = 1;
+        const burst = Math.round(baseDmg * 1.8);
+        this.vfx.spawnCinematicExplosion(z.x, z.z, 3.2, '#FB923C');
+        this.vfx.spawnShockwave(z.x, z.z, 3.8, '#38BDF8', 0.34);
+        playElementalReaction('melt');
+        if (this.floatDmgs.length < 44) {
+          this.floatDmgs.push({
+            x: z.x,
+            y: 2.8,
+            z: z.z,
+            text: `🔥 融化 ${burst}!`,
+            color: '#FB923C',
+            crit: true,
+            life: 0.9,
+            maxLife: 0.9,
+          });
+        }
+        this.damageZombie(z, burst, true, 0, 0, this.coop?.selfId, false, true, 'starpower', true);
+        return;
+      }
+      if (z.shockTimer > 0) {
+        // OVERLOAD (Fire + Lightning): High-knockback magenta-orange blast!
+        z.shockTimer = 0;
+        const blast = Math.round(baseDmg * 1.45 + this.wave * 24);
+        this.vfx.spawnCinematicExplosion(z.x, z.z, 4.4, '#E879F9');
+        this.vfx.spawnShockwave(z.x, z.z, 4.8, '#F97316', 0.38);
+        playElementalReaction('overload');
+        this.addShake(0.32);
+        if (this.floatDmgs.length < 44) {
+          this.floatDmgs.push({
+            x: z.x,
+            y: 2.8,
+            z: z.z,
+            text: '💥 过载!',
+            color: '#E879F9',
+            crit: true,
+            life: 0.9,
+            maxLife: 0.9,
+          });
+        }
+        for (const oz of this.zombies) {
+          if (oz.hp <= 0) continue;
+          const d = Math.hypot(oz.x - z.x, oz.z - z.z);
+          if (d <= 4.4 + oz.r) {
+            const ang = Math.atan2(oz.z - z.z, oz.x - z.x);
+            this.damageZombie(oz, blast, false, Math.cos(ang) * 14, Math.sin(ang) * 14, this.coop?.selfId, false, true, 'starpower', true);
+          }
+        }
+        return;
+      }
+    } else if (elem === 'lightning') {
+      z.shockTimer = Math.max(z.shockTimer, 3.2);
+      if (z.slowTimer > 0) {
+        // SUPERCONDUCT (Ice + Lightning): 4.8m cyan shockwave + 3.5s +35% brittle!
+        const scDmg = Math.round(baseDmg * 1.1 + this.wave * 20);
+        this.vfx.spawnShockwave(z.x, z.z, 5.0, '#7DD3FC', 0.42);
+        this.vfx.spawnBurst(z.x, 1.1, z.z, '#C084FC', 14, 8.5, 1.0);
+        playElementalReaction('superconduct');
+        if (this.floatDmgs.length < 44) {
+          this.floatDmgs.push({
+            x: z.x,
+            y: 2.8,
+            z: z.z,
+            text: '❄⚡ 超导破甲!',
+            color: '#7DD3FC',
+            crit: true,
+            life: 0.95,
+            maxLife: 0.95,
+          });
+        }
+        for (const oz of this.zombies) {
+          if (oz.hp <= 0) continue;
+          if (Math.hypot(oz.x - z.x, oz.z - z.z) <= 4.8 + oz.r) {
+            oz.slowTimer = Math.max(oz.slowTimer, 3.5);
+            oz.brittleMult = Math.max(oz.brittleMult, 1.35);
+            this.damageZombie(oz, scDmg, false, 0, 0, this.coop?.selfId, false, false, 'starpower', true);
+          }
+        }
+        return;
+      }
+      if (z.burnTimer > 0) {
+        // OVERLOAD (Lightning + Fire)
+        z.burnTimer = 0;
+        const blast = Math.round(baseDmg * 1.45 + this.wave * 24);
+        this.vfx.spawnCinematicExplosion(z.x, z.z, 4.4, '#E879F9');
+        this.vfx.spawnShockwave(z.x, z.z, 4.8, '#F97316', 0.38);
+        playElementalReaction('overload');
+        this.addShake(0.32);
+        if (this.floatDmgs.length < 44) {
+          this.floatDmgs.push({
+            x: z.x,
+            y: 2.8,
+            z: z.z,
+            text: '💥 过载!',
+            color: '#E879F9',
+            crit: true,
+            life: 0.9,
+            maxLife: 0.9,
+          });
+        }
+        for (const oz of this.zombies) {
+          if (oz.hp <= 0) continue;
+          const d = Math.hypot(oz.x - z.x, oz.z - z.z);
+          if (d <= 4.4 + oz.r) {
+            const ang = Math.atan2(oz.z - z.z, oz.x - z.x);
+            this.damageZombie(oz, blast, false, Math.cos(ang) * 14, Math.sin(ang) * 14, this.coop?.selfId, false, true, 'starpower', true);
+          }
+        }
+      }
+    } else if (elem === 'ice') {
+      if (z.burnTimer > 0) {
+        // Reverse Melt (Ice on Burning)
+        z.burnTimer = 0;
+        const burst = Math.round(baseDmg * 1.65);
+        this.vfx.spawnShockwave(z.x, z.z, 3.8, '#7DD3FC', 0.36);
+        this.vfx.spawnBurst(z.x, 1.0, z.z, '#FB923C', 12, 7.5, 0.95);
+        playElementalReaction('melt');
+        if (this.floatDmgs.length < 44) {
+          this.floatDmgs.push({
+            x: z.x,
+            y: 2.8,
+            z: z.z,
+            text: `❄🔥 融化 ${burst}!`,
+            color: '#7DD3FC',
+            crit: true,
+            life: 0.9,
+            maxLife: 0.9,
+          });
+        }
+        this.damageZombie(z, burst, true, 0, 0, this.coop?.selfId, false, true, 'starpower', true);
+      } else if (z.shockTimer > 0) {
+        // Superconduct (Ice on Shocked)
+        z.shockTimer = 0;
+        this.vfx.spawnShockwave(z.x, z.z, 4.8, '#7DD3FC', 0.4);
+        playElementalReaction('superconduct');
+        for (const oz of this.zombies) {
+          if (oz.hp > 0 && Math.hypot(oz.x - z.x, oz.z - z.z) <= 4.8 + oz.r) {
+            oz.slowTimer = Math.max(oz.slowTimer, 3.5);
+            oz.brittleMult = Math.max(oz.brittleMult, 1.35);
+          }
+        }
+      }
+    }
+  }
+
   private damageZombie(
     z: ActiveZombie,
     rawDmg: number,
@@ -4305,15 +4744,31 @@ export class ZombieGameEngine3D {
       z.kind === 'cryo_mage' ||
       z.kind === 'phantom' ||
       z.kind === 'pyro_juggernaut';
-    const eliteBonus = activeSp === 'agent_pierce' && isElite ? 1.15 : 1;
+    const chipBonuses = computeEquippedChipBonuses(this.meta);
+    const eliteBonus =
+      (activeSp === 'agent_pierce' && isElite ? 1.15 : 1) *
+      (chipBonuses.perks.includes('boss_slayer') && isElite ? 1.18 : 1);
+    const bestiaryBonus =
+      1 +
+      getBestiaryMasteryInfo(
+        z.kind,
+        this.meta.bestiaryKills?.[z.kind] ?? 0,
+        this.meta.bestiaryClaimedTier?.[z.kind] ?? 0,
+      ).currentBonus;
     const brittle = z.slowTimer > 0 ? z.brittleMult : 1;
-    const critMult = 2 + (this.meta.metaLevels.crit_dmg ?? 0) * 0.14;
-    const dmg = Math.max(1, Math.round(rawDmg * shieldMult * eliteBonus * brittle * (isCrit && !blockedFront ? critMult : 1)));
+    const critMult = 2 + (this.meta.metaLevels.crit_dmg ?? 0) * 0.14 + (this.skills.oc_crit ?? 0) * 0.22;
+    const dmg = Math.max(
+      1,
+      Math.round(rawDmg * shieldMult * eliteBonus * bestiaryBonus * brittle * (isCrit && !blockedFront ? critMult : 1)),
+    );
     z.hp -= dmg;
     z.hitFlash = 0.105;
     z.hitSquash = isCrit || heavy ? 1.0 : 0.75;
     if (!attackerId || attackerId === this.coop?.selfId) {
       this.recordDamage(source, dmg);
+      if (this.gameMode === 'training') {
+        this.dpsSamples.push({ t: this.time, dmg });
+      }
       // Star Power: Cowboy Bounty Hunter crits charge Ultimate faster!
       if (isCrit && activeSp === 'cowboy_bounty' && this.ultBuffTimer <= 0 && this.ultCharge < 100) {
         this.ultCharge = Math.min(100, this.ultCharge + 1.25);
@@ -4375,6 +4830,15 @@ export class ZombieGameEngine3D {
       }
       if (!attackerId || attackerId === this.coop?.selfId) {
         this.kills += 1;
+        this.runBestiaryKills[z.kind] = (this.runBestiaryKills[z.kind] ?? 0) + 1;
+        if (this.inRunRelics.has('vamp_fang') && !this.downed) {
+          this.vampRelicKills += 1;
+          if (this.vampRelicKills >= 18) {
+            this.vampRelicKills = 0;
+            this.hp = Math.min(this.maxHp, this.hp + 4);
+            this.vfx.spawnBurst(this.px, 1.0, this.pz, '#EC4899', 5, 4, 0.7);
+          }
+        }
         // Dynamic Kill-Streak Combo Meter!
         this.comboCount += 1;
         this.comboTimer = this.comboMaxTimer;
@@ -4548,14 +5012,18 @@ export class ZombieGameEngine3D {
       this.gameMode === 'stage' ? STAGE_CHAPTERS[stageIndexToCoord(this.stageIndex).chapter - 1] : null;
     const stageHpMult = stageChapterSpec ? stageChapterSpec.hpMult : 1;
     const stageSpdMult = stageChapterSpec ? stageChapterSpec.speedMult : 1;
+    const dailyHpMult = this.gameMode === 'daily' && this.dailySpec ? this.dailySpec.zombieHpMult : 1;
+    const dailySpdMult = this.gameMode === 'daily' && this.dailySpec ? this.dailySpec.zombieSpeedMult : 1;
     const frenzyMult = this.activeContracts.includes('frenzy') ? 1.25 : 1;
-    const waveScale = (1 + wIdx * 0.44 + wIdx * wIdx * 0.085) * diffSpec.hpMult * coopScale * stageHpMult;
+    const waveScale = (1 + wIdx * 0.44 + wIdx * wIdx * 0.085) * diffSpec.hpMult * coopScale * stageHpMult * dailyHpMult;
 
     let kind: ZombieKind = forceKind ?? 'walker';
     if (!forceKind) {
       const r = Math.random();
       const stageChapter = this.gameMode === 'stage' ? stageIndexToCoord(this.stageIndex).chapter : 0;
-      const eliteMult = this.activeContracts.includes('elite_swarm') ? 1.75 : 1.0;
+      const eliteMult =
+        (this.activeContracts.includes('elite_swarm') ? 1.75 : 1.0) *
+        (this.gameMode === 'daily' && this.dailySpec ? this.dailySpec.eliteMult : 1.0);
       const allowBloater = this.wave >= 2 || this.difficulty !== 'normal' || this.activeContracts.includes('elite_swarm');
       const allowBrute = this.wave >= 2 || this.difficulty === 'nightmare' || this.activeContracts.includes('elite_swarm');
       const allowSpecials = this.wave >= 2 || (this.gameMode === 'stage' && this.stageIndex >= 2) || this.difficulty !== 'normal';
@@ -4617,6 +5085,11 @@ export class ZombieGameEngine3D {
 
     const maxHp = Math.round(cfg.hp * waveScale);
     const bossVariant = kind === 'boss' ? this.bossSpawnCount++ % BOSS_NAMES.length : 0;
+    if (kind === 'boss' && !this.bossBannerTitle) {
+      const ch = this.gameMode === 'stage' ? stageIndexToCoord(this.stageIndex).chapter : 0;
+      this.bossBannerTitle = ch > 0 ? STAGE_CHAPTERS[ch - 1].bossNameZh : BOSS_NAMES[bossVariant % BOSS_NAMES.length];
+      this.bossBannerSub = ch > 0 ? `第 ${ch} 章领主 · 50% 血量狂暴` : '尸潮机甲领主 · 50% 血量狂暴';
+    }
     this.zombies.push({
       id: this.nextId++,
       kind,
@@ -4629,7 +5102,7 @@ export class ZombieGameEngine3D {
       r: cfg.r,
       hp: maxHp,
       maxHp,
-      speed: (cfg.speed + Math.min(2.2, wIdx * 0.2)) * diffSpec.speedMult * stageSpdMult * frenzyMult,
+      speed: (cfg.speed + Math.min(2.2, wIdx * 0.2)) * diffSpec.speedMult * stageSpdMult * dailySpdMult * frenzyMult,
       damage: Math.round(cfg.dmg * diffSpec.dmgMult * (1 + wIdx * 0.14)),
       xpValue: cfg.xp,
       goldChance: cfg.gold,
@@ -4645,6 +5118,7 @@ export class ZombieGameEngine3D {
       brittleMult: 1,
       burnTimer: 0,
       burnDps: 0,
+      shockTimer: 0,
       bossVariant,
       bossEnraged: false,
       bossSkillCd: 2.6,
@@ -4681,8 +5155,12 @@ export class ZombieGameEngine3D {
         (outfitSpec.bonus.damage ?? 0) +
         chipBonuses.damagePct +
         (sk.damage ?? 0) * 0.24 +
+        (sk.oc_rof ?? 0) * 0.08 +
+        (sk.oc_area ?? 0) * 0.15 +
         this.shrineDmgBonus) *
-      (1 + weaponLv * 0.12);
+      (1 + weaponLv * 0.12) *
+      (this.synergyBuffTimer > 0 ? 1.25 : 1) *
+      (this.gameMode === 'daily' && this.dailySpec ? this.dailySpec.playerDmgMult : 1);
     const activeSp = this.getActiveStarPower();
     const comboBonus = this.comboCount >= 200 ? 0.2 : this.comboCount >= 100 ? 0.15 : this.comboCount >= 50 ? 0.1 : this.comboCount >= 20 ? 0.05 : 0;
     const speedMult =
@@ -4700,11 +5178,40 @@ export class ZombieGameEngine3D {
         (outfitSpec.bonus.crit ?? 0) +
         chipBonuses.critPct +
         (sk.crit ?? 0) * 0.12 +
+        (sk.oc_crit ?? 0) * 0.05 +
         (weaponSpec.id === 'dual_smg' && weaponLv >= 3 ? 0.14 : 0) +
         comboBonus,
     );
-    const ultChargeMult = 1 + (this.meta.metaLevels.ult_charge ?? 0) * 0.11 + chipBonuses.ultPct;
-    const gadgetCdMult = Math.max(0.45, 1 - (this.meta.metaLevels.gadget_cd ?? 0) * 0.04 - chipBonuses.gadgetCdrPct);
+    const ultChargeMult = 1 + (this.meta.metaLevels.ult_charge ?? 0) * 0.11 + chipBonuses.ultPct + (sk.oc_cd ?? 0) * 0.12;
+    const gadgetCdMult = Math.max(
+      0.4,
+      1 - (this.meta.metaLevels.gadget_cd ?? 0) * 0.04 - chipBonuses.gadgetCdrPct - (sk.oc_cd ?? 0) * 0.06,
+    );
+    if (this.synergyBuffTimer > 0) this.synergyBuffTimer = Math.max(0, this.synergyBuffTimer - dt);
+    if (this.bossSkillCalloutTimer > 0) this.bossSkillCalloutTimer = Math.max(0, this.bossSkillCalloutTimer - dt);
+    for (let i = this.hitArcs.length - 1; i >= 0; i -= 1) {
+      this.hitArcs[i].life -= dt;
+      if (this.hitArcs[i].life <= 0) this.hitArcs.splice(i, 1);
+    }
+
+    // Legendary Chip Perk: Storm Relay (auto lightning bolt every 10s applying Shock!)
+    if (!this.downed && chipBonuses.perks.includes('auto_bolt') && this.zombies.length > 0) {
+      this.autoBoltCd -= dt;
+      if (this.autoBoltCd <= 0) {
+        this.autoBoltCd = 10.0;
+        const target = this.zombies
+          .filter((z) => z.hp > 0 && Math.hypot(z.x - this.px, z.z - this.pz) < 20)
+          .sort((a, b) => b.hp - a.hp)[0];
+        if (target) {
+          this.vfx.spawnSkyBeam(target.x, target.z, 2.2, '#C084FC', 0.45);
+          this.vfx.spawnBeam(this.px, 1.5, this.pz, target.x, 1.2, target.z, '#C084FC', true, 0.25);
+          playTeslaSound();
+          const boltDmg = (95 + this.wave * 24) * dmgMult;
+          this.applyElementToZombie(target, 'lightning', boltDmg);
+          this.damageZombie(target, boltDmg, true, 0, 0, this.coop?.selfId, true, true, 'tesla', true);
+        }
+      }
+    }
     const pickupRadius =
       4.2 * (1 + (this.meta.metaLevels.greed ?? 0) * 0.15 + (outfitSpec.bonus.pickup ?? 0) + (sk.magnet ?? 0) * 0.45);
     const goldMult =
@@ -4773,6 +5280,7 @@ export class ZombieGameEngine3D {
     // 1. Player Movement & Active Tactical Dash (disabled while downed in co-op)
     this.dashCd = Math.max(0, this.dashCd - dt);
     this.playerChillTimer = Math.max(0, this.playerChillTimer - dt);
+    this.playerAcidTimer = Math.max(0, this.playerAcidTimer - dt);
     this.playerHazardTick = Math.max(0, this.playerHazardTick - dt);
 
     // Check enemy ground hazards (bubbling green Acid Pools, Cryo Spike Zones, Magma Fire Pools)
@@ -4783,6 +5291,7 @@ export class ZombieGameEngine3D {
       for (const ac of this.vfx.acidPools) {
         if (ac.enemyDps > 0 && Math.hypot(this.px - ac.x, this.pz - ac.z) <= ac.r + 0.35) {
           hazardSlowMult = Math.min(hazardSlowMult, 0.84);
+          this.playerAcidTimer = Math.max(this.playerAcidTimer, 0.75);
           hazardHitDmg = Math.max(hazardHitDmg, Math.round(ac.enemyDps * 0.48));
           hazardTint = '#84CC16';
         }
@@ -4790,7 +5299,7 @@ export class ZombieGameEngine3D {
       for (const fr of this.vfx.frostPools) {
         if ((fr.enemyDps ?? 0) > 0 && Math.hypot(this.px - fr.x, this.pz - fr.z) <= fr.r + 0.35) {
           hazardSlowMult = Math.min(hazardSlowMult, 0.72);
-          this.playerChillTimer = Math.max(this.playerChillTimer, 0.6);
+          this.playerChillTimer = Math.max(this.playerChillTimer, 0.65);
           hazardHitDmg = Math.max(hazardHitDmg, Math.round((fr.enemyDps ?? 0) * 0.45));
           hazardTint = '#38BDF8';
         }
@@ -4803,6 +5312,7 @@ export class ZombieGameEngine3D {
       }
       if (hazardHitDmg > 0 && this.playerHazardTick <= 0) {
         this.playerHazardTick = 0.5;
+        if (hazardTint === '#84CC16') playAcidSizzle();
         this.vfx.spawnBurst(this.px, 0.55, this.pz, hazardTint, 4, 3.8, 0.72);
         this.applySelfDamage(hazardHitDmg);
       }
@@ -4839,6 +5349,36 @@ export class ZombieGameEngine3D {
         mx += this.joystick.dx;
         mz += this.joystick.dy;
       }
+      // Gamepad API Support (Left stick move, Right stick manual aim, A/RT dash, Y/LB ult, Start pause)
+      if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+        const pads = navigator.getGamepads();
+        const gp = pads ? Array.from(pads).find((p) => p && p.connected) : null;
+        if (gp) {
+          const lx = gp.axes[0] ?? 0;
+          const ly = gp.axes[1] ?? 0;
+          if (Math.hypot(lx, ly) > 0.18) {
+            mx += lx;
+            mz += ly;
+          }
+          const rx = gp.axes[2] ?? 0;
+          const ry = gp.axes[3] ?? 0;
+          if (Math.hypot(rx, ry) > 0.25) {
+            this.manualAimWorldX = this.px + rx * 10;
+            this.manualAimWorldZ = this.pz + ry * 10;
+            this.manualAimActive = true;
+            this.manualAimIdleTimer = 1.6;
+          }
+          const dashPressed = Boolean(gp.buttons[0]?.pressed || gp.buttons[7]?.pressed);
+          if (dashPressed && !this.gpPrevDash) this.triggerDash();
+          this.gpPrevDash = dashPressed;
+          const ultPressed = Boolean(gp.buttons[3]?.pressed || gp.buttons[4]?.pressed);
+          if (ultPressed && !this.gpPrevUlt) this.triggerUltimate();
+          this.gpPrevUlt = ultPressed;
+          const pausePressed = Boolean(gp.buttons[9]?.pressed);
+          if (pausePressed && !this.gpPrevPause) this.setPaused(!this.paused);
+          this.gpPrevPause = pausePressed;
+        }
+      }
     }
     const mLen = Math.hypot(mx, mz);
     if (this.dashTimer > 0 && !this.downed) {
@@ -4853,6 +5393,9 @@ export class ZombieGameEngine3D {
       if (this.dashGhostTick <= 0) {
         this.dashGhostTick = 0.052;
         this.vfx.spawnDashGhost(this.px, this.pz, this.yaw, this.perfectDodgeBuffTimer > 0 ? '#FACC15' : '#38BDF8', 0.28);
+        if (this.inRunRelics.has('flame_dash')) {
+          this.vfx.spawnFirePool(this.px, this.pz, 2.2, 34 * dmgMult, 2.8);
+        }
       }
       // Star Power: Ninja Shadow Draw — dashing through zombies cleaves them with heavy neon slash AoE!
       if (activeSp === 'ninja_slash') {
@@ -4930,23 +5473,29 @@ export class ZombieGameEngine3D {
             triggerHaptic([20, 30, 40], this.settings.hapticsEnabled);
             if (this.shrineState.kind === 'blessing') {
               this.shrineDmgBonus += 0.18;
+              this.inRunRelics.add('full_hp_rof');
               this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.4));
-              this.statusBanner = '✨ 圣光祭坛祝福：回血 40% & 本局全伤 +18%！';
-              this.statusBannerTimer = 3.4;
+              this.statusBanner = `✨ 圣光祭坛：回血 40% · 全伤 +18% · 获得遗物【${IN_RUN_RELIC_MAP.full_hp_rof.nameZh}】！`;
+              this.statusBannerTimer = 3.6;
             } else if (this.shrineState.kind === 'blood_altar') {
-              this.shrineDmgBonus += 0.25;
-              this.hp = Math.max(15, Math.round(this.hp * 0.8));
-              this.statusBanner = '🩸 猩红血契生效：本局全伤 +25% & 免费强化！';
-              this.statusBannerTimer = 3.4;
+              // Devil Pact trade: -20% Max HP for +35% permanent damage + Flame Dash relic!
+              this.shrineDmgBonus += 0.35;
+              this.inRunRelics.add('devil_pact');
+              this.inRunRelics.add('flame_dash');
+              this.maxHp = Math.max(40, Math.round(this.maxHp * 0.8));
+              this.hp = Math.min(this.maxHp, this.hp);
+              this.statusBanner = '😈 恶魔交易：最大生命 -20% → 全伤 +35% + 【烈焰推进器】！';
+              this.statusBannerTimer = 3.8;
               this.triggerSkillDraft();
             } else {
               for (let g = 0; g < 6; g += 1) {
                 const ga = (g / 6) * Math.PI * 2;
                 this.spawnPickup('gold', this.shrineState.x + Math.cos(ga) * 1.5, this.shrineState.z + Math.sin(ga) * 1.5, 15);
               }
+              this.inRunRelics.add('vamp_fang');
               this.ultCharge = 100;
-              this.statusBanner = '🏆 战备神龛开启：超级技能满充能 & 大量赏金！';
-              this.statusBannerTimer = 3.4;
+              this.statusBanner = `🏆 战备神龛：大招满充能 + 遗物【${IN_RUN_RELIC_MAP.vamp_fang.nameZh}】！`;
+              this.statusBannerTimer = 3.6;
             }
             if (this.coop?.isHost) {
               this.callbacks.onCoopSend?.(
@@ -5275,8 +5824,31 @@ export class ZombieGameEngine3D {
             this.broadcastStageState();
           }
         }
+      } else if (this.gameMode === 'boss_rush') {
+        const aliveBosses = this.zombies.filter((z) => z.hp > 0 && z.kind === 'boss').length;
+        if (aliveBosses === 0) {
+          if (this.bossRushRound >= 4) {
+            this.statusBanner = `🏆 Boss 车轮战通关！总耗时 ${Math.floor(this.elapsedSec)} 秒！`;
+            this.statusBannerTimer = 4.0;
+            this.finishRun(true);
+            return;
+          }
+          // Heal 45% + offer skill pick & advance to next Boss Rush round!
+          this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.45));
+          this.goldEarned += 350;
+          this.spawnBossRushRound(this.bossRushRound + 1);
+          this.triggerSkillDraft();
+        }
+      } else if (this.gameMode === 'training') {
+        // Training Sandbox: peaceful unless user spawns zombies via UI controls
       } else {
-        // Endless Mode: Host/Solo Spawns Zombies, 360° Encirclement Surges & Periodic Boss
+        // Endless & Daily Challenge Mode: Host/Solo Spawns Zombies, Encirclement Surges & Periodic Boss
+        if (this.gameMode === 'daily' && this.dailySpec && this.elapsedSec >= this.dailySpec.targetSec) {
+          this.statusBanner = `🏆 今日挑战【${this.dailySpec.titleZh}】通关！+${this.dailySpec.rewardGold}G`;
+          this.statusBannerTimer = 4.0;
+          this.finishRun(true);
+          return;
+        }
         this.spawnCd -= dt;
         const coopCapBoost = this.coop ? this.remotePeers.size * 12 : 0;
         const maxZombies = Math.min(92, Math.round((26 + this.wave * 9) * diffSpec.spawnMult) + coopCapBoost);
@@ -5428,13 +6000,14 @@ export class ZombieGameEngine3D {
       const modMinigunRof = weaponSpec.id === 'minigun' && weaponLv >= 3 ? 1.18 : 1;
       const spRofMult =
         (activeSp === 'riot_fortress' && this.standStillTimer >= 0.7 ? 1.32 : 1) *
-        (this.overdriveBuffTimer > 0 ? 1.3 : 1);
+        (this.overdriveBuffTimer > 0 ? 1.3 : 1) *
+        (this.inRunRelics.has('full_hp_rof') && this.hp >= this.maxHp * 0.85 ? 1.28 : 1);
       const rof =
         weaponSpec.fireRate *
         (1 + weaponLv * 0.04) *
         modMinigunRof *
         spRofMult *
-        (1 + (sk.rapidfire ?? 0) * 0.22) *
+        (1 + (sk.rapidfire ?? 0) * 0.22 + (sk.oc_rof ?? 0) * 0.1) *
         (isHighNoon ? 2.4 : 1);
       this.fireCd = 1 / rof;
       this.recoil = 1;
@@ -5583,6 +6156,7 @@ export class ZombieGameEngine3D {
           if (this.raycastObstacleDist(mx0, mz0, dx / dist, dz / dist, dist) < dist - z.r) continue;
           z.burnTimer = 2.8;
           z.burnDps = Math.max(z.burnDps, flameDmg * 0.65);
+          this.applyElementToZombie(z, 'fire', flameDmg);
           this.damageZombie(
             z,
             flameDmg,
@@ -5814,6 +6388,7 @@ export class ZombieGameEngine3D {
               if (Math.hypot(z.x - tx, z.z - tz) <= r + z.r) {
                 z.burnTimer = Math.max(z.burnTimer, moloEvolved ? 4.2 : 2.6);
                 z.burnDps = Math.max(z.burnDps, fireDps * 0.65);
+                this.applyElementToZombie(z, 'fire', fireDps);
                 if (moloEvolved) {
                   this.damageZombie(z, 68 * dmgMult, Math.random() < critChance, 0, 0, this.coop?.selfId, true, true, 'molotov', true);
                 }
@@ -5852,6 +6427,7 @@ export class ZombieGameEngine3D {
           this.vfx.spawnBeam(cx, 1.48, cz, bestZ.x, 1.38, bestZ.z, teslaEvolved ? '#A855F7' : '#E0E7FF', true, 0.22);
           this.vfx.spawnBurst(bestZ.x, 1.25, bestZ.z, teslaEvolved ? '#FACC15' : '#C084FC', 6, 7.5, 0.9);
           const tDmg = (teslaEvolved ? 72 + teslaLv * 18 : 36 + teslaLv * 14) * dmgMult;
+          this.applyElementToZombie(bestZ, 'lightning', tDmg);
           this.damageZombie(bestZ, tDmg, Math.random() < critChance, 0, 0, this.coop?.selfId, true, true, 'tesla', true);
           cx = bestZ.x;
           cz = bestZ.z;
@@ -5992,6 +6568,7 @@ export class ZombieGameEngine3D {
               if (Math.hypot(z.x - tx, z.z - tz) <= r + z.r) {
                 z.slowTimer = Math.max(z.slowTimer, cryoEvolved ? 5.2 : 3.8);
                 z.brittleMult = Math.max(z.brittleMult, brittle);
+                this.applyElementToZombie(z, 'ice', cryoDmg);
                 this.damageZombie(z, cryoDmg, cryoEvolved && Math.random() < critChance, 0, 0, this.coop?.selfId, true, cryoEvolved, 'cryo', true);
               }
             }
@@ -6209,6 +6786,10 @@ export class ZombieGameEngine3D {
             if (b.ignites) {
               z.burnTimer = 2.6;
               z.burnDps = Math.max(z.burnDps, b.damage * 0.55);
+              this.applyElementToZombie(z, 'fire', b.damage);
+            }
+            if (b.isArc) {
+              this.applyElementToZombie(z, 'lightning', b.damage);
             }
             this.damageZombie(
               z,
@@ -6285,8 +6866,12 @@ export class ZombieGameEngine3D {
         rm = true;
       }
       if (!rm && !this.downed && Math.hypot(this.px - ep.x, this.pz - ep.z) <= ep.r + 0.6) {
-        this.applySelfDamage(ep.damage);
+        this.applySelfDamage(ep.damage, ep.x, ep.z);
         if (ep.kind === 'frost') this.playerChillTimer = Math.max(this.playerChillTimer, 1.8);
+        if (ep.kind === 'acid') {
+          this.playerAcidTimer = Math.max(this.playerAcidTimer, 1.6);
+          playAcidSizzle();
+        }
         hitTarget = true;
         rm = true;
       }
@@ -6294,6 +6879,7 @@ export class ZombieGameEngine3D {
         if (ep.kind === 'acid') {
           const acidDps = Math.round(10 * DIFFICULTY_MAP[this.difficulty].dmgMult);
           this.vfx.spawnAcidPool(ep.x, ep.z, 2.25, 4.0, acidDps);
+          playAcidSizzle();
           if (this.coop?.isHost) {
             this.callbacks.onCoopSend?.({ t: 'enemy_fx', k: 'acid_pool', x: Math.round(ep.x * 10) / 10, z: Math.round(ep.z * 10) / 10 }, 'relay');
           }
@@ -6344,7 +6930,7 @@ export class ZombieGameEngine3D {
         this.addShake(0.38);
         playExplosionSound();
         if (!this.downed && Math.hypot(this.px - mz.x, this.pz - mz.z) <= mz.r) {
-          this.applySelfDamage(mz.dmg);
+          this.applySelfDamage(mz.dmg, mz.x, mz.z);
         }
         mz.group.visible = false;
         mz.shell.visible = false;
@@ -6366,6 +6952,7 @@ export class ZombieGameEngine3D {
         const z = this.zombies[i];
         z.hitFlash = Math.max(0, z.hitFlash - dt);
         z.hitSquash = Math.max(0, z.hitSquash - dt * 7.5);
+        if (z.shockTimer > 0) z.shockTimer = Math.max(0, z.shockTimer - dt);
         if (z.slowTimer > 0) {
           z.slowTimer = Math.max(0, z.slowTimer - dt);
           if (Math.random() < dt * 6) {
@@ -6630,6 +7217,8 @@ export class ZombieGameEngine3D {
               if (pick === 'seismic') {
                 z.bossSlamMax = z.bossEnraged ? 0.82 : 0.98;
                 z.bossSlamTimer = z.bossSlamMax;
+                this.bossSkillCallout = '⚠ 蓄力：核熔震地冲击';
+                this.bossSkillCalloutTimer = 1.6;
                 playLaserCharge();
                 this.vfx.spawnShockwave(z.x, z.z, 9.0, '#EF4444', 0.55);
                 if (this.coop?.isHost) {
@@ -6637,6 +7226,8 @@ export class ZombieGameEngine3D {
                 }
               } else if (pick === 'sky_strike') {
                 // NEW BOSS SKILL 2: Crimson Cross Sky-Strike Pillars locked onto player's cross axes!
+                this.bossSkillCallout = '⚠ 蓄力：十字天基轨道炮';
+                this.bossSkillCalloutTimer = 1.6;
                 playMortarLaunch();
                 const offsets: [number, number][] = [
                   [0, 0],
@@ -6675,9 +7266,13 @@ export class ZombieGameEngine3D {
                 z.bossLaserTimer = 0.9;
                 z.bossLaserSweepDir = sweepDir;
                 z.bossLaserAngle = Math.atan2(dx, dz) - sweepDir * 0.58;
+                this.bossSkillCallout = '⚠ 蓄力：猩红激光横扫';
+                this.bossSkillCalloutTimer = 2.0;
                 playLaserCharge();
               } else if (pick === 'mortar') {
                 const shells = z.bossEnraged ? 6 : 4;
+                this.bossSkillCallout = '⚠ 蓄力：熔核迫击炮齐射';
+                this.bossSkillCalloutTimer = 1.6;
                 playMortarLaunch();
                 this.vfx.spawnBurst(z.x, 3.1, z.z, '#FB923C', 10, 7, 1.0);
                 for (let m = 0; m < shells; m += 1) {
@@ -6734,6 +7329,7 @@ export class ZombieGameEngine3D {
             const flankAngle = Math.atan2(dz, dx) + (Math.random() < 0.5 ? 0.35 : -0.35);
             const [bx, bz] = this.pushOutOfObstacles(z.x + Math.cos(flankAngle) * blinkDist, z.z + Math.sin(flankAngle) * blinkDist, z.r);
             this.vfx.spawnShadowBlink(z.x, z.z, bx, bz, z.yaw);
+            playShadowBlink();
             if (this.coop?.isHost) {
               this.callbacks.onCoopSend?.(
                 {
@@ -6891,6 +7487,7 @@ export class ZombieGameEngine3D {
       for (const z of this.zombies) {
         z.hitFlash = Math.max(0, z.hitFlash - dt);
         z.hitSquash = Math.max(0, z.hitSquash - dt * 7.5);
+        if (z.shockTimer > 0) z.shockTimer = Math.max(0, z.shockTimer - dt);
         z.x += (z.targetX - z.x) * Math.min(1, dt * 11);
         z.z += (z.targetZ - z.z) * Math.min(1, dt * 11);
         let dy = z.targetYaw - z.yaw;
@@ -6920,7 +7517,7 @@ export class ZombieGameEngine3D {
       for (const z of this.zombies) {
         if (z.hp <= 0) continue;
         if (Math.hypot(this.px - z.x, this.pz - z.z) < z.r + 0.65) {
-          this.applySelfDamage(z.damage);
+          this.applySelfDamage(z.damage, z.x, z.z);
           if (!this.running) return;
           break;
         }
@@ -7167,6 +7764,7 @@ export class ZombieGameEngine3D {
             sawE: sawEvolved,
             drn: droneCount,
             drnE: droneEvolved,
+            ult: Math.min(100, Math.floor(this.ultCharge)),
           },
           'relay',
         );
@@ -7382,6 +7980,19 @@ export class ZombieGameEngine3D {
       const ratio = Math.max(0, Math.min(1, this.hp / Math.max(1, this.maxHp)));
       ctx.fillStyle = this.downed ? '#E5A93C' : ratio > 0.35 ? '#22C55E' : '#EF4444';
       ctx.fillRect(bx, by, bw * ratio, bh);
+      // Short overhead player status tag when Corroded / Chilled
+      if (!this.downed && (this.playerAcidTimer > 0 || this.playerChillTimer > 0)) {
+        const isAcid = this.playerAcidTimer >= this.playerChillTimer;
+        ctx.font = '900 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+        ctx.lineWidth = 3;
+        const stTxt = isAcid ? '☣ 腐蚀' : '❄ 冰缓';
+        ctx.strokeText(stTxt, psx, by - 4);
+        ctx.fillStyle = isAcid ? '#A3E635' : '#7DD3FC';
+        ctx.fillText(stTxt, psx, by - 4);
+      }
     }
 
     // 2. Co-op Teammate Overhead Nameplates, HP Bars & Revive Progress!
@@ -7649,6 +8260,40 @@ export class ZombieGameEngine3D {
       vig.addColorStop(1, `rgba(210, 35, 35, ${hurtAmt})`);
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, w, h);
+    }
+
+    // 6b. Screen-edge Green Acid / Blue Frost Status Vignette!
+    if (!this.downed && this.playerAcidTimer > 0) {
+      const aVig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.max(w, h) * 0.72);
+      aVig.addColorStop(0, 'rgba(0,0,0,0)');
+      aVig.addColorStop(1, `rgba(132, 204, 22, ${Math.min(0.32, this.playerAcidTimer * 0.25)})`);
+      ctx.fillStyle = aVig;
+      ctx.fillRect(0, 0, w, h);
+    } else if (!this.downed && this.playerChillTimer > 0) {
+      const fVig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.max(w, h) * 0.72);
+      fVig.addColorStop(0, 'rgba(0,0,0,0)');
+      fVig.addColorStop(1, `rgba(56, 189, 248, ${Math.min(0.32, this.playerChillTimer * 0.22)})`);
+      ctx.fillStyle = fVig;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // 6c. Directional Red Hit-Indicator Arcs pointing toward attacker!
+    if (this.hitArcs.length > 0 && !this.downed) {
+      const arcR = Math.min(w, h) * 0.22;
+      for (const ha of this.hitArcs) {
+        const alpha = Math.min(1, (ha.life / ha.maxLife) * 1.35);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#EF4444';
+        ctx.shadowColor = '#EF4444';
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, arcR, ha.angle - 0.36, ha.angle + 0.36);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 7. Boss Incoming / Co-op Status Banner (offset cleanly below Boss bar & hidden while Skill Dock is open!)
@@ -7940,7 +8585,7 @@ export class ZombieGameEngine3D {
   }
 
   private loop = (now: number) => {
-    if (this.disposed) return;
+    if (this.disposed || this.renderPaused) return;
     const dt = Math.min(0.05, (now - this.lastTs) / 1000);
     this.lastTs = now;
     this.time += dt;

@@ -1,6 +1,7 @@
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import EditRoundedIcon from '@mui/icons-material/EditRounded';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
@@ -41,10 +42,11 @@ const TAG_OPTIONS: PatchTag[] = ['combat', 'content', 'feature', 'ui', 'coop', '
 export function ChangelogModal({ open, isEn, notes, loading, canManage = false, onClose, onRefresh }: Props) {
   const [selectedKey, setSelectedKey] = useState<string>('');
   const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [formErr, setFormErr] = useState<string | null>(null);
 
-  // Admin quick-create form state
+  // Admin quick-create / edit form state
   const [version, setVersion] = useState('');
   const [titleZh, setTitleZh] = useState('');
   const [summaryZh, setSummaryZh] = useState('');
@@ -55,6 +57,7 @@ export function ChangelogModal({ open, isEn, notes, loading, canManage = false, 
   useEffect(() => {
     if (!open) {
       setCreating(false);
+      setEditingId(null);
       setFormErr(null);
       return;
     }
@@ -66,6 +69,23 @@ export function ChangelogModal({ open, isEn, notes, loading, canManage = false, 
   if (!open) return null;
 
   const activeNote = notes.find((n) => (n.id ?? n.version) === selectedKey) ?? notes[0] ?? null;
+
+  const startEditNote = (note: PatchNoteEntry) => {
+    if (!note.id) return;
+    setEditingId(note.id);
+    setVersion(note.version);
+    setTitleZh(note.headlineZh);
+    setSummaryZh(note.summaryZh ?? '');
+    setBadgeZh(note.badgeZh ?? '');
+    setDefaultTag(note.items[0]?.tag ?? 'combat');
+    setLinesText(
+      note.items
+        .map((it) => (it.titleZh && it.descZh && it.titleZh !== it.descZh ? `${it.titleZh}：${it.descZh}` : it.descZh || it.titleZh))
+        .join('\n'),
+    );
+    setFormErr(null);
+    setCreating(true);
+  };
 
   const handlePublish = async () => {
     const v = version.trim();
@@ -94,7 +114,7 @@ export function ChangelogModal({ open, isEn, notes, loading, canManage = false, 
     setSaving(true);
     setFormErr(null);
     try {
-      await api.post('/arcade/announcements', {
+      const payload = {
         game: 'zombie-survivor',
         version: v,
         titleZh: t,
@@ -106,15 +126,29 @@ export function ChangelogModal({ open, isEn, notes, loading, canManage = false, 
         items,
         published: true,
         pinned: true,
-      });
+      };
+      if (editingId) {
+        await api.put(`/arcade/announcements/${editingId}`, payload);
+      } else {
+        await api.post('/arcade/announcements', payload);
+      }
       setVersion('');
       setTitleZh('');
       setSummaryZh('');
       setLinesText('');
+      setEditingId(null);
       setCreating(false);
       onRefresh();
     } catch {
-      setFormErr(isEn ? 'Failed to publish announcement (check version uniqueness).' : '发布失败（请检查版本号是否重复或权限是否正常）');
+      setFormErr(
+        editingId
+          ? isEn
+            ? 'Failed to update announcement.'
+            : '更新公告失败（请检查版本号或管理员权限）'
+          : isEn
+            ? 'Failed to publish announcement (check version uniqueness).'
+            : '发布失败（请检查版本号是否重复或权限是否正常）',
+      );
     } finally {
       setSaving(false);
     }
@@ -225,7 +259,18 @@ export function ChangelogModal({ open, isEn, notes, loading, canManage = false, 
                 size="small"
                 startIcon={<AddRoundedIcon sx={{ fontSize: 15 }} />}
                 onClick={() => {
-                  setCreating((v) => !v);
+                  if (creating) {
+                    setCreating(false);
+                    setEditingId(null);
+                  } else {
+                    setEditingId(null);
+                    setVersion('');
+                    setTitleZh('');
+                    setSummaryZh('');
+                    setBadgeZh('最新');
+                    setLinesText('');
+                    setCreating(true);
+                  }
                   setFormErr(null);
                 }}
                 sx={{
@@ -237,7 +282,7 @@ export function ChangelogModal({ open, isEn, notes, loading, canManage = false, 
                   fontSize: '0.68rem',
                 }}
               >
-                {creating ? (isEn ? 'Cancel' : '取消发布') : isEn ? 'New Post' : '发布公告'}
+                {creating ? (isEn ? 'Cancel' : editingId ? '取消编辑' : '取消发布') : isEn ? 'New Post' : '发布公告'}
               </Button>
             ) : null}
             <IconButton
@@ -375,7 +420,13 @@ export function ChangelogModal({ open, isEn, notes, loading, canManage = false, 
             {creating && canManage ? (
               <Stack spacing={1.05}>
                 <Typography sx={{ fontWeight: 900, fontSize: '0.92rem', color: BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
-                  {isEn ? 'Publish New Update Announcement (Saved to MySQL)' : '发布新版本更新公告（写入数据库）'}
+                  {editingId
+                    ? isEn
+                      ? 'Edit Update Announcement (Sync to MySQL)'
+                      : '编辑版本更新公告（更新数据库）'
+                    : isEn
+                      ? 'Publish New Update Announcement (Saved to MySQL)'
+                      : '发布新版本更新公告（写入数据库）'}
                 </Typography>
                 <Stack direction="row" spacing={0.8}>
                   <TextField
@@ -458,7 +509,17 @@ export function ChangelogModal({ open, isEn, notes, loading, canManage = false, 
                   onClick={() => void handlePublish()}
                   sx={{ ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK), height: 38, fontSize: '0.82rem' }}
                 >
-                  {saving ? (isEn ? 'Saving...' : '保存中...') : isEn ? 'Publish to Database' : '确认发布到数据库'}
+                  {saving
+                    ? isEn
+                      ? 'Saving...'
+                      : '保存中...'
+                    : editingId
+                      ? isEn
+                        ? 'Save Changes to Database'
+                        : '保存修改到数据库'
+                      : isEn
+                        ? 'Publish to Database'
+                        : '确认发布到数据库'}
                 </Button>
               </Stack>
             ) : activeNote ? (
@@ -513,15 +574,26 @@ export function ChangelogModal({ open, isEn, notes, loading, canManage = false, 
                     </Box>
 
                     {canManage && activeNote.id ? (
-                      <IconButton
-                        size="small"
-                        disabled={saving}
-                        onClick={() => void handleDelete(activeNote.id)}
-                        title={isEn ? 'Delete announcement' : '删除此条公告'}
-                        sx={{ color: '#FCA5A5', '&:hover': { bgcolor: 'rgba(239,68,68,0.22)' } }}
-                      >
-                        <DeleteOutlineRoundedIcon fontSize="small" />
-                      </IconButton>
+                      <Stack direction="row" spacing={0.35} sx={{ flexShrink: 0 }}>
+                        <IconButton
+                          size="small"
+                          disabled={saving}
+                          onClick={() => startEditNote(activeNote)}
+                          title={isEn ? 'Edit announcement' : '编辑此条公告'}
+                          sx={{ color: '#93C5FD', '&:hover': { bgcolor: 'rgba(59,130,246,0.22)' } }}
+                        >
+                          <EditRoundedIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          disabled={saving}
+                          onClick={() => void handleDelete(activeNote.id)}
+                          title={isEn ? 'Delete announcement' : '删除此条公告'}
+                          sx={{ color: '#FCA5A5', '&:hover': { bgcolor: 'rgba(239,68,68,0.22)' } }}
+                        >
+                          <DeleteOutlineRoundedIcon fontSize="small" />
+                        </IconButton>
+                      </Stack>
                     ) : null}
                   </Stack>
                 </Box>

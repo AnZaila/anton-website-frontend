@@ -332,7 +332,18 @@ type ArcadeStore = ArcadeData & {
   recordScrewLevel: (level: number) => boolean;
   recordArrowLevel: (level: number) => boolean;
   saveZombieProgress: (nextProgress: ZombieMetaProgress) => void;
-  recordZombieRun: (elapsedSec: number, kills: number, wave: number, goldGain: number, tag?: string) => boolean;
+  recordZombieRun: (
+    elapsedSec: number,
+    kills: number,
+    wave: number,
+    goldGain: number,
+    tag?: string,
+    extra?: {
+      bestiaryKills?: Partial<Record<string, number>>;
+      bossRushClearSec?: number;
+      dailyChallenge?: { dateKey: string; score: number; kills: number; timeSec: number; cleared: boolean };
+    },
+  ) => boolean;
   recordDawnBayLap: (seconds: number) => boolean;
   markPlayed: (game: ArcadeGameId) => void;
   setSoundEnabled: (enabled: boolean) => void;
@@ -552,7 +563,7 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     set(next);
     scheduleCloudSync(true);
   },
-  recordZombieRun: (elapsedSec, kills, wave, goldGain, tag) => {
+  recordZombieRun: (elapsedSec, kills, wave, goldGain, tag, extra) => {
     const state = get();
     const prev = state.zombieProgress;
     const sec = Math.max(0, Math.floor(elapsedSec));
@@ -560,12 +571,45 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     const w = Math.max(1, Math.floor(wave));
     const g = Math.max(0, Math.floor(goldGain));
     const isRecord = sec > prev.bestTimeSec || k > prev.bestKills;
+    const nextBestiary = { ...(prev.bestiaryKills ?? {}) };
+    if (extra?.bestiaryKills) {
+      for (const [zk, cnt] of Object.entries(extra.bestiaryKills)) {
+        if (typeof cnt === 'number' && cnt > 0) {
+          nextBestiary[zk] = (nextBestiary[zk] ?? 0) + Math.floor(cnt);
+        }
+      }
+    }
+    let nextBossRushBest = prev.bossRushBestSec ?? 0;
+    let nextBossRushClears = prev.bossRushClears ?? 0;
+    if (typeof extra?.bossRushClearSec === 'number' && extra.bossRushClearSec > 0) {
+      const brSec = Math.floor(extra.bossRushClearSec);
+      nextBossRushClears += 1;
+      if (nextBossRushBest === 0 || brSec < nextBossRushBest) {
+        nextBossRushBest = brSec;
+      }
+    }
+    const nextDaily = { ...(prev.dailyChallengeBest ?? {}) };
+    if (extra?.dailyChallenge) {
+      const dc = extra.dailyChallenge;
+      const old = nextDaily[dc.dateKey];
+      if (
+        !old ||
+        (dc.cleared && !old.cleared) ||
+        (dc.cleared === old.cleared && dc.score > old.score)
+      ) {
+        nextDaily[dc.dateKey] = dc;
+      }
+    }
     const nextProg: ZombieMetaProgress = {
       ...prev,
       gold: prev.gold + g,
       bestTimeSec: Math.max(prev.bestTimeSec, sec),
       bestKills: Math.max(prev.bestKills, k),
       bestWave: Math.max(prev.bestWave, w),
+      bestiaryKills: nextBestiary,
+      bossRushBestSec: nextBossRushBest,
+      bossRushClears: nextBossRushClears,
+      dailyChallengeBest: nextDaily,
     };
     const mm = String(Math.floor(sec / 60)).padStart(2, '0');
     const ss = String(sec % 60).padStart(2, '0');

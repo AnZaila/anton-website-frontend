@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import {
   CHIP_DRAW5_COST,
   CHIP_DRAW_COST,
+  CHIP_PERK_META,
   CHIP_RARITY_META,
   CHIP_STAT_META,
   type ChipRarity,
@@ -524,6 +525,22 @@ export function BrawlGachaRevealModal({
                   >
                     {isEn ? `${sMeta.nameEn} +${c.value}${sMeta.unit}` : sMeta.fmt(c.value)}
                   </Typography>
+                  {c.perk && CHIP_PERK_META[c.perk] ? (
+                    <Box
+                      sx={{
+                        mt: 0.55,
+                        px: 0.6,
+                        py: 0.2,
+                        borderRadius: 0.85,
+                        bgcolor: 'rgba(250, 204, 21, 0.2)',
+                        border: '1.5px solid #FACC15',
+                      }}
+                    >
+                      <Typography sx={{ fontSize: '0.58rem', fontWeight: 900, color: '#FEF08A', lineHeight: 1.2 }}>
+                        ✨ {isEn ? CHIP_PERK_META[c.perk].nameEn : CHIP_PERK_META[c.perk].nameZh}
+                      </Typography>
+                    </Box>
+                  ) : null}
                 </Box>
               );
             })}

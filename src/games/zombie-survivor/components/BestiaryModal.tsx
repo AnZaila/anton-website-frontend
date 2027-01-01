@@ -8,7 +8,11 @@ import Typography from '@mui/material/Typography';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-import { ZOMBIE_CODEX, type ZombieCodexEntry } from '../data/config';
+import {
+  ZOMBIE_CODEX,
+  getBestiaryMasteryInfo,
+  type ZombieCodexEntry,
+} from '../data/config';
 import {
   playCryoShatter,
   playExplosionSound,
@@ -34,6 +38,9 @@ import {
 type Props = {
   open: boolean;
   isEn: boolean;
+  bestiaryKills?: Partial<Record<string, number>>;
+  bestiaryClaimedTier?: Partial<Record<string, number>>;
+  onClaimMastery?: (kind: ZombieKind, tier: number, rewardGold: number) => void;
   onClose: () => void;
 };
 
@@ -74,7 +81,14 @@ function StatPips({ label, value, color }: { label: string; value: number; color
   );
 }
 
-export function BestiaryModal({ open, isEn, onClose }: Props) {
+export function BestiaryModal({
+  open,
+  isEn,
+  bestiaryKills,
+  bestiaryClaimedTier,
+  onClaimMastery,
+  onClose,
+}: Props) {
   const [selectedKind, setSelectedKind] = useState<ZombieKind>('bloater');
   const [skillPulse, setSkillPulse] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -82,6 +96,12 @@ export function BestiaryModal({ open, isEn, onClose }: Props) {
 
   const selectedEntry: ZombieCodexEntry =
     ZOMBIE_CODEX.find((z) => z.kind === selectedKind) ?? ZOMBIE_CODEX[0];
+  const selectedKills = bestiaryKills?.[selectedKind] ?? 0;
+  const selectedMastery = getBestiaryMasteryInfo(
+    selectedKind,
+    selectedKills,
+    bestiaryClaimedTier?.[selectedKind] ?? 0,
+  );
 
   const handleManualSkill = useCallback(() => {
     setSkillPulse((v) => v + 1);
@@ -614,6 +634,13 @@ export function BestiaryModal({ open, isEn, onClose }: Props) {
           >
             {ZOMBIE_CODEX.map((z) => {
               const active = z.kind === selectedKind;
+              const zKills = bestiaryKills?.[z.kind] ?? 0;
+              const mastery = getBestiaryMasteryInfo(
+                z.kind,
+                zKills,
+                bestiaryClaimedTier?.[z.kind] ?? 0,
+              );
+              const hasReward = mastery.claimableTier !== null;
               return (
                 <Box
                   key={z.kind}
@@ -624,19 +651,35 @@ export function BestiaryModal({ open, isEn, onClose }: Props) {
                     if (e.key === 'Enter' || e.key === ' ') setSelectedKind(z.kind);
                   }}
                   sx={{
+                    position: 'relative',
                     p: { xs: 0.65, sm: 0.85 },
                     borderRadius: 1.25,
                     cursor: 'pointer',
                     background: active
                       ? 'linear-gradient(180deg, #1E3A8A 0%, #172554 100%)'
                       : 'rgba(20, 32, 62, 0.62)',
-                    border: `2px solid ${active ? z.color : BRAWL_INK}`,
+                    border: `2px solid ${active ? z.color : hasReward ? BRAWL_YELLOW : BRAWL_INK}`,
                     borderLeft: `4px solid ${z.color}`,
                     boxShadow: active ? `0 3px 0 ${BRAWL_INK}, 0 0 12px ${z.color}44` : 'none',
                     transition: 'all 0.12s ease',
                     '&:hover': { borderColor: z.color },
                   }}
                 >
+                  {hasReward ? (
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        top: -4,
+                        right: -4,
+                        width: 11,
+                        height: 11,
+                        borderRadius: '50%',
+                        bgcolor: '#FACC15',
+                        border: `1.5px solid ${BRAWL_INK}`,
+                        boxShadow: '0 0 8px #FACC15',
+                      }}
+                    />
+                  ) : null}
                   <Stack direction="row" spacing={0.45} sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.4 }}>
                     <Typography
                       sx={{
@@ -666,17 +709,31 @@ export function BestiaryModal({ open, isEn, onClose }: Props) {
                       {isEn ? z.tagEn : z.tagZh}
                     </Box>
                   </Stack>
-                  <Typography
-                    sx={{
-                      fontSize: '0.56rem',
-                      color: active ? '#BAE6FD' : '#64748B',
-                      mt: 0.25,
-                      lineHeight: 1.2,
-                    }}
-                    noWrap
-                  >
-                    {isEn ? z.spawnRuleEn : z.spawnRuleZh}
-                  </Typography>
+                  <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.4, mt: 0.25 }}>
+                    <Typography
+                      sx={{
+                        fontSize: '0.56rem',
+                        color: active ? '#BAE6FD' : '#64748B',
+                        lineHeight: 1.2,
+                      }}
+                      noWrap
+                    >
+                      {isEn ? z.spawnRuleEn : z.spawnRuleZh}
+                    </Typography>
+                    {zKills > 0 ? (
+                      <Typography
+                        sx={{
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '0.54rem',
+                          fontWeight: 900,
+                          color: hasReward ? BRAWL_YELLOW : '#94A3B8',
+                          flexShrink: 0,
+                        }}
+                      >
+                        ☠ {zKills}
+                      </Typography>
+                    ) : null}
+                  </Stack>
                 </Box>
               );
             })}
@@ -854,6 +911,120 @@ export function BestiaryModal({ open, isEn, onClose }: Props) {
                   💡 {isEn ? `Counter Tip: ${selectedEntry.tipEn}` : `克制建议：${selectedEntry.tipZh}`}
                 </Typography>
               </Box>
+            </Stack>
+
+            {/* Hunter Kill Mastery & Bounty Card */}
+            <Stack
+              spacing={0.65}
+              sx={{
+                p: 1.05,
+                borderRadius: 1.5,
+                bgcolor: selectedMastery.claimableTier
+                  ? 'rgba(250, 204, 21, 0.12)'
+                  : 'rgba(11, 18, 33, 0.82)',
+                border: `2px solid ${selectedMastery.claimableTier ? BRAWL_YELLOW : BRAWL_INK}`,
+              }}
+            >
+              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 0.6 }}>
+                <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
+                  <Typography sx={{ fontSize: '0.74rem', fontWeight: 900, color: '#FFFFFF' }}>
+                    🎯 {isEn ? 'Hunter Mastery' : '猎手击杀熟练度'}
+                  </Typography>
+                  <Box
+                    sx={{
+                      px: 0.55,
+                      py: 0.08,
+                      borderRadius: 0.6,
+                      bgcolor: selectedMastery.currentBonus > 0 ? 'rgba(74, 222, 128, 0.2)' : 'rgba(148, 163, 184, 0.16)',
+                      border: `1px solid ${selectedMastery.currentBonus > 0 ? '#4ADE80' : '#475569'}`,
+                      fontSize: '0.6rem',
+                      fontWeight: 900,
+                      color: selectedMastery.currentBonus > 0 ? '#4ADE80' : '#94A3B8',
+                    }}
+                  >
+                    {selectedMastery.currentBonus > 0
+                      ? isEn
+                        ? `+${Math.round(selectedMastery.currentBonus * 100)}% DMG`
+                        : `永久对该类增伤 +${Math.round(selectedMastery.currentBonus * 100)}%`
+                      : isEn
+                        ? 'Tier 0 / 3'
+                        : '未解锁永久增伤'}
+                  </Box>
+                </Stack>
+                <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', fontWeight: 900, color: '#CBD5E1' }}>
+                  {isEn ? `Kills: ${selectedKills}` : `累计击杀：${selectedKills}`}
+                  {selectedMastery.unlockedTier < 3 ? ` / ${selectedMastery.nextTarget}` : ' (MAX)'}
+                </Typography>
+              </Stack>
+
+              {/* 3-Tier Mastery Progress Strip */}
+              <Stack direction="row" spacing={0.55}>
+                {selectedMastery.thresholds.map((th, idx) => {
+                  const tierNum = idx + 1;
+                  const pct = Math.min(100, Math.round((selectedKills / th) * 100));
+                  const claimed = selectedMastery.claimedTier >= tierNum;
+                  const reached = selectedKills >= th;
+                  const dmgPct = [3, 6, 10][idx];
+                  return (
+                    <Box
+                      key={tierNum}
+                      sx={{
+                        flex: 1,
+                        p: 0.55,
+                        borderRadius: 1,
+                        bgcolor: claimed
+                          ? 'rgba(34, 197, 94, 0.14)'
+                          : reached
+                            ? 'rgba(250, 204, 21, 0.16)'
+                            : 'rgba(15, 23, 42, 0.78)',
+                        border: `1.5px solid ${claimed ? '#22C55E' : reached ? BRAWL_YELLOW : 'rgba(255,255,255,0.1)'}`,
+                      }}
+                    >
+                      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.3 }}>
+                        <Typography sx={{ fontSize: '0.58rem', fontWeight: 900, color: claimed ? '#4ADE80' : reached ? BRAWL_YELLOW : '#94A3B8' }}>
+                          T{tierNum} · +{dmgPct}%
+                        </Typography>
+                        <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', color: '#CBD5E1' }}>
+                          {claimed ? '✓' : `${th}杀`}
+                        </Typography>
+                      </Stack>
+                      <Box sx={{ height: 5, borderRadius: 99, bgcolor: 'rgba(2,6,23,0.85)', overflow: 'hidden' }}>
+                        <Box
+                          sx={{
+                            width: `${pct}%`,
+                            height: '100%',
+                            bgcolor: claimed ? '#22C55E' : reached ? BRAWL_YELLOW : '#38BDF8',
+                            transition: 'width 0.2s ease',
+                          }}
+                        />
+                      </Box>
+                    </Box>
+                  );
+                })}
+              </Stack>
+
+              {selectedMastery.claimableTier !== null && onClaimMastery ? (
+                <Button
+                  fullWidth
+                  size="small"
+                  onClick={() =>
+                    onClaimMastery(
+                      selectedKind,
+                      selectedMastery.claimableTier!,
+                      selectedMastery.claimableReward,
+                    )
+                  }
+                  sx={{
+                    ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK),
+                    height: 32,
+                    fontSize: '0.72rem',
+                  }}
+                >
+                  {isEn
+                    ? `Claim T${selectedMastery.claimableTier} Bounty (+${selectedMastery.claimableReward}G & Permanent DMG)`
+                    : `领取 T${selectedMastery.claimableTier} 赏金：+${selectedMastery.claimableReward}G & 激活永久增伤`}
+                </Button>
+              ) : null}
             </Stack>
           </Stack>
         </Box>

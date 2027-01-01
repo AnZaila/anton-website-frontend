@@ -14,7 +14,7 @@ export type OutfitId = 'agent' | 'hazmat' | 'cowboy' | 'ninja' | 'riot' | 'marin
 
 export type AuraId = 'none' | 'gold_halo' | 'cyber_ring' | 'crimson_flame' | 'frost_crown' | 'void_galaxy';
 
-export type GameModeId = 'endless' | 'stage';
+export type GameModeId = 'endless' | 'stage' | 'boss_rush' | 'daily' | 'training';
 
 export type RunSkillId =
   | 'multishot'
@@ -39,7 +39,61 @@ export type RunSkillId =
   | 'evo_molotov'
   | 'evo_turret'
   | 'evo_cryo'
-  | 'evo_orbital';
+  | 'evo_orbital'
+  | 'oc_rof'
+  | 'oc_crit'
+  | 'oc_area'
+  | 'oc_cd';
+
+export type InRunRelicId = 'flame_dash' | 'full_hp_rof' | 'devil_pact' | 'vamp_fang';
+
+export type InRunRelicSpec = {
+  id: InRunRelicId;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+  color: string;
+};
+
+export const IN_RUN_RELICS: InRunRelicSpec[] = [
+  {
+    id: 'flame_dash',
+    nameZh: '烈焰推进器',
+    nameEn: 'Blaze Thruster',
+    descZh: '冲刺沿途留下灼烧火海（可触发元素反应）',
+    descEn: 'Dash leaves burning fire pools behind you',
+    color: '#F97316',
+  },
+  {
+    id: 'full_hp_rof',
+    nameZh: '满血超频栓',
+    nameEn: 'Pristine Overclock',
+    descZh: '生命高于 85% 时主武器射速 +28%',
+    descEn: '+28% fire rate while above 85% HP',
+    color: '#38BDF8',
+  },
+  {
+    id: 'devil_pact',
+    nameZh: '恶魔契约印',
+    nameEn: 'Devil Pact',
+    descZh: '生命上限 -20%，永久获得全伤害 +35%',
+    descEn: '-20% Max HP for +35% Total Damage',
+    color: '#EF4444',
+  },
+  {
+    id: 'vamp_fang',
+    nameZh: '猩红纳米獠牙',
+    nameEn: 'Crimson Fang',
+    descZh: '每击杀 18 只丧尸自动回复 4 HP',
+    descEn: 'Heal 4 HP every 18 kills',
+    color: '#EC4899',
+  },
+];
+
+export const IN_RUN_RELIC_MAP: Record<InRunRelicId, InRunRelicSpec> = Object.fromEntries(
+  IN_RUN_RELICS.map((r) => [r.id, r]),
+) as Record<InRunRelicId, InRunRelicSpec>;
 
 export type MetaUpgradeId =
   | 'attack'
@@ -53,12 +107,50 @@ export type MetaUpgradeId =
 
 export type ChipRarity = 'common' | 'rare' | 'epic' | 'legendary';
 export type ChipStatId = 'damage' | 'crit' | 'ult' | 'gadget' | 'hp' | 'vamp';
+export type ChipPerkId = 'dodge_heal' | 'start_shield' | 'auto_bolt' | 'boss_slayer';
+
+export const CHIP_PERK_META: Record<
+  ChipPerkId,
+  { nameZh: string; nameEn: string; descZh: string; descEn: string; color: string }
+> = {
+  dodge_heal: {
+    nameZh: '影步再生',
+    nameEn: 'Shadow Mend',
+    descZh: '触发极限闪避时立刻回复 10% 最大生命',
+    descEn: 'Perfect Dodge restores 10% Max HP',
+    color: '#4ADE80',
+  },
+  start_shield: {
+    nameZh: '先遣力场',
+    nameEn: 'Aegis Start',
+    descZh: '开局自带能量护盾，且护盾破碎爆发双倍冲击波',
+    descEn: 'Start with Energy Shield & 2x shield shatter shockwave',
+    color: '#38BDF8',
+  },
+  auto_bolt: {
+    nameZh: '雷云协鸣',
+    nameEn: 'Storm Relay',
+    descZh: '每 10 秒自动降下感电落雷劈击最近高威胁目标',
+    descEn: 'Every 10s calls a shocking lightning bolt on a nearby threat',
+    color: '#C084FC',
+  },
+  boss_slayer: {
+    nameZh: '弑君核心',
+    nameEn: 'Overlord Bane',
+    descZh: '对精英怪与尸潮领主 Boss 伤害永久额外 +18%',
+    descEn: '+18% bonus damage against Elites & Bosses',
+    color: '#FACC15',
+  },
+};
+
+export const CHIP_PERKS: ChipPerkId[] = ['dodge_heal', 'start_shield', 'auto_bolt', 'boss_slayer'];
 
 export type TacticalChip = {
   id: string;
   rarity: ChipRarity;
   stat: ChipStatId;
   value: number;
+  perk?: ChipPerkId;
 };
 
 export type PreRunSupplyId = 'full_ult' | 'revive_kit' | 'starter_gadget' | 'double_supply';
@@ -625,7 +717,7 @@ export type OutfitSpec = {
 
 export type RunSkillSpec = {
   id: RunSkillId;
-  kind: 'weapon' | 'gadget' | 'passive' | 'evolution';
+  kind: 'weapon' | 'gadget' | 'passive' | 'evolution' | 'overclock';
   nameZh: string;
   nameEn: string;
   descZh: (nextLv: number) => string;
@@ -635,6 +727,7 @@ export type RunSkillSpec = {
   badgeZh: string;
   badgeEn: string;
   isEvolution?: boolean;
+  isOverclock?: boolean;
   requires?: [RunSkillId, RunSkillId];
 };
 
@@ -663,6 +756,172 @@ export function getWeaponUpgradeCost(spec: WeaponSpec, currentLv: number): numbe
   return Math.round((spec.upgradeBaseCost * m) / 10) * 10;
 }
 
+export type DailyChallengeRecord = {
+  score: number;
+  kills: number;
+  timeSec: number;
+  cleared: boolean;
+};
+
+export type DailyChallengeSpec = {
+  dateKey: string;
+  titleZh: string;
+  titleEn: string;
+  descZh: string;
+  descEn: string;
+  weapon: WeaponId;
+  weather: 'storm' | 'blizzard' | 'blood_moon' | 'clear';
+  zombieHpMult: number;
+  zombieSpeedMult: number;
+  eliteMult: number;
+  dashCdMult: number;
+  playerDmgMult: number;
+  targetSec: number;
+  rewardGold: number;
+  color: string;
+};
+
+const DAILY_CHALLENGE_TEMPLATES: Omit<DailyChallengeSpec, 'dateKey'>[] = [
+  {
+    titleZh: '雷暴双枪狂飙',
+    titleEn: 'Storm Dual-SMG Blitz',
+    descZh: '雷暴天气 · 冲刺冷却减半 · 疾跑尸与精英倍增 · 存活 150 秒通关！',
+    descEn: 'Thunderstorm · 50% Dash CD · 2x Elites · Survive 150s!',
+    weapon: 'dual_smg',
+    weather: 'storm',
+    zombieHpMult: 1.25,
+    zombieSpeedMult: 1.18,
+    eliteMult: 1.9,
+    dashCdMult: 0.5,
+    playerDmgMult: 1.25,
+    targetSec: 150,
+    rewardGold: 550,
+    color: '#38BDF8',
+  },
+  {
+    titleZh: '极寒烈焰突围',
+    titleEn: 'Frostfire Breakout',
+    descZh: '暴雪天气 · 重型喷火器主武 · 触发冰火融化双倍清潮 · 存活 150 秒！',
+    descEn: 'Blizzard · Heavy Flamethrower · Melt reactions · Survive 150s!',
+    weapon: 'flamethrower',
+    weather: 'blizzard',
+    zombieHpMult: 1.35,
+    zombieSpeedMult: 1.1,
+    eliteMult: 1.7,
+    dashCdMult: 0.75,
+    playerDmgMult: 1.35,
+    targetSec: 150,
+    rewardGold: 580,
+    color: '#FB923C',
+  },
+  {
+    titleZh: '血月电磁狙杀',
+    titleEn: 'Blood Moon Rail-Snipe',
+    descZh: '血月降临 · 电磁脉冲狙击 · 全伤害 +45% · 击退高频尸潮 150 秒！',
+    descEn: 'Blood Moon · Pulse Railgun · +45% DMG · Hold 150s!',
+    weapon: 'railgun',
+    weather: 'blood_moon',
+    zombieHpMult: 1.45,
+    zombieSpeedMult: 1.2,
+    eliteMult: 2.0,
+    dashCdMult: 0.7,
+    playerDmgMult: 1.45,
+    targetSec: 150,
+    rewardGold: 620,
+    color: '#F43F5E',
+  },
+  {
+    titleZh: '特斯拉雷域收割',
+    titleEn: 'Tesla Storm Harvest',
+    descZh: '雷暴天气 · 特斯拉电弧裂变枪 · 超导/过载连锁清场 150 秒！',
+    descEn: 'Storm · Arc Storm Cannon · Elemental chain combos · 150s!',
+    weapon: 'arc_chainsaw',
+    weather: 'storm',
+    zombieHpMult: 1.35,
+    zombieSpeedMult: 1.15,
+    eliteMult: 1.85,
+    dashCdMult: 0.65,
+    playerDmgMult: 1.3,
+    targetSec: 150,
+    rewardGold: 600,
+    color: '#22D3EE',
+  },
+  {
+    titleZh: '蜂群火力压制',
+    titleEn: 'Swarm Salvo Siege',
+    descZh: '血月围城 · 蜂群追踪导弹巢 · 巨尸暴增 · 火力全开撑过 150 秒！',
+    descEn: 'Blood Moon · Swarm Missile Pod · Heavy Brutes · Hold 150s!',
+    weapon: 'swarm_missile',
+    weather: 'blood_moon',
+    zombieHpMult: 1.5,
+    zombieSpeedMult: 1.12,
+    eliteMult: 2.1,
+    dashCdMult: 0.8,
+    playerDmgMult: 1.35,
+    targetSec: 150,
+    rewardGold: 650,
+    color: '#FB7185',
+  },
+  {
+    titleZh: '暗物质奇点演习',
+    titleEn: 'Singularity Protocol',
+    descZh: '暴雪封锁 · 暗物质黑洞炮 · 聚怪坍缩连杀狂潮 · 存活 150 秒！',
+    descEn: 'Blizzard · Singularity Cannon · Gravity collapse horde · 150s!',
+    weapon: 'singularity',
+    weather: 'blizzard',
+    zombieHpMult: 1.45,
+    zombieSpeedMult: 1.16,
+    eliteMult: 1.9,
+    dashCdMult: 0.65,
+    playerDmgMult: 1.4,
+    targetSec: 150,
+    rewardGold: 680,
+    color: '#A855F7',
+  },
+];
+
+export function getTodayDailyChallenge(dateKey = getTodayDateKey()): DailyChallengeSpec {
+  let hash = 0;
+  for (let i = 0; i < dateKey.length; i += 1) {
+    hash = (hash * 131 + dateKey.charCodeAt(i)) >>> 0;
+  }
+  const tpl = DAILY_CHALLENGE_TEMPLATES[hash % DAILY_CHALLENGE_TEMPLATES.length];
+  return { dateKey, ...tpl };
+}
+
+export const BESTIARY_MASTERY_TIERS = [25, 100, 300] as const;
+export const BOSS_MASTERY_TIERS = [3, 10, 25] as const;
+export const BESTIARY_MASTERY_REWARDS = [120, 280, 600] as const;
+export const BESTIARY_MASTERY_DMG_BONUSES = [0.03, 0.06, 0.1] as const;
+
+export function getBestiaryMasteryInfo(
+  kind: ZombieCodexEntry['kind'],
+  kills: number,
+  claimedTier: number,
+) {
+  const thresholds = kind === 'boss' ? BOSS_MASTERY_TIERS : BESTIARY_MASTERY_TIERS;
+  let unlockedTier = 0;
+  for (let i = 0; i < thresholds.length; i += 1) {
+    if (kills >= thresholds[i]) unlockedTier = i + 1;
+  }
+  const safeClaimed = Math.max(0, Math.min(3, Math.floor(claimedTier || 0)));
+  const currentBonus = safeClaimed > 0 ? BESTIARY_MASTERY_DMG_BONUSES[safeClaimed - 1] : 0;
+  const claimableTier = unlockedTier > safeClaimed ? safeClaimed + 1 : null;
+  const claimableReward = claimableTier ? BESTIARY_MASTERY_REWARDS[claimableTier - 1] : 0;
+  const nextTarget = safeClaimed < 3 ? thresholds[safeClaimed] : thresholds[2];
+  return {
+    thresholds,
+    rewards: BESTIARY_MASTERY_REWARDS,
+    dmgBonuses: BESTIARY_MASTERY_DMG_BONUSES,
+    unlockedTier,
+    claimedTier: safeClaimed,
+    currentBonus,
+    claimableTier,
+    claimableReward,
+    nextTarget,
+  };
+}
+
 export type ZombieMetaProgress = {
   gold: number;
   unlockedWeapons: WeaponId[];
@@ -681,6 +940,11 @@ export type ZombieMetaProgress = {
   claimedAchievements: string[];
   loadoutPresets: LoadoutPreset[];
   bestStage: number; // 1..9 (1-1=1 ... 3-3=9)
+  bestiaryKills: Partial<Record<string, number>>;
+  bestiaryClaimedTier: Partial<Record<string, number>>;
+  bossRushBestSec: number;
+  bossRushClears: number;
+  dailyChallengeBest: Record<string, DailyChallengeRecord>;
   stats: ZombieLifetimeStats;
   metaLevels: Record<MetaUpgradeId, number>;
   bestTimeSec: number;
@@ -779,7 +1043,15 @@ const GAME_MODE_KEY = 'anton-zombie-survivor-mode-v1';
 export function loadZombieGameMode(): GameModeId {
   try {
     const raw = localStorage.getItem(GAME_MODE_KEY);
-    if (raw === 'endless' || raw === 'stage') return raw;
+    if (
+      raw === 'endless' ||
+      raw === 'stage' ||
+      raw === 'boss_rush' ||
+      raw === 'daily' ||
+      raw === 'training'
+    ) {
+      return raw;
+    }
   } catch {
     /* ignore */
   }
@@ -1180,11 +1452,13 @@ export function rollRandomChip(forcedRarity?: ChipRarity): TacticalChip {
   const rMult = CHIP_RARITY_META[rarity].mult;
   const jitter = 0.9 + Math.random() * 0.25;
   const value = Math.max(1, Math.round(meta.base * rMult * jitter));
+  const perk = rarity === 'legendary' ? CHIP_PERKS[Math.floor(Math.random() * CHIP_PERKS.length)] : undefined;
   return {
     id: `chip_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
     rarity,
     stat,
     value,
+    ...(perk ? { perk } : {}),
   };
 }
 
@@ -1195,10 +1469,20 @@ export type EquippedChipBonuses = {
   gadgetCdrPct: number;
   hpFlat: number;
   vampHeal: number;
+  perks: ChipPerkId[];
 };
 
 export function computeEquippedChipBonuses(progress: ZombieMetaProgress): EquippedChipBonuses {
-  const out: EquippedChipBonuses = { damagePct: 0, critPct: 0, ultPct: 0, gadgetCdrPct: 0, hpFlat: 0, vampHeal: 0 };
+  const out: EquippedChipBonuses = {
+    damagePct: 0,
+    critPct: 0,
+    ultPct: 0,
+    gadgetCdrPct: 0,
+    hpFlat: 0,
+    vampHeal: 0,
+    perks: [],
+  };
+  const perkSet = new Set<ChipPerkId>();
   const set = new Set(progress.equippedChipIds.slice(0, 3));
   for (const c of progress.chips) {
     if (!set.has(c.id)) continue;
@@ -1208,8 +1492,10 @@ export function computeEquippedChipBonuses(progress: ZombieMetaProgress): Equipp
     else if (c.stat === 'gadget') out.gadgetCdrPct += c.value / 100;
     else if (c.stat === 'hp') out.hpFlat += c.value;
     else if (c.stat === 'vamp') out.vampHeal += c.value;
+    if (c.perk && CHIP_PERKS.includes(c.perk)) perkSet.add(c.perk);
   }
   out.gadgetCdrPct = Math.min(0.45, out.gadgetCdrPct);
+  out.perks = [...perkSet];
   return out;
 }
 
@@ -2143,6 +2429,59 @@ export const RUN_SKILLS: RunSkillSpec[] = [
     isEvolution: true,
     requires: ['orbital', 'pierce'],
   },
+  // Endless Late-Game Infinitely Stackable Overclock Breakthrough Cards
+  {
+    id: 'oc_rof',
+    kind: 'overclock',
+    nameZh: '超限突破 · 狂怒射速',
+    nameEn: 'Overclock · Fire Rate',
+    descZh: (lv) => `无尽超限（第 ${lv} 层）：全武器攻速额外 +10% & 伤害 +8%`,
+    descEn: (lv) => `Overclock Stack ${lv}: +10% Fire Rate & +8% DMG`,
+    maxLevel: 99,
+    color: '#FACC15',
+    badgeZh: '超限突破',
+    badgeEn: 'OVERCLOCK',
+    isOverclock: true,
+  },
+  {
+    id: 'oc_crit',
+    kind: 'overclock',
+    nameZh: '超限突破 · 处决暴伤',
+    nameEn: 'Overclock · Execution',
+    descZh: (lv) => `无尽超限（第 ${lv} 层）：暴击伤害 +22% & 暴击率 +5%`,
+    descEn: (lv) => `Overclock Stack ${lv}: +22% Crit DMG & +5% Crit Rate`,
+    maxLevel: 99,
+    color: '#F43F5E',
+    badgeZh: '超限突破',
+    badgeEn: 'OVERCLOCK',
+    isOverclock: true,
+  },
+  {
+    id: 'oc_area',
+    kind: 'overclock',
+    nameZh: '超限突破 · 范围扩张',
+    nameEn: 'Overclock · Blast Area',
+    descZh: (lv) => `无尽超限（第 ${lv} 层）：技能与爆炸伤害 +15% & 回复 25 HP`,
+    descEn: (lv) => `Overclock Stack ${lv}: +15% AoE/Total DMG & heal 25 HP`,
+    maxLevel: 99,
+    color: '#A855F7',
+    badgeZh: '超限突破',
+    badgeEn: 'OVERCLOCK',
+    isOverclock: true,
+  },
+  {
+    id: 'oc_cd',
+    kind: 'overclock',
+    nameZh: '超限突破 · 极速冷却',
+    nameEn: 'Overclock · Cooldown',
+    descZh: (lv) => `无尽超限（第 ${lv} 层）：副武器与冲刺冷却 -6% & 充能 +12%`,
+    descEn: (lv) => `Overclock Stack ${lv}: -6% Gadget/Dash CD & +12% Ult Charge`,
+    maxLevel: 99,
+    color: '#22D3EE',
+    badgeZh: '超限突破',
+    badgeEn: 'OVERCLOCK',
+    isOverclock: true,
+  },
 ];
 
 export const RUN_SKILL_MAP: Record<RunSkillId, RunSkillSpec> = Object.fromEntries(
@@ -2210,6 +2549,14 @@ export function getSkillShortSummary(id: RunSkillId, lv: number, isEn: boolean):
       return isEn ? 'Dual Blizzards' : '双发绝对零度';
     case 'evo_orbital':
       return isEn ? 'Triple Beams' : '3连发歼星光柱';
+    case 'oc_rof':
+      return isEn ? `OC RoF +${lv * 10}%` : `超限射速+${lv * 10}%`;
+    case 'oc_crit':
+      return isEn ? `OC CritDMG +${lv * 22}%` : `超限暴伤+${lv * 22}%`;
+    case 'oc_area':
+      return isEn ? `OC DMG +${lv * 15}%` : `超限全伤+${lv * 15}%`;
+    case 'oc_cd':
+      return isEn ? `OC CDR -${Math.min(45, lv * 6)}%` : `超限冷却-${Math.min(45, lv * 6)}%`;
   }
 }
 
@@ -2259,6 +2606,7 @@ const VALID_AURAS = new Set<string>(AURAS.map((a) => a.id));
 const VALID_STAR_POWERS = new Set<string>(STAR_POWERS.map((s) => s.id));
 const VALID_CHIP_RARITIES = new Set<string>(['common', 'rare', 'epic', 'legendary']);
 const VALID_CHIP_STATS = new Set<string>(['damage', 'crit', 'ult', 'gadget', 'hp', 'vamp']);
+const VALID_CHIP_PERKS = new Set<string>(CHIP_PERKS);
 
 export function makeDefaultZombieProgress(): ZombieMetaProgress {
   return {
@@ -2279,6 +2627,11 @@ export function makeDefaultZombieProgress(): ZombieMetaProgress {
     claimedAchievements: [],
     loadoutPresets: [],
     bestStage: 0,
+    bestiaryKills: {},
+    bestiaryClaimedTier: {},
+    bossRushBestSec: 0,
+    bossRushClears: 0,
+    dailyChallengeBest: {},
     stats: {
       totalKills: 0,
       bossesKilled: 0,
@@ -2363,6 +2716,13 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
           );
         })
         .slice(0, 60)
+        .map((c) => ({
+          id: c.id,
+          rarity: c.rarity,
+          stat: c.stat,
+          value: c.value,
+          ...(typeof c.perk === 'string' && VALID_CHIP_PERKS.has(c.perk) ? { perk: c.perk as ChipPerkId } : {}),
+        }))
     : [];
   const validChipIds = new Set(chips.map((c) => c.id));
   const equippedChipIds = Array.isArray(r.equippedChipIds)
@@ -2441,6 +2801,31 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
     if (sv > 0) stageStars[k] = sv;
   }
 
+  const bkRaw = (r.bestiaryKills && typeof r.bestiaryKills === 'object' ? r.bestiaryKills : {}) as Record<string, unknown>;
+  const bestiaryKills: Partial<Record<string, number>> = {};
+  for (const [k, v] of Object.entries(bkRaw)) {
+    const val = num(v);
+    if (val > 0) bestiaryKills[k] = val;
+  }
+  const btRaw = (r.bestiaryClaimedTier && typeof r.bestiaryClaimedTier === 'object' ? r.bestiaryClaimedTier : {}) as Record<string, unknown>;
+  const bestiaryClaimedTier: Partial<Record<string, number>> = {};
+  for (const [k, v] of Object.entries(btRaw)) {
+    const val = Math.min(3, num(v, 3));
+    if (val > 0) bestiaryClaimedTier[k] = val;
+  }
+  const dcRaw = (r.dailyChallengeBest && typeof r.dailyChallengeBest === 'object' ? r.dailyChallengeBest : {}) as Record<string, unknown>;
+  const dailyChallengeBest: Record<string, DailyChallengeRecord> = {};
+  for (const [dateKey, v] of Object.entries(dcRaw)) {
+    if (!v || typeof v !== 'object' || dateKey.length > 16) continue;
+    const o = v as Record<string, unknown>;
+    dailyChallengeBest[dateKey] = {
+      score: num(o.score),
+      kills: num(o.kills),
+      timeSec: num(o.timeSec, 86400),
+      cleared: Boolean(o.cleared),
+    };
+  }
+
   const stRaw = (r.stats && typeof r.stats === 'object' ? r.stats : {}) as Record<string, unknown>;
   const ml = (r.metaLevels && typeof r.metaLevels === 'object' ? r.metaLevels : {}) as Record<string, unknown>;
   return {
@@ -2461,6 +2846,11 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
     claimedAchievements,
     loadoutPresets,
     bestStage: Math.min(TOTAL_STAGE_FLOORS, num(r.bestStage, TOTAL_STAGE_FLOORS)),
+    bestiaryKills,
+    bestiaryClaimedTier,
+    bossRushBestSec: num(r.bossRushBestSec, 86400),
+    bossRushClears: num(r.bossRushClears, 100000),
+    dailyChallengeBest,
     stats: {
       totalKills: num(stRaw.totalKills),
       bossesKilled: num(stRaw.bossesKilled),
@@ -2501,9 +2891,9 @@ export function rollThreeSkills(
     return (current[reqGadget] ?? 0) >= RUN_SKILL_MAP[reqGadget].maxLevel && (current[reqPassive] ?? 0) >= 1;
   });
 
-  // 2. Normal skill pool (exclude evolutions & banished skills)
+  // 2. Normal skill pool (exclude evolutions, overclocks & banished skills)
   const pool = RUN_SKILLS.filter(
-    (s) => !s.isEvolution && !banished?.has(s.id) && (current[s.id] ?? 0) < s.maxLevel,
+    (s) => !s.isEvolution && !s.isOverclock && !banished?.has(s.id) && (current[s.id] ?? 0) < s.maxLevel,
   );
   const copy = [...pool];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -2515,6 +2905,18 @@ export function rollThreeSkills(
   for (const s of copy) {
     if (picked.length >= 3) break;
     picked.push(s);
+  }
+  // 3. Endless Overclock Breakthrough cards when normal pool is exhausted!
+  if (picked.length < 3) {
+    const ocPool = RUN_SKILLS.filter((s) => s.isOverclock);
+    for (let i = ocPool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ocPool[i], ocPool[j]] = [ocPool[j], ocPool[i]];
+    }
+    for (const s of ocPool) {
+      if (picked.length >= 3) break;
+      if (!picked.some((p) => p.id === s.id)) picked.push(s);
+    }
   }
   return picked;
 }
