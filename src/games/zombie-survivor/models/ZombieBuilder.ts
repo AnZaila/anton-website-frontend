@@ -3,7 +3,16 @@ import * as THREE from 'three';
 import { getContactShadowTexture, getZombieFaceTexture } from './TextureFactory';
 import { cloneOfficialRobotBoss, isOfficialRobotBossReady, type OfficialRobotBossClone } from './ThreeOfficialAssets';
 
-export type ZombieKind = 'walker' | 'runner' | 'brute' | 'bloater' | 'boss';
+export type ZombieKind =
+  | 'walker'
+  | 'runner'
+  | 'brute'
+  | 'bloater'
+  | 'shielder'
+  | 'bomber'
+  | 'shaman'
+  | 'sniper'
+  | 'boss';
 
 export type ZombieRig3D = {
   kind: ZombieKind;
@@ -20,6 +29,10 @@ export type ZombieRig3D = {
   bossAuraRing?: THREE.Mesh;
   bossCore?: THREE.Mesh;
   bossEmitter?: THREE.Mesh;
+  specialOrb?: THREE.Mesh;
+  burnAura?: THREE.Mesh;
+  frostAura?: THREE.Mesh;
+  brittleRing?: THREE.Mesh;
   officialBoss?: OfficialRobotBossClone;
 };
 
@@ -44,6 +57,17 @@ const geoBossGauntlet = new THREE.BoxGeometry(0.32, 0.32, 0.38);
 const geoBossVisor = new THREE.BoxGeometry(0.46, 0.11, 0.08);
 const geoBossRing = new THREE.RingGeometry(1.25, 1.62, 28);
 const geoBossAura = new THREE.RingGeometry(0.95, 1.18, 28);
+// Special tactical zombie & debuff shared geometries
+const geoRiotShield = new THREE.BoxGeometry(0.84, 1.06, 0.12);
+const geoRiotSlit = new THREE.BoxGeometry(0.56, 0.14, 0.14);
+const geoBombBarrel = new THREE.CylinderGeometry(0.28, 0.28, 0.72, 10);
+const geoShamanStaff = new THREE.CylinderGeometry(0.05, 0.05, 1.45, 7);
+const geoShamanOrb = new THREE.OctahedronGeometry(0.22, 0);
+const geoSniperRifle = new THREE.BoxGeometry(0.11, 0.14, 1.18);
+const geoSniperOptic = new THREE.CylinderGeometry(0.09, 0.09, 0.2, 8);
+const geoBurnAura = new THREE.ConeGeometry(0.52, 1.15, 7, 1, true);
+const geoFrostAura = new THREE.OctahedronGeometry(0.66, 0);
+const geoBrittleRing = new THREE.RingGeometry(0.58, 0.74, 18);
 
 // Shared cached materials per ZombieKind (ZERO per-spawn material leaks!)
 type SharedKindMats = {
@@ -65,6 +89,15 @@ let sharedBossCoreMat: THREE.MeshStandardMaterial | null = null;
 let sharedBossMetalMat: THREE.MeshStandardMaterial | null = null;
 let sharedBossRingMat: THREE.MeshBasicMaterial | null = null;
 let sharedBossAuraMat: THREE.MeshBasicMaterial | null = null;
+let sharedRiotShieldMat: THREE.MeshStandardMaterial | null = null;
+let sharedRiotSlitMat: THREE.MeshBasicMaterial | null = null;
+let sharedBombBarrelMat: THREE.MeshStandardMaterial | null = null;
+let sharedShamanOrbMat: THREE.MeshStandardMaterial | null = null;
+let sharedSniperOpticMat: THREE.MeshBasicMaterial | null = null;
+let sharedBurnAuraMat: THREE.MeshBasicMaterial | null = null;
+let sharedFrostAuraMat: THREE.MeshBasicMaterial | null = null;
+let sharedBrittleRingMat: THREE.MeshBasicMaterial | null = null;
+let sharedGoldenGoblinMat: THREE.MeshStandardMaterial | null = null;
 
 function getShadowMat(): THREE.MeshBasicMaterial {
   if (!sharedShadowMat) {
@@ -94,6 +127,10 @@ function getKindMats(kind: ZombieKind): SharedKindMats {
     runner: '#8BC34A',
     brute: '#64748B',
     bloater: '#A3E635',
+    shielder: '#475569',
+    bomber: '#B45309',
+    shaman: '#7E22CE',
+    sniper: '#334155',
     boss: '#475569',
   };
   const coatMap: Record<ZombieKind, string> = {
@@ -101,6 +138,10 @@ function getKindMats(kind: ZombieKind): SharedKindMats {
     runner: '#991B1B',
     brute: '#312E81',
     bloater: '#365314',
+    shielder: '#1E3A8A',
+    bomber: '#9A3412',
+    shaman: '#3B0764',
+    sniper: '#0F172A',
     boss: '#450A0A',
   };
   const pantsMap: Record<ZombieKind, string> = {
@@ -108,6 +149,10 @@ function getKindMats(kind: ZombieKind): SharedKindMats {
     runner: '#27272A',
     brute: '#0F172A',
     bloater: '#1A2E05',
+    shielder: '#0F172A',
+    bomber: '#431407',
+    shaman: '#1E1B4B',
+    sniper: '#18181B',
     boss: '#18181B',
   };
 
@@ -134,6 +179,10 @@ const zombiePool: Record<ZombieKind, ZombieRig3D[]> = {
   runner: [],
   brute: [],
   bloater: [],
+  shielder: [],
+  bomber: [],
+  shaman: [],
+  sniper: [],
   boss: [],
 };
 
@@ -150,6 +199,9 @@ export function acquireZombieRig3D(kind: ZombieKind): ZombieRig3D {
       pooled.flashing = false;
     }
     if (pooled.telegraphRing) pooled.telegraphRing.visible = false;
+    if (pooled.burnAura) pooled.burnAura.visible = false;
+    if (pooled.frostAura) pooled.frostAura.visible = false;
+    if (pooled.brittleRing) pooled.brittleRing.visible = false;
     return pooled;
   }
   return buildZombie3D(kind);
@@ -162,6 +214,9 @@ export function releaseZombieRig3D(rig: ZombieRig3D) {
     rig.flashing = false;
   }
   if (rig.telegraphRing) rig.telegraphRing.visible = false;
+  if (rig.burnAura) rig.burnAura.visible = false;
+  if (rig.frostAura) rig.frostAura.visible = false;
+  if (rig.brittleRing) rig.brittleRing.visible = false;
   rig.root.visible = false;
   if (zombiePool[rig.kind].length < 90) {
     zombiePool[rig.kind].push(rig);
@@ -236,6 +291,10 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
     runner: 0.88,
     brute: 1.48,
     bloater: 1.24,
+    shielder: 1.22,
+    bomber: 1.04,
+    shaman: 1.08,
+    sniper: 1.0,
     boss: 2.25,
   };
   root.scale.setScalar(scaleMap[kind]);
@@ -293,8 +352,110 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
   let bossAuraRing: THREE.Mesh | undefined;
   let bossCore: THREE.Mesh | undefined;
   let bossEmitter: THREE.Mesh | undefined;
+  let specialOrb: THREE.Mesh | undefined;
 
-  if (kind === 'brute') {
+  // Lightweight shared status-effect visual overlays (burning / chilled / brittle)
+  if (!sharedBurnAuraMat) {
+    sharedBurnAuraMat = new THREE.MeshBasicMaterial({
+      color: '#F97316',
+      transparent: true,
+      opacity: 0.56,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    sharedFrostAuraMat = new THREE.MeshBasicMaterial({
+      color: '#7DD3FC',
+      transparent: true,
+      opacity: 0.42,
+      wireframe: false,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    sharedBrittleRingMat = new THREE.MeshBasicMaterial({
+      color: '#E879F9',
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+  }
+  const burnAura = new THREE.Mesh(geoBurnAura, sharedBurnAuraMat!);
+  burnAura.position.set(0, 0.92, 0);
+  burnAura.visible = false;
+  body.add(burnAura);
+
+  const frostAura = new THREE.Mesh(geoFrostAura, sharedFrostAuraMat!);
+  frostAura.position.set(0, 0.9, 0);
+  frostAura.scale.set(0.95, 1.45, 0.95);
+  frostAura.visible = false;
+  body.add(frostAura);
+
+  const brittleRing = new THREE.Mesh(geoBrittleRing, sharedBrittleRingMat!);
+  brittleRing.rotation.x = -Math.PI / 2;
+  brittleRing.position.set(0, 0.08, 0);
+  brittleRing.visible = false;
+  root.add(brittleRing);
+
+  if (kind === 'shielder') {
+    if (!sharedRiotShieldMat) {
+      sharedRiotShieldMat = new THREE.MeshStandardMaterial({ color: '#0F172A', metalness: 0.8, roughness: 0.28 });
+      sharedRiotSlitMat = new THREE.MeshBasicMaterial({ color: '#38BDF8' });
+    }
+    const shield = new THREE.Mesh(geoRiotShield, sharedRiotShieldMat!);
+    shield.position.set(0, 0.95, 0.56);
+    shield.castShadow = true;
+    body.add(shield);
+    const slit = new THREE.Mesh(geoRiotSlit, sharedRiotSlitMat!);
+    slit.position.set(0, 1.24, 0.57);
+    body.add(slit);
+  } else if (kind === 'bomber') {
+    if (!sharedBombBarrelMat) {
+      sharedBombBarrelMat = new THREE.MeshStandardMaterial({
+        color: '#DC2626',
+        emissive: '#F97316',
+        emissiveIntensity: 1.35,
+        metalness: 0.35,
+        roughness: 0.3,
+      });
+    }
+    const barrel = new THREE.Mesh(geoBombBarrel, sharedBombBarrelMat!);
+    barrel.position.set(0, 1.04, -0.34);
+    barrel.rotation.x = -0.22;
+    barrel.castShadow = true;
+    body.add(barrel);
+    specialOrb = new THREE.Mesh(geoShamanOrb, sharedBombBarrelMat!);
+    specialOrb.position.set(0, 1.56, -0.38);
+    specialOrb.scale.setScalar(0.85);
+    body.add(specialOrb);
+  } else if (kind === 'shaman') {
+    if (!sharedShamanOrbMat) {
+      sharedShamanOrbMat = new THREE.MeshStandardMaterial({
+        color: '#4ADE80',
+        emissive: '#A855F7',
+        emissiveIntensity: 1.9,
+        roughness: 0.2,
+      });
+    }
+    const staff = new THREE.Mesh(geoShamanStaff, coatMat);
+    staff.position.set(0.46, 1.05, 0.38);
+    staff.rotation.x = 0.2;
+    body.add(staff);
+    specialOrb = new THREE.Mesh(geoShamanOrb, sharedShamanOrbMat!);
+    specialOrb.position.set(0.46, 1.85, 0.52);
+    body.add(specialOrb);
+  } else if (kind === 'sniper') {
+    if (!sharedSniperOpticMat) {
+      sharedSniperOpticMat = new THREE.MeshBasicMaterial({ color: '#F43F5E' });
+    }
+    const rifle = new THREE.Mesh(geoSniperRifle, coatMat);
+    rifle.position.set(0.28, 1.02, 0.62);
+    body.add(rifle);
+    specialOrb = new THREE.Mesh(geoSniperOptic, sharedSniperOpticMat!);
+    specialOrb.rotation.x = Math.PI / 2;
+    specialOrb.position.set(0.14, 1.46, 0.3);
+    body.add(specialOrb);
+  } else if (kind === 'brute') {
     if (!sharedBruteArmorMat) {
       sharedBruteArmorMat = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.72, roughness: 0.35 });
     }
@@ -462,12 +623,27 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
     bossAuraRing,
     bossCore,
     bossEmitter,
+    specialOrb,
+    burnAura,
+    frostAura,
+    brittleRing,
   };
 }
 
 export function updateZombieRig3D(
   rig: ZombieRig3D,
-  opts: { time: number; dt?: number; walkPhase: number; hitFlash: number; hitSquash?: number; telegraph: number; enraged?: boolean },
+  opts: {
+    time: number;
+    dt?: number;
+    walkPhase: number;
+    hitFlash: number;
+    hitSquash?: number;
+    telegraph: number;
+    enraged?: boolean;
+    burning?: boolean;
+    chilled?: boolean;
+    brittle?: boolean;
+  },
 ) {
   const sq = Math.max(0, Math.min(1, opts.hitSquash ?? 0));
   if (rig.officialBoss) {
@@ -538,5 +714,74 @@ export function updateZombieRig3D(
     const s = base * ((opts.enraged ? 1.18 : 1.0) + Math.sin(opts.time * (opts.enraged ? 10 : 4.5)) * 0.08);
     rig.bossAuraRing.scale.setScalar(s);
     rig.bossAuraRing.rotation.z = opts.time * (opts.enraged ? 3.2 : 1.2);
+  }
+
+  if (rig.specialOrb) {
+    rig.specialOrb.rotation.y = opts.time * 4.2;
+    const sp = 1 + Math.sin(opts.time * (rig.kind === 'bomber' ? 14 : 6)) * 0.22;
+    rig.specialOrb.scale.setScalar(sp);
+  }
+
+  if (rig.burnAura) {
+    rig.burnAura.visible = Boolean(opts.burning);
+    if (opts.burning) {
+      rig.burnAura.rotation.y = opts.time * 9;
+      const fy = 0.85 + Math.sin(opts.time * 22) * 0.22;
+      rig.burnAura.scale.set(1, fy, 1);
+    }
+  }
+
+  if (rig.frostAura) {
+    rig.frostAura.visible = Boolean(opts.chilled);
+    if (opts.chilled) {
+      rig.frostAura.rotation.y = opts.time * 2.5;
+    }
+  }
+
+  if (rig.brittleRing) {
+    rig.brittleRing.visible = Boolean(opts.brittle);
+    if (opts.brittle) {
+      rig.brittleRing.rotation.z = -opts.time * 3.5;
+    }
+  }
+}
+
+/** Tints a Boss 3D rig's ground aura, telegraph ring & core for Chapter 1 (Cyan) / Ch 2 (Molten) / Ch 3 (Cryo Violet)! */
+export function applyBossChapterTheme(rig: ZombieRig3D, chapter: number) {
+  if (rig.kind !== 'boss') return;
+  const col = chapter === 1 ? '#38BDF8' : chapter === 2 ? '#F97316' : chapter === 3 ? '#A855F7' : '#EF4444';
+  const rim = chapter === 1 ? '#0284C7' : chapter === 2 ? '#DC2626' : chapter === 3 ? '#60A5FA' : '#DC2626';
+  if (rig.bossAuraRing && rig.bossAuraRing.material instanceof THREE.MeshBasicMaterial) {
+    rig.bossAuraRing.material.color.set(rim);
+  }
+  if (rig.telegraphRing && rig.telegraphRing.material instanceof THREE.MeshBasicMaterial) {
+    rig.telegraphRing.material.color.set(col);
+  }
+  if (rig.bossCore && rig.bossCore.material instanceof THREE.MeshStandardMaterial) {
+    rig.bossCore.material.emissive.set(col);
+  }
+  if (rig.officialBoss) {
+    for (const m of rig.officialBoss.meshes) {
+      const mat = m.material;
+      if (mat instanceof THREE.MeshStandardMaterial && mat.emissiveIntensity > 0.4) {
+        mat.emissive.set(col);
+      }
+    }
+  }
+}
+
+/** Highlights a Golden Treasure Goblin zombie (Endless Wave Event) with gleaming gold armor! */
+export function applyGoldenGoblinStyle(rig: ZombieRig3D, active: boolean) {
+  if (!sharedGoldenGoblinMat) {
+    sharedGoldenGoblinMat = new THREE.MeshStandardMaterial({
+      color: '#FACC15',
+      emissive: '#D97706',
+      emissiveIntensity: 1.35,
+      metalness: 0.82,
+      roughness: 0.18,
+    });
+  }
+  for (const ft of rig.flashTargets) {
+    ft.mesh.material = active ? sharedGoldenGoblinMat : ft.baseMat;
   }
 }

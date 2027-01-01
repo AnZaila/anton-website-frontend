@@ -653,13 +653,19 @@ export function getOutfitTorsoTexture(outfitId: OutfitId): THREE.CanvasTexture {
 }
 
 /** Stylized painted zombie face textures. */
-export function getZombieFaceTexture(kind: 'walker' | 'runner' | 'brute' | 'bloater' | 'boss'): THREE.CanvasTexture {
+export function getZombieFaceTexture(
+  kind: 'walker' | 'runner' | 'brute' | 'bloater' | 'shielder' | 'bomber' | 'shaman' | 'sniper' | 'boss',
+): THREE.CanvasTexture {
   return makeTexture(`zombie-face-${kind}`, 128, 128, (ctx, w, h) => {
     const bgMap = {
       walker: '#7CB342',
       runner: '#8BC34A',
       brute: '#64748B',
       bloater: '#A3E635',
+      shielder: '#475569',
+      bomber: '#B45309',
+      shaman: '#581C87',
+      sniper: '#334155',
       boss: '#475569',
     };
     const eyeMap = {
@@ -667,6 +673,10 @@ export function getZombieFaceTexture(kind: 'walker' | 'runner' | 'brute' | 'bloa
       runner: '#FEF08A',
       brute: '#FB923C',
       bloater: '#15803D',
+      shielder: '#38BDF8',
+      bomber: '#FACC15',
+      shaman: '#4ADE80',
+      sniper: '#F43F5E',
       boss: '#FACC15',
     };
 

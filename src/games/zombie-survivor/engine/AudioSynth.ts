@@ -192,6 +192,47 @@ export function playWeaponShot(weapon: WeaponId, volumeScale = 1) {
     sub.connect(sg).connect(ctx.destination);
     sub.start(now);
     sub.stop(now + 0.22);
+  } else if (weapon === 'arc_chainsaw') {
+    // High-voltage Tesla arc crackle + crisp electric zap
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(980, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.14);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(1400, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.22 * v, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(hp).connect(g).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  } else if (weapon === 'swarm_missile') {
+    // Punchy micro-missile salvo whoosh
+    const noise = ctx.createBufferSource();
+    noise.buffer = getNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(920, now);
+    bp.frequency.exponentialRampToValueAtTime(2400, now + 0.16);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.24 * v, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    noise.connect(bp).connect(ng).connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.23);
+  } else if (weapon === 'singularity') {
+    // Deep gravity-well resonance bass pulse
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.34);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.36 * v, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.37);
   } else {
     // Plasma Launcher deep sci-fi thump + plasma whine
     const osc = ctx.createOscillator();
@@ -519,6 +560,108 @@ export function playLevelUpFanfare() {
     osc.connect(g).connect(ctx.destination);
     osc.start(start);
     osc.stop(start + 0.28);
+  });
+}
+
+/** Tactile Brawl-style bouncy UI button pop. */
+export function playBrawlUiPop(pitch = 1) {
+  if (throttled('brawl-pop', 40)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(420 * pitch, now);
+  osc.frequency.exponentialRampToValueAtTime(760 * pitch, now + 0.055);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.11, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.075);
+}
+
+/** Juicy rising charge tension right before a Chip Gacha / Starr Drop burst! */
+export function playGachaCharge() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const ticks = [330, 415, 523, 660];
+  ticks.forEach((f, i) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    const t0 = now + i * 0.095;
+    osc.frequency.setValueAtTime(f, t0);
+    osc.frequency.exponentialRampToValueAtTime(f * 1.18, t0 + 0.08);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.12 + i * 0.025, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.095);
+  });
+}
+
+/** Celebratory Starr-Drop style burst chord scaled by rarity! */
+export function playGachaReveal(rarity: 'common' | 'rare' | 'epic' | 'legendary') {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const chord =
+    rarity === 'legendary'
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
+      : rarity === 'epic'
+        ? [493.88, 622.25, 739.99, 987.77, 1244.5]
+        : rarity === 'rare'
+          ? [440, 554.37, 659.25, 880]
+          : [392, 493.88, 587.33];
+
+  // Crisp punchy impact boom on reveal
+  const sub = ctx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(rarity === 'legendary' ? 190 : 145, now);
+  sub.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+  const sg = ctx.createGain();
+  sg.gain.setValueAtTime(rarity === 'legendary' ? 0.28 : 0.18, now);
+  sg.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+  sub.connect(sg).connect(ctx.destination);
+  sub.start(now);
+  sub.stop(now + 0.31);
+
+  chord.forEach((f, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = rarity === 'legendary' ? 'sawtooth' : 'triangle';
+    const t0 = now + idx * 0.048;
+    osc.frequency.setValueAtTime(f, t0);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = rarity === 'legendary' ? 3600 : 2400;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(rarity === 'legendary' ? 0.13 : 0.11, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + (rarity === 'legendary' ? 0.52 : 0.32));
+    osc.connect(lp).connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.55);
+  });
+}
+
+/** Heroic upgrade / star-up / unlock fanfare! */
+export function playUpgradeFanfare(isMajor = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const notes = isMajor ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [493.88, 659.25, 783.99];
+  notes.forEach((f, i) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    const t0 = now + i * 0.055;
+    osc.frequency.setValueAtTime(f, t0);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(isMajor ? 0.16 : 0.12, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + (isMajor ? 0.38 : 0.2));
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.4);
   });
 }
 
@@ -1032,4 +1175,166 @@ export function playUltimateSound(kind: 'orbital' | 'cryo' | 'overdrive' | 'slas
     osc.start(t0);
     osc.stop(t0 + 0.44);
   });
+}
+
+/** Crisp slow-mo time-warp whoosh + golden crystalline harmonic chime for Perfect Dodge! */
+export function playPerfectDodgeSound() {
+  if (throttled('perfect-dodge', 180)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const sweep = ctx.createOscillator();
+  sweep.type = 'sine';
+  sweep.frequency.setValueAtTime(320, now);
+  sweep.frequency.exponentialRampToValueAtTime(1480, now + 0.14);
+  const sg = ctx.createGain();
+  sg.gain.setValueAtTime(0.18, now);
+  sg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+  sweep.connect(sg).connect(ctx.destination);
+  sweep.start(now);
+  sweep.stop(now + 0.26);
+
+  [880, 1318.5, 1760].forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    const t0 = now + i * 0.032;
+    osc.frequency.setValueAtTime(freq, t0);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.14, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.26);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.28);
+  });
+}
+
+/** Visceral low-HP double-thump heartbeat warning cue. */
+export function playHeartbeatSound() {
+  if (throttled('heartbeat', 820)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [0, 0.18].forEach((off, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(idx === 0 ? 68 : 56, now + off);
+    osc.frequency.exponentialRampToValueAtTime(28, now + off + 0.12);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(idx === 0 ? 0.26 : 0.18, now + off);
+    g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.14);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(now + off);
+    osc.stop(now + off + 0.16);
+  });
+}
+
+/** Energetic ascending synth sting when crossing Kill-Streak Combo milestones (20 / 50 / 100 / 200+). */
+export function playComboMilestoneSound(tier: number) {
+  if (throttled('combo-mile', 260)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const base = 440 + Math.min(4, tier) * 75;
+  [base, base * 1.25, base * 1.5].forEach((f, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    const t0 = now + idx * 0.04;
+    osc.frequency.setValueAtTime(f, t0);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.14, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.24);
+  });
+}
+
+/** Dramatic Boss Phase 2 enrage cut-in mechanical roar + sub-drop! */
+export function playBossPhase2Roar() {
+  if (throttled('boss-p2', 600)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const sub = ctx.createOscillator();
+  sub.type = 'sawtooth';
+  sub.frequency.setValueAtTime(110, now);
+  sub.frequency.exponentialRampToValueAtTime(32, now + 0.72);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(640, now);
+  lp.frequency.exponentialRampToValueAtTime(180, now + 0.7);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.32, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+  sub.connect(lp).connect(g).connect(ctx.destination);
+  sub.start(now);
+  sub.stop(now + 0.78);
+
+  const siren = ctx.createOscillator();
+  siren.type = 'square';
+  siren.frequency.setValueAtTime(520, now);
+  siren.frequency.linearRampToValueAtTime(880, now + 0.26);
+  siren.frequency.exponentialRampToValueAtTime(310, now + 0.62);
+  const sg = ctx.createGain();
+  sg.gain.setValueAtTime(0.1, now);
+  sg.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+  siren.connect(sg).connect(ctx.destination);
+  siren.start(now);
+  siren.stop(now + 0.67);
+}
+
+/** Eerie mystic chime when Blood Shaman channels a zombie heal pulse. */
+export function playShamanHealSound() {
+  if (throttled('shaman-heal', 450)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(390, now);
+  osc.frequency.exponentialRampToValueAtTime(660, now + 0.22);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.12, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.27);
+}
+
+/** High-pitched optic lock warning beep for Cyber Sniper zombies. */
+export function playSniperLockSound() {
+  if (throttled('sniper-lock', 320)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(1680, now);
+  osc.frequency.exponentialRampToValueAtTime(2240, now + 0.08);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.11, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.12);
+}
+
+/** Playful comic pop for Co-op Tactical Pins & Lobby Hero Emotes! */
+export function playPinPopSound() {
+  if (throttled('pin-pop', 120)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(520, now);
+  osc.frequency.exponentialRampToValueAtTime(1040, now + 0.09);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.18, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.13);
 }

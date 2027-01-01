@@ -38,20 +38,26 @@ function makeMat(
 /**
  * Builds detailed multi-part textured 3D firearms oriented along +Z (forward).
  */
-export function buildWeapon3D(weaponId: WeaponId): Weapon3DModel {
+export function buildWeapon3D(weaponId: WeaponId, masterwork = false): Weapon3DModel {
   const spec = WEAPON_MAP[weaponId];
   const group = new THREE.Group();
 
   const gunMetalTex = getGunMetalTexture();
-  const darkMetal = makeMat('#1E293B', { metal: 0.82, rough: 0.28 });
-  const brushedSteel = makeMat('#FFFFFF', { map: gunMetalTex, metal: 0.85, rough: 0.3 });
-  const brightSteel = makeMat('#94A3B8', { metal: 0.9, rough: 0.24 });
-  const bodyMat = makeMat(spec.bodyColor, { metal: 0.62, rough: 0.36 });
-  const accentGlow = makeMat(spec.accentColor, {
+  const darkMetal = makeMat(masterwork ? '#292214' : '#1E293B', { metal: 0.85, rough: 0.25 });
+  const brushedSteel = masterwork
+    ? makeMat('#F5C451', { metal: 0.94, rough: 0.18, emissive: '#D97706', emissiveIntensity: 0.28 })
+    : makeMat('#FFFFFF', { map: gunMetalTex, metal: 0.85, rough: 0.3 });
+  const brightSteel = makeMat(masterwork ? '#FDE68A' : '#94A3B8', { metal: 0.94, rough: 0.18 });
+  const bodyMat = makeMat(masterwork ? '#D97706' : spec.bodyColor, {
+    metal: masterwork ? 0.9 : 0.62,
+    rough: masterwork ? 0.22 : 0.36,
+    ...(masterwork ? { emissive: '#F59E0B', emissiveIntensity: 0.22 } : {}),
+  });
+  const accentGlow = makeMat(masterwork ? '#FEF08A' : spec.accentColor, {
     metal: 0.2,
     rough: 0.22,
-    emissive: spec.accentColor,
-    emissiveIntensity: 1.8,
+    emissive: masterwork ? '#FACC15' : spec.accentColor,
+    emissiveIntensity: masterwork ? 2.2 : 1.8,
   });
 
   let spinner: THREE.Object3D | undefined;
@@ -323,7 +329,7 @@ export function buildWeapon3D(weaponId: WeaponId): Weapon3DModel {
     group.add(lens);
 
     muzzleZ = 1.5;
-  } else {
+  } else if (weaponId === 'plasma') {
     // Detailed Shoulder-Mounted Plasma Rocket Launcher
     const hazardMat = makeMat('#FFFFFF', { map: getHazardTexture(), metal: 0.45, rough: 0.45 });
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.16, 1.44, 14), bodyMat);
@@ -356,6 +362,109 @@ export function buildWeapon3D(weaponId: WeaponId): Weapon3DModel {
     group.add(pod);
 
     muzzleZ = 1.28;
+  } else if (weaponId === 'arc_chainsaw') {
+    // Endgame Special: Tesla Arc Storm Cannon with twin copper coils & spinning plasma ring!
+    const copperMat = makeMat('#D97706', { metal: 0.9, rough: 0.22 });
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.78), brushedSteel);
+    chassis.position.set(0, 0.02, 0.28);
+    chassis.castShadow = true;
+    group.add(chassis);
+
+    const coreRod = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.04, 10), accentGlow);
+    coreRod.rotation.x = Math.PI / 2;
+    coreRod.position.set(0, 0.03, 0.88);
+    group.add(coreRod);
+
+    for (const cz of [0.68, 0.9, 1.12]) {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.028, 8, 16), copperMat);
+      coil.position.set(0, 0.03, cz);
+      group.add(coil);
+    }
+
+    const spinArc = new THREE.Group();
+    spinArc.position.set(0, 0.03, 1.26);
+    for (let i = 0; i < 3; i += 1) {
+      const a = (Math.PI * 2 * i) / 3;
+      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.24), brightSteel);
+      prong.position.set(Math.cos(a) * 0.13, Math.sin(a) * 0.13, 0);
+      spinArc.add(prong);
+    }
+    const tipOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), accentGlow);
+    tipOrb.position.set(0, 0, 0.08);
+    spinArc.add(tipOrb);
+    group.add(spinArc);
+    spinner = spinArc;
+    muzzleZ = 1.44;
+  } else if (weaponId === 'swarm_missile') {
+    // Endgame Special: 6-Cell Homing Swarm Missile Pod with crimson seeker warheads!
+    const podBox = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.3, 0.86), bodyMat);
+    podBox.position.set(0, 0.08, 0.42);
+    podBox.castShadow = true;
+    group.add(podBox);
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.33, 0.14), brushedSteel);
+    frame.position.set(0, 0.08, 0.82);
+    group.add(frame);
+
+    const tipMat = makeMat('#FB7185', { metal: 0.35, rough: 0.25, emissive: '#F43F5E', emissiveIntensity: 1.9 });
+    for (let r = 0; r < 2; r += 1) {
+      for (let c = 0; c < 3; c += 1) {
+        const mx = (c - 1) * 0.11;
+        const my = 0.02 + r * 0.12;
+        const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.14, 8), tipMat);
+        warhead.rotation.x = Math.PI / 2;
+        warhead.position.set(mx, my, 0.91);
+        group.add(warhead);
+      }
+    }
+
+    // Top mini radar scanner
+    const radar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.06, 0.06, 12), accentGlow);
+    radar.position.set(0, 0.27, 0.35);
+    group.add(radar);
+    muzzleZ = 1.0;
+  } else {
+    // Endgame Ultimate: Dark-Matter Singularity Cannon with levitating gyroscopic void core!
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.72), darkMetal);
+    receiver.position.set(0, 0.04, 0.24);
+    receiver.castShadow = true;
+    group.add(receiver);
+
+    // Dual curved magnetic containment prongs
+    for (const px of [-0.15, 0.15]) {
+      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.12, 0.86), brushedSteel);
+      prong.position.set(px, 0.04, 0.82);
+      prong.castShadow = true;
+      group.add(prong);
+    }
+
+    // Spinning gravitational singularity orb & gyro ring
+    const voidSpin = new THREE.Group();
+    voidSpin.position.set(0, 0.04, 1.08);
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.13, 12, 10),
+      makeMat('#090514', { metal: 0.95, rough: 0.08, emissive: '#7C3AED', emissiveIntensity: 1.6 }),
+    );
+    const haloRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.022, 8, 18), accentGlow);
+    haloRing.rotation.x = Math.PI / 3;
+    const haloRing2 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.17, 0.018, 8, 16),
+      makeMat('#C084FC', { emissive: '#A855F7', emissiveIntensity: 2.0 }),
+    );
+    haloRing2.rotation.y = Math.PI / 3;
+    voidSpin.add(core, haloRing, haloRing2);
+    group.add(voidSpin);
+    spinner = voidSpin;
+    muzzleZ = 1.32;
+  }
+
+  if (masterwork) {
+    const mwRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.13, 0.02, 8, 16),
+      makeMat('#FACC15', { metal: 0.95, rough: 0.12, emissive: '#F59E0B', emissiveIntensity: 1.8 }),
+    );
+    mwRing.position.set(0, weaponId === 'plasma' ? 0.05 : 0.03, muzzleZ - 0.18);
+    group.add(mwRing);
   }
 
   const muzzle = new THREE.Object3D();

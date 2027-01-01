@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { OUTFIT_MAP, type OutfitId, type WeaponId } from '../data/config';
+import { AURA_MAP, OUTFIT_MAP, type AuraId, type OutfitId, type WeaponId } from '../data/config';
 import { getContactShadowTexture, getOutfitTorsoTexture } from './TextureFactory';
 import { buildWeapon3D, type Weapon3DModel } from './WeaponBuilder';
 
@@ -16,6 +16,10 @@ export type SurvivorRig3D = {
   weaponModel: Weapon3DModel;
   offhandModel?: Weapon3DModel;
   shieldDome: THREE.Mesh;
+  auraId: AuraId;
+  auraOuter?: THREE.Object3D;
+  auraInner?: THREE.Object3D;
+  auraElements?: THREE.Object3D[];
   scarfTail?: THREE.Object3D;
   jetFlames: THREE.Mesh[];
   hurtMeshes: THREE.Mesh[];
@@ -35,8 +39,14 @@ function mat(color: string, opts: { rough?: number; metal?: number; emissive?: s
  * Builds an articulated stylized low-poly 3D Survivor rig (~1.85 units tall)
  * inspired by Plague Zero / Archero 3D with full outfit headgear, armor, and live weapon mount.
  */
-export function buildSurvivor3D(outfitId: OutfitId, weaponId: WeaponId): SurvivorRig3D {
+export function buildSurvivor3D(
+  outfitId: OutfitId,
+  weaponId: WeaponId,
+  opts?: { auraId?: AuraId; masterwork?: boolean },
+): SurvivorRig3D {
   const spec = OUTFIT_MAP[outfitId];
+  const auraId: AuraId = opts?.auraId ?? 'none';
+  const masterwork = Boolean(opts?.masterwork);
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -294,7 +304,7 @@ export function buildSurvivor3D(outfitId: OutfitId, weaponId: WeaponId): Survivo
   if (weaponId === 'dual_smg') {
     const offMount = new THREE.Group();
     offMount.position.set(0.08, -0.08, 0.34);
-    offhandModel = buildWeapon3D('dual_smg');
+    offhandModel = buildWeapon3D('dual_smg', masterwork);
     offMount.add(offhandModel.group);
     leftArm.add(offMount);
   }
@@ -311,10 +321,168 @@ export function buildSurvivor3D(outfitId: OutfitId, weaponId: WeaponId): Survivo
   // Weapon attached to right hand/mount pointing along +Z
   const weaponMount = new THREE.Group();
   weaponMount.position.set(-0.08, -0.08, 0.34);
-  const weaponModel = buildWeapon3D(weaponId);
+  const weaponModel = buildWeapon3D(weaponId, masterwork);
   weaponMount.add(weaponModel.group);
   rightArm.add(weaponMount);
   body.add(rightArm);
+
+  // Optional 3D Cosmetic Foot Aura Rig — 5 completely distinct 3D silhouettes & animations!
+  let auraOuter: THREE.Object3D | undefined;
+  let auraInner: THREE.Object3D | undefined;
+  const auraElements: THREE.Object3D[] = [];
+  if (auraId !== 'none' && AURA_MAP[auraId]) {
+    const auraSpec = AURA_MAP[auraId];
+    const outerGroup = new THREE.Group();
+    outerGroup.position.y = 0.06;
+
+    const addMat = (color: string, opacity = 0.8) =>
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+
+    if (auraId === 'gold_halo') {
+      // 1. Gilded Astrolabe: Dual beveled golden rings + 4 floating golden winged octahedrons!
+      const r1 = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.06, 32), addMat('#F59E0B', 0.85));
+      r1.rotation.x = -Math.PI / 2;
+      outerGroup.add(r1);
+      const tickGeo = new THREE.BoxGeometry(0.06, 0.02, 0.22);
+      const tickMat = addMat('#FEF08A', 0.9);
+      for (let i = 0; i < 8; i += 1) {
+        const a = (Math.PI * 2 * i) / 8;
+        const tk = new THREE.Mesh(tickGeo, tickMat);
+        tk.position.set(Math.cos(a) * 0.98, 0.02, Math.sin(a) * 0.98);
+        tk.rotation.y = -a + Math.PI / 2;
+        outerGroup.add(tk);
+      }
+      const gemGeo = new THREE.OctahedronGeometry(0.11, 0);
+      for (let i = 0; i < 4; i += 1) {
+        const a = (Math.PI * 2 * i) / 4;
+        const gem = new THREE.Mesh(gemGeo, addMat('#FDE047', 0.95));
+        gem.position.set(Math.cos(a) * 1.08, 0.22, Math.sin(a) * 1.08);
+        gem.scale.set(0.75, 1.5, 0.75);
+        outerGroup.add(gem);
+        auraElements.push(gem);
+      }
+      const inner = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.65, 24), addMat('#FEF08A', 0.7));
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.055;
+      root.add(inner);
+      auraInner = inner;
+    } else if (auraId === 'cyber_ring') {
+      // 2. Cyber Pulse: Octagonal neon tech grid + vertical sweeping holo-scan cylinder + 4 brackets!
+      const oct = new THREE.Mesh(new THREE.RingGeometry(0.88, 1.04, 8), addMat('#06B6D4', 0.85));
+      oct.rotation.x = -Math.PI / 2;
+      outerGroup.add(oct);
+      const scanWall = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.55, 8, 1, true), addMat('#22D3EE', 0.24));
+      scanWall.position.y = 0.28;
+      outerGroup.add(scanWall);
+      auraElements.push(scanWall);
+      const brGeo = new THREE.BoxGeometry(0.32, 0.08, 0.06);
+      for (let i = 0; i < 4; i += 1) {
+        const a = (Math.PI * 2 * i) / 4 + Math.PI / 4;
+        const br = new THREE.Mesh(brGeo, addMat('#67E8F9', 0.95));
+        br.position.set(Math.cos(a) * 1.12, 0.18, Math.sin(a) * 1.12);
+        br.rotation.y = -a + Math.PI / 2;
+        outerGroup.add(br);
+        auraElements.push(br);
+      }
+      const inner = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.54, 4), addMat('#67E8F9', 0.78));
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.055;
+      root.add(inner);
+      auraInner = inner;
+    } else if (auraId === 'crimson_flame') {
+      // 3. Inferno Sigil: 6 dancing 3D flame tongues erupting in a ring + fiery scorch glow + embers!
+      const lavaRing = new THREE.Mesh(new THREE.RingGeometry(0.74, 1.05, 24), addMat('#DC2626', 0.72));
+      lavaRing.rotation.x = -Math.PI / 2;
+      outerGroup.add(lavaRing);
+      const flameGeo = new THREE.ConeGeometry(0.16, 0.58, 5);
+      const coreFlameGeo = new THREE.ConeGeometry(0.08, 0.36, 5);
+      for (let i = 0; i < 6; i += 1) {
+        const a = (Math.PI * 2 * i) / 6;
+        const flamePivot = new THREE.Group();
+        flamePivot.position.set(Math.cos(a) * 0.94, 0.02, Math.sin(a) * 0.94);
+        const outerFlame = new THREE.Mesh(flameGeo, addMat('#EF4444', 0.85));
+        outerFlame.position.y = 0.28;
+        const innerFlame = new THREE.Mesh(coreFlameGeo, addMat('#FDE047', 0.95));
+        innerFlame.position.y = 0.2;
+        flamePivot.add(outerFlame, innerFlame);
+        outerGroup.add(flamePivot);
+        auraElements.push(flamePivot);
+      }
+      const inner = new THREE.Mesh(new THREE.CircleGeometry(0.72, 20), addMat('#F97316', 0.3));
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.05;
+      root.add(inner);
+      auraInner = inner;
+    } else if (auraId === 'frost_crown') {
+      // 4. Frost Crown: Rotating 6-Pointed Star of David Snowflake + 6 tilted crystal ice shards!
+      const tri1 = new THREE.Mesh(new THREE.RingGeometry(0.84, 0.98, 3), addMat('#38BDF8', 0.88));
+      tri1.rotation.x = -Math.PI / 2;
+      const tri2 = new THREE.Mesh(new THREE.RingGeometry(0.84, 0.98, 3), addMat('#E0F2FE', 0.85));
+      tri2.rotation.x = -Math.PI / 2;
+      tri2.rotation.z = Math.PI;
+      outerGroup.add(tri1, tri2);
+      const shardGeo = new THREE.OctahedronGeometry(0.11, 0);
+      for (let i = 0; i < 6; i += 1) {
+        const a = (Math.PI * 2 * i) / 6;
+        const shard = new THREE.Mesh(shardGeo, addMat(i % 2 === 0 ? '#7DD3FC' : '#FFFFFF', 0.94));
+        shard.position.set(Math.cos(a) * 1.06, 0.28, Math.sin(a) * 1.06);
+        shard.scale.set(0.55, 2.0, 0.55);
+        shard.rotation.z = 0.32;
+        shard.rotation.y = -a;
+        outerGroup.add(shard);
+        auraElements.push(shard);
+      }
+      const inner = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 6), addMat('#BAE6FD', 0.8));
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.055;
+      root.add(inner);
+      auraInner = inner;
+    } else {
+      // 5. Void Galaxy: Tilted Saturn-style gravitational orbit + 2 spiral galaxy star arms + dark core!
+      const darkCore = new THREE.Mesh(
+        new THREE.CircleGeometry(0.76, 24),
+        new THREE.MeshBasicMaterial({ color: '#090514', transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      darkCore.rotation.x = -Math.PI / 2;
+      outerGroup.add(darkCore);
+
+      const saturnRing = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.045, 8, 32), addMat('#A855F7', 0.9));
+      saturnRing.rotation.x = Math.PI / 2 - 0.38;
+      saturnRing.position.y = 0.28;
+      outerGroup.add(saturnRing);
+      auraElements.push(saturnRing);
+
+      // 2 Spiral Galaxy Arms (12 orbiting star particles!)
+      const starGeo = new THREE.SphereGeometry(0.055, 6, 6);
+      for (let arm = 0; arm < 2; arm += 1) {
+        for (let k = 0; k < 6; k += 1) {
+          const t = k / 5;
+          const ang = arm * Math.PI + t * 2.3;
+          const rad = 0.48 + t * 0.78;
+          const star = new THREE.Mesh(starGeo, addMat(k % 2 === 0 ? '#FACC15' : '#D8B4FE', 0.95));
+          star.position.set(Math.cos(ang) * rad, 0.09 + t * 0.24, Math.sin(ang) * rad);
+          star.scale.setScalar(1.25 - t * 0.45);
+          outerGroup.add(star);
+          auraElements.push(star);
+        }
+      }
+      const inner = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.86, 28), addMat(auraSpec.accent, 0.85));
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.055;
+      root.add(inner);
+      auraInner = inner;
+    }
+
+    root.add(outerGroup);
+    auraOuter = outerGroup;
+  }
 
   // Translucent 3D Energy Shield Dome (visible when Energy Shield skill is charged!)
   const shieldDome = new THREE.Mesh(
@@ -345,6 +513,10 @@ export function buildSurvivor3D(outfitId: OutfitId, weaponId: WeaponId): Survivo
     weaponModel,
     offhandModel,
     shieldDome,
+    auraId,
+    auraOuter,
+    auraInner,
+    auraElements,
     scarfTail,
     jetFlames,
     hurtMeshes,
@@ -401,9 +573,42 @@ export function updateSurvivorRig3D(
     rig.shieldDome.scale.setScalar(p);
   }
 
-  // Minigun 6-barrel rotation!
-  if (rig.weaponModel.spinner && (opts.firing || opts.recoil > 0.05)) {
-    rig.weaponModel.spinner.rotation.z += 0.45;
+  // Bespoke 3D Cosmetic Foot Aura animations per aura type!
+  if (rig.auraOuter) {
+    const speed = rig.auraId === 'void_galaxy' ? 1.5 : rig.auraId === 'cyber_ring' ? 0.75 : 1.05;
+    rig.auraOuter.rotation.y = opts.time * speed;
+    const elems = rig.auraElements ?? [];
+    if (rig.auraId === 'crimson_flame') {
+      for (let i = 0; i < elems.length; i += 1) {
+        const flicker = 0.65 + 0.55 * Math.abs(Math.sin(opts.time * 12 + i * 1.4));
+        elems[i].scale.set(1, flicker, 1);
+      }
+    } else if (rig.auraId === 'cyber_ring' && elems.length > 0) {
+      // Sweeping holographic scan wall rises & fades cyclically
+      const wave = (opts.time * 1.4) % 1;
+      elems[0].position.y = 0.14 + wave * 0.55;
+      elems[0].scale.setScalar(1 + wave * 0.12);
+      for (let i = 1; i < elems.length; i += 1) {
+        elems[i].position.y = 0.18 + Math.sin(opts.time * 6 + i * 1.5) * 0.1;
+      }
+    } else if (rig.auraId === 'frost_crown' || rig.auraId === 'gold_halo') {
+      for (let i = 0; i < elems.length; i += 1) {
+        elems[i].position.y = 0.24 + Math.sin(opts.time * 4.8 + i * 1.1) * 0.12;
+        elems[i].rotation.y = opts.time * 2.4 + i;
+      }
+    } else if (rig.auraId === 'void_galaxy' && elems.length > 0) {
+      elems[0].rotation.z = opts.time * 1.6;
+      elems[0].rotation.x = Math.PI / 2 - 0.36 + Math.sin(opts.time * 2.2) * 0.14;
+    }
+  }
+  if (rig.auraInner) {
+    rig.auraInner.rotation.z = -opts.time * 1.65;
+  }
+
+  // Minigun / Arc / Singularity spinner rotation!
+  if (rig.weaponModel.spinner) {
+    const fast = opts.firing || opts.recoil > 0.05;
+    rig.weaponModel.spinner.rotation.z += fast ? 0.45 : 0.06;
   }
 
   // Cape / scarf flutter

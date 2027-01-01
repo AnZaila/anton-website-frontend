@@ -1,6 +1,20 @@
-export type WeaponId = 'rifle' | 'shotgun' | 'dual_smg' | 'minigun' | 'flamethrower' | 'railgun' | 'plasma';
+export type WeaponId =
+  | 'rifle'
+  | 'shotgun'
+  | 'dual_smg'
+  | 'minigun'
+  | 'flamethrower'
+  | 'railgun'
+  | 'plasma'
+  | 'arc_chainsaw'
+  | 'swarm_missile'
+  | 'singularity';
 
 export type OutfitId = 'agent' | 'hazmat' | 'cowboy' | 'ninja' | 'riot' | 'marine';
+
+export type AuraId = 'none' | 'gold_halo' | 'cyber_ring' | 'crimson_flame' | 'frost_crown' | 'void_galaxy';
+
+export type GameModeId = 'endless' | 'stage';
 
 export type RunSkillId =
   | 'multishot'
@@ -21,9 +35,419 @@ export type RunSkillId =
   | 'vitality'
   | 'evo_sawblade'
   | 'evo_tesla'
-  | 'evo_drone';
+  | 'evo_drone'
+  | 'evo_molotov'
+  | 'evo_turret'
+  | 'evo_cryo'
+  | 'evo_orbital';
 
-export type MetaUpgradeId = 'attack' | 'armor' | 'agility' | 'greed';
+export type MetaUpgradeId =
+  | 'attack'
+  | 'armor'
+  | 'agility'
+  | 'greed'
+  | 'crit_dmg'
+  | 'ult_charge'
+  | 'gadget_cd'
+  | 'medic';
+
+export type ChipRarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type ChipStatId = 'damage' | 'crit' | 'ult' | 'gadget' | 'hp' | 'vamp';
+
+export type TacticalChip = {
+  id: string;
+  rarity: ChipRarity;
+  stat: ChipStatId;
+  value: number;
+};
+
+export type PreRunSupplyId = 'full_ult' | 'revive_kit' | 'starter_gadget' | 'double_supply';
+export type ContractId = 'elite_swarm' | 'frenzy' | 'no_medkit' | 'twin_boss';
+export type BlackMarketItemId = 'heal' | 'full_ult' | 'turret_drop' | 'revive_kit' | 'shield_surge';
+export type AimPriority = 'nearest' | 'boss' | 'manual';
+export type JoystickMode = 'dynamic' | 'fixed';
+export type CoopPinId = 'sos' | 'supply' | 'portal' | 'gg';
+export type WaveEventId = 'blood_moon' | 'bomber_feast' | 'gold_goblin' | 'double_supply';
+
+export type LoadoutPreset = {
+  id: string;
+  name: string;
+  weapon: WeaponId;
+  outfit: OutfitId;
+  aura: AuraId;
+  starPower?: StarPowerId;
+  chipIds: string[];
+};
+
+export type CoopPinSpec = {
+  id: CoopPinId;
+  labelZh: string;
+  labelEn: string;
+  bubbleZh: string;
+  bubbleEn: string;
+  color: string;
+  accent: string;
+};
+
+export const COOP_PINS: CoopPinSpec[] = [
+  { id: 'sos', labelZh: '救我', labelEn: 'SOS', bubbleZh: '🆘 救救我！', bubbleEn: '🆘 HELP!', color: '#EF4444', accent: '#FCA5A5' },
+  { id: 'supply', labelZh: '空投', labelEn: 'DROP', bubbleZh: '📦 来占空投！', bubbleEn: '📦 SUPPLY!', color: '#22C55E', accent: '#86EFAC' },
+  { id: 'portal', labelZh: '进门', labelEn: 'PORTAL', bubbleZh: '🌀 集合进门！', bubbleEn: '🌀 PORTAL!', color: '#A855F7', accent: '#E9D5FF' },
+  { id: 'gg', labelZh: '点赞', labelEn: 'NICE', bubbleZh: '👍 漂亮！', bubbleEn: '👍 NICE!', color: '#FACC15', accent: '#FEF08A' },
+];
+
+export const COOP_PIN_MAP: Record<CoopPinId, CoopPinSpec> = Object.fromEntries(
+  COOP_PINS.map((p) => [p.id, p]),
+) as Record<CoopPinId, CoopPinSpec>;
+
+export type StarPowerId =
+  | 'agent_missile'
+  | 'agent_pierce'
+  | 'hazmat_acid'
+  | 'hazmat_regen'
+  | 'cowboy_quickdraw'
+  | 'cowboy_bounty'
+  | 'ninja_slash'
+  | 'ninja_decoy'
+  | 'riot_emp'
+  | 'riot_fortress'
+  | 'marine_overdrive'
+  | 'marine_napalm';
+
+export type StarPowerSpec = {
+  id: StarPowerId;
+  outfitId: OutfitId;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+  cost: number;
+  color: string;
+};
+
+export const STAR_POWERS: StarPowerSpec[] = [
+  {
+    id: 'agent_missile',
+    outfitId: 'agent',
+    nameZh: '战术微导联动',
+    nameEn: 'Tactical Salvo',
+    descZh: '每累计击杀 12 只丧尸，自动发射 2 枚高爆追踪微导',
+    descEn: 'Every 12 kills auto-fires 2 homing micro-missiles',
+    cost: 650,
+    color: '#38BDF8',
+  },
+  {
+    id: 'agent_pierce',
+    outfitId: 'agent',
+    nameZh: '精密贯穿弹道',
+    nameEn: 'Precision Optics',
+    descZh: '主武器穿透 +1、射程 +22%，命中精英伤害额外 +15%',
+    descEn: '+1 Pierce, +22% range, +15% dmg vs Elites/Boss',
+    cost: 750,
+    color: '#60A5FA',
+  },
+  {
+    id: 'hazmat_acid',
+    outfitId: 'hazmat',
+    nameZh: '剧毒连锁爆发',
+    nameEn: 'Toxic Cascade',
+    descZh: '带有灼烧或冰缓效果的丧尸死亡时引发剧毒酸爆，波及周围尸群',
+    descEn: 'Burning/chilled zombies erupt in toxic AoE blasts on death',
+    cost: 700,
+    color: '#84CC16',
+  },
+  {
+    id: 'hazmat_regen',
+    outfitId: 'hazmat',
+    nameZh: '生化肾上腺素',
+    nameEn: 'Bio Adrenaline',
+    descZh: '拾取血包与治疗效果额外 +40%，并获得 3 秒 +25% 移速爆发',
+    descEn: '+40% healing received & +25% speed surge for 3s on heal',
+    cost: 700,
+    color: '#22C55E',
+  },
+  {
+    id: 'cowboy_quickdraw',
+    outfitId: 'cowboy',
+    nameZh: '拔枪必暴',
+    nameEn: 'Deadeye Roll',
+    descZh: '冲刺翻滚后的接下来 4 次主武器射击必定触发 100% 金色暴击',
+    descEn: 'Next 4 primary shots after Dash are guaranteed 100% Crits',
+    cost: 780,
+    color: '#F59E0B',
+  },
+  {
+    id: 'cowboy_bounty',
+    outfitId: 'cowboy',
+    nameZh: '赏金左轮',
+    nameEn: 'Bounty Hunter',
+    descZh: '每次暴击额外充能超级技能，且击杀精英/Boss 金币 +30%',
+    descEn: 'Crits boost Ult charge; +30% Gold from Elites & Bosses',
+    cost: 820,
+    color: '#FACC15',
+  },
+  {
+    id: 'ninja_slash',
+    outfitId: 'ninja',
+    nameZh: '影袭居合斩',
+    nameEn: 'Shadow Draw',
+    descZh: '冲刺穿过丧尸路径时释放霓虹居合斩，造成巨额范围流血伤害',
+    descEn: 'Dashing through zombies cleaves them with heavy neon slash AoE',
+    cost: 850,
+    color: '#EC4899',
+  },
+  {
+    id: 'ninja_decoy',
+    outfitId: 'ninja',
+    nameZh: '忍法·替身术',
+    nameEn: 'Shadow Decoy',
+    descZh: '触发极限闪避时释放震荡影爆，且常驻 18% 概率完全闪避伤害',
+    descEn: 'Perfect Dodge triggers shock blast; passive 18% dodge chance',
+    cost: 900,
+    color: '#F472B6',
+  },
+  {
+    id: 'riot_emp',
+    outfitId: 'riot',
+    nameZh: '反伤电磁脉冲',
+    nameEn: 'Reactive EMP',
+    descZh: '能量护盾破碎或受击时释放 360° 电磁震荡，击退并重创周围尸群',
+    descEn: 'Shield break or taking damage triggers 360° EMP shockwave',
+    cost: 920,
+    color: '#F59E0B',
+  },
+  {
+    id: 'riot_fortress',
+    outfitId: 'riot',
+    nameZh: '堡垒架枪姿态',
+    nameEn: 'Bastion Stance',
+    descZh: '站定超过 0.7 秒进入堡垒模式：射速 +32% 且受伤减免 28%',
+    descEn: 'Stand still >0.7s for +32% fire rate & -28% damage taken',
+    cost: 960,
+    color: '#FB923C',
+  },
+  {
+    id: 'marine_overdrive',
+    outfitId: 'marine',
+    nameZh: '星际弹幕狂潮',
+    nameEn: 'Overdrive Core',
+    descZh: '每击杀 18 只丧尸自动进入 4 秒超频狂潮（射速 +30%、移速 +15%）',
+    descEn: 'Every 18 kills triggers 4s Overdrive (+30% RoF & +15% Speed)',
+    cost: 1100,
+    color: '#38BDF8',
+  },
+  {
+    id: 'marine_napalm',
+    outfitId: 'marine',
+    nameZh: '轨道焦土余烬',
+    nameEn: 'Orbital Napalm',
+    descZh: '超级技能与爆炸类技能额外提升 +28% 范围与伤害，并留下焦土火海',
+    descEn: '+28% Ultimate & explosion radius/damage leaving burning pools',
+    cost: 1150,
+    color: '#FB7185',
+  },
+];
+
+export const STAR_POWER_MAP: Record<StarPowerId, StarPowerSpec> = Object.fromEntries(
+  STAR_POWERS.map((s) => [s.id, s]),
+) as Record<StarPowerId, StarPowerSpec>;
+
+export type DailyBountyKind = 'kills' | 'bosses' | 'dodges' | 'combo' | 'stages' | 'ult';
+
+export type DailyBountyItem = {
+  id: string;
+  kind: DailyBountyKind;
+  titleZh: string;
+  titleEn: string;
+  target: number;
+  progress: number;
+  rewardGold: number;
+  claimed: boolean;
+};
+
+export type DailyBountyState = {
+  dateKey: string;
+  items: DailyBountyItem[];
+};
+
+export function getTodayDateKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const DAILY_BOUNTY_TEMPLATES: Omit<DailyBountyItem, 'progress' | 'claimed'>[] = [
+  { id: 'b_kill_150', kind: 'kills', titleZh: '单日累计击杀 150 只丧尸', titleEn: 'Eliminate 150 zombies today', target: 150, rewardGold: 220 },
+  { id: 'b_kill_400', kind: 'kills', titleZh: '单日累计击杀 400 只丧尸', titleEn: 'Eliminate 400 zombies today', target: 400, rewardGold: 420 },
+  { id: 'b_boss_2', kind: 'bosses', titleZh: '击败 2 只尸潮领主 Boss', titleEn: 'Defeat 2 Zombie Bosses', target: 2, rewardGold: 360 },
+  { id: 'b_dodge_3', kind: 'dodges', titleZh: '触发 3 次冲刺极限闪避', titleEn: 'Trigger 3 Perfect Dodges', target: 3, rewardGold: 320 },
+  { id: 'b_combo_60', kind: 'combo', titleZh: '单局达成 60 连杀狂潮', titleEn: 'Reach a 60 Kill Streak', target: 60, rewardGold: 300 },
+  { id: 'b_stage_2', kind: 'stages', titleZh: '闯关模式推进 2 层关卡', titleEn: 'Clear 2 Stage Mode floors', target: 2, rewardGold: 380 },
+  { id: 'b_ult_3', kind: 'ult', titleZh: '战斗中释放 3 次超级技能', titleEn: 'Cast Ultimate 3 times', target: 3, rewardGold: 260 },
+];
+
+export function generateDailyBounties(dateKey = getTodayDateKey()): DailyBountyState {
+  let seed = 0;
+  for (let i = 0; i < dateKey.length; i += 1) seed = (seed * 31 + dateKey.charCodeAt(i)) >>> 0;
+  const pool = [...DAILY_BOUNTY_TEMPLATES];
+  const picked: DailyBountyItem[] = [];
+  for (let i = 0; i < 3 && pool.length > 0; i += 1) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const idx = seed % pool.length;
+    const tpl = pool.splice(idx, 1)[0];
+    picked.push({ ...tpl, progress: 0, claimed: false });
+  }
+  return { dateKey, items: picked };
+}
+
+export type ZombieCodexEntry = {
+  kind: 'walker' | 'runner' | 'brute' | 'bloater' | 'shielder' | 'bomber' | 'shaman' | 'sniper' | 'boss';
+  nameZh: string;
+  nameEn: string;
+  tagZh: string;
+  tagEn: string;
+  descZh: string;
+  descEn: string;
+  tipZh: string;
+  tipEn: string;
+  color: string;
+};
+
+export const ZOMBIE_CODEX: ZombieCodexEntry[] = [
+  {
+    kind: 'walker',
+    nameZh: '感染行尸',
+    nameEn: 'Walker',
+    tagZh: '基础集群',
+    tagEn: 'Swarm',
+    descZh: '成群结队涌来的都市感染者，单只脆弱但成潮后极易封死走位。',
+    descEn: 'Relentless city horde; weak alone but dangerous in swarms.',
+    tipZh: '保持绕圈走位，利用穿透或锯刃轻松收割。',
+    tipEn: 'Kite in circles; pierce and sawblades shred packs.',
+    color: '#84CC16',
+  },
+  {
+    kind: 'runner',
+    nameZh: '狂暴疾跑尸',
+    nameEn: 'Crimson Runner',
+    tagZh: '高速突进',
+    tagEn: 'Fast',
+    descZh: '红衣高速变异体，移动迅捷，专门追咬走位失误的幸存者。',
+    descEn: 'Blazing-fast sprinter that hunts slow survivors.',
+    tipZh: '冰霜雷减速或击退霰弹能有效打断扑咬。',
+    tipEn: 'Cryo freeze or shotgun knockback stops rushes.',
+    color: '#EF4444',
+  },
+  {
+    kind: 'brute',
+    nameZh: '重甲巨尸',
+    nameEn: 'Armored Brute',
+    tagZh: '高血精英',
+    tagEn: 'Tank',
+    descZh: '身披厚重肩甲的精英巨尸，生命极高且碰撞伤害惊人。',
+    descEn: 'Heavily armored elite juggernaut with high HP.',
+    tipZh: '切换「锁首领」优先集火，或用轨道光束定点秒杀。',
+    tipEn: 'Switch aim to Boss/Elite priority or Orbital Strike.',
+    color: '#6366F1',
+  },
+  {
+    kind: 'bloater',
+    nameZh: '酸液喷吐胖子',
+    nameEn: 'Acid Bloater',
+    tagZh: '远程毒弹',
+    tagEn: 'Ranged',
+    descZh: '浑身挂满发光毒囊，中距离持续向玩家喷射腐蚀酸球。',
+    descEn: 'Spits corrosive acid orbs from mid-range.',
+    tipZh: '侧向走位躲避毒球，冲刺可触发极限闪避。',
+    tipEn: 'Strafe sideways; Dash through shots for Perfect Dodge.',
+    color: '#A3E635',
+  },
+  {
+    kind: 'shielder',
+    nameZh: '防暴重盾尸',
+    nameEn: 'Riot Shielder',
+    tagZh: '正面减伤 75%',
+    tagEn: 'Front Shield',
+    descZh: '手持发光防暴重盾推进，正面普通子弹伤害大幅削减 75%！',
+    descEn: 'Front riot shield blocks 75% of frontal bullet damage!',
+    tipZh: '使用穿透武器、闪电链、燃烧瓶、爆炸溅射或绕背击破！',
+    tipEn: 'Counter with Pierce, Tesla, Molotov, AoE splash, or flank.',
+    color: '#38BDF8',
+  },
+  {
+    kind: 'bomber',
+    nameZh: '自爆油桶怪',
+    nameEn: 'Volatile Bomber',
+    tagZh: '连锁自爆',
+    tagEn: 'Explosive',
+    descZh: '背负不稳定赤红油桶狂奔，死亡或贴近时引爆巨型火球！',
+    descEn: 'Carries volatile fuel drum; detonates violently on death!',
+    tipZh: '在尸潮密集处提前打爆它，可引发连锁轰炸清场！',
+    tipEn: 'Shoot it inside dense hordes to chain-blast nearby zombies!',
+    color: '#F97316',
+  },
+  {
+    kind: 'shaman',
+    nameZh: '血月治疗萨满',
+    nameEn: 'Blood Shaman',
+    tagZh: '群体回血',
+    tagEn: 'Healer',
+    descZh: '手握暗紫法杖的变异萨满，周期性吟唱治疗光环为周围丧尸大幅回血！',
+    descEn: 'Channels violet-green pulses that heal nearby zombies!',
+    tipZh: '超高威胁目标！务必第一时间切入或用轨道/闪电秒杀。',
+    tipEn: 'Top priority target! Snipe or burst down immediately.',
+    color: '#C084FC',
+  },
+  {
+    kind: 'sniper',
+    nameZh: '激光狙击尸',
+    nameEn: 'Cyber Sniper',
+    tagZh: '红线狙杀',
+    tagEn: 'Laser Snipe',
+    descZh: '佩戴红外瞄具，远距离拉出 1.1 秒猩红激光瞄准线后瞬发超高速狙击弹！',
+    descEn: 'Locks onto you with a 1.1s red laser sight before firing!',
+    tipZh: '红线亮起时立刻侧向冲刺，轻松触发「极限闪避」反打！',
+    tipEn: 'Dash sideways before the beam fires to trigger Perfect Dodge!',
+    color: '#F43F5E',
+  },
+  {
+    kind: 'boss',
+    nameZh: '尸潮机甲领主',
+    nameEn: 'Mech Overlord',
+    tagZh: '7 技能 · 二阶段狂暴',
+    tagEn: '7 Skills · Phase 2',
+    descZh: '三章各具招牌技能（熔核火海 / 极寒冰暴 / 十字天基炮），半血进入狂暴二阶段！',
+    descEn: 'Chapter-unique signature attacks & enraged Phase 2 at 50% HP!',
+    tipZh: '留意红圈与激光预警，善用冲刺极限闪避与超级技能爆发。',
+    tipEn: 'Watch telegraphs; chain Perfect Dodges & Ultimates in Phase 2.',
+    color: '#FACC15',
+  },
+];
+
+export type ZombieLifetimeStats = {
+  totalKills: number;
+  bossesKilled: number;
+  stagesCleared: number;
+  campaignsWon: number;
+  coopRevives: number;
+  evolutionsUnlocked: number;
+  totalGoldEarned: number;
+  weaponsMaxed: number;
+  perfectDodges: number;
+  bestCombo: number;
+};
+
+export type AchievementSpec = {
+  id: string;
+  titleZh: string;
+  titleEn: string;
+  descZh: string;
+  descEn: string;
+  rewardGold: number;
+  badgeColor: string;
+  check: (p: ZombieMetaProgress) => { done: boolean; current: number; target: number };
+};
+
+export const MAX_WEAPON_LEVEL = 5;
 
 export type WeaponSpec = {
   id: WeaponId;
@@ -33,7 +457,10 @@ export type WeaponSpec = {
   tagEn: string;
   descZh: string;
   descEn: string;
+  modLv3Zh: string;
+  modLv3En: string;
   cost: number;
+  upgradeBaseCost: number;
   damage: number;
   fireRate: number; // shots/sec
   pellets: number;
@@ -45,6 +472,9 @@ export type WeaponSpec = {
   splashRadius: number; // >0 for AoE explosion
   isBeam?: boolean;
   isFlame?: boolean;
+  isArc?: boolean;
+  isHoming?: boolean;
+  isVoid?: boolean;
   moveSpeedBonus?: number;
   color: string;
   muzzleColor: string;
@@ -104,8 +534,21 @@ export type MetaUpgradeSpec = {
   maxLevel: number;
   baseCost: number;
   costStep: number;
+  growthFactor: number;
   color: string;
 };
+
+export function getMetaUpgradeCost(spec: MetaUpgradeSpec, currentLv: number): number {
+  const linear = spec.baseCost + currentLv * spec.costStep;
+  const exp = Math.pow(spec.growthFactor, currentLv);
+  return Math.round((linear * exp) / 5) * 5;
+}
+
+export function getWeaponUpgradeCost(spec: WeaponSpec, currentLv: number): number {
+  const mults = [1, 2.1, 3.8, 6.2, 9.8];
+  const m = mults[Math.max(0, Math.min(mults.length - 1, currentLv))] ?? 10;
+  return Math.round((spec.upgradeBaseCost * m) / 10) * 10;
+}
 
 export type ZombieMetaProgress = {
   gold: number;
@@ -113,6 +556,19 @@ export type ZombieMetaProgress = {
   unlockedOutfits: OutfitId[];
   selectedWeapon: WeaponId;
   selectedOutfit: OutfitId;
+  weaponLevels: Partial<Record<WeaponId, number>>;
+  unlockedAuras: AuraId[];
+  selectedAura: AuraId;
+  unlockedStarPowers: StarPowerId[];
+  selectedStarPowers: Partial<Record<OutfitId, StarPowerId>>;
+  dailyBounties: DailyBountyState;
+  stageStars: Partial<Record<string, number>>; // e.g. "ch1": 3, "ch2": 2, "ch3": 3
+  chips: TacticalChip[];
+  equippedChipIds: string[];
+  claimedAchievements: string[];
+  loadoutPresets: LoadoutPreset[];
+  bestStage: number; // 1..9 (1-1=1 ... 3-3=9)
+  stats: ZombieLifetimeStats;
   metaLevels: Record<MetaUpgradeId, number>;
   bestTimeSec: number;
   bestKills: number;
@@ -205,9 +661,562 @@ export function saveZombieDifficulty(diff: DifficultyId) {
   }
 }
 
+const GAME_MODE_KEY = 'anton-zombie-survivor-mode-v1';
+
+export function loadZombieGameMode(): GameModeId {
+  try {
+    const raw = localStorage.getItem(GAME_MODE_KEY);
+    if (raw === 'endless' || raw === 'stage') return raw;
+  } catch {
+    /* ignore */
+  }
+  return 'endless';
+}
+
+export function saveZombieGameMode(mode: GameModeId) {
+  try {
+    localStorage.setItem(GAME_MODE_KEY, mode);
+  } catch {
+    /* ignore */
+  }
+}
+
+export type StageChapterSpec = {
+  chapter: number; // 1..3
+  nameZh: string;
+  nameEn: string;
+  themeColor: string;
+  fogColor: string;
+  skyColor: string;
+  keyLightColor: string;
+  hemiSkyColor: string;
+  bossNameZh: string;
+  bossNameEn: string;
+  hpMult: number;
+  speedMult: number;
+  clearBonusGold: number;
+};
+
+export const STAGE_CHAPTERS: StageChapterSpec[] = [
+  {
+    chapter: 1,
+    nameZh: '霓虹废都',
+    nameEn: 'Neon Ruins',
+    themeColor: '#38BDF8',
+    fogColor: '#131C2B',
+    skyColor: '#131C2B',
+    keyLightColor: '#BFDBFE',
+    hemiSkyColor: '#60A5FA',
+    bossNameZh: '铁甲粉碎者',
+    bossNameEn: 'Mech Crusher',
+    hpMult: 1.0,
+    speedMult: 1.0,
+    clearBonusGold: 85,
+  },
+  {
+    chapter: 2,
+    nameZh: '绯红熔炉',
+    nameEn: 'Crimson Forge',
+    themeColor: '#F97316',
+    fogColor: '#2B1418',
+    skyColor: '#2B1418',
+    keyLightColor: '#FDBA74',
+    hemiSkyColor: '#FB923C',
+    bossNameZh: '熔核暴君',
+    bossNameEn: 'Inferno Tyrant',
+    hpMult: 1.85,
+    speedMult: 1.12,
+    clearBonusGold: 160,
+  },
+  {
+    chapter: 3,
+    nameZh: '极寒核心',
+    nameEn: 'Cryo Citadel',
+    themeColor: '#A855F7',
+    fogColor: '#141933',
+    skyColor: '#141933',
+    keyLightColor: '#DDD6FE',
+    hemiSkyColor: '#818CF8',
+    bossNameZh: '零度终结者',
+    bossNameEn: 'Zero-Point Omega',
+    hpMult: 3.1,
+    speedMult: 1.24,
+    clearBonusGold: 300,
+  },
+];
+
+export const STAGE_FLOORS_PER_CHAPTER = 3;
+export const TOTAL_STAGE_FLOORS = STAGE_CHAPTERS.length * STAGE_FLOORS_PER_CHAPTER; // 9 (1-1 to 3-3)
+
+export function stageIndexToCoord(stageIndex: number): { chapter: number; floor: number } {
+  const clamped = Math.max(1, Math.min(TOTAL_STAGE_FLOORS, Math.floor(stageIndex)));
+  const chapter = Math.floor((clamped - 1) / STAGE_FLOORS_PER_CHAPTER) + 1;
+  const floor = ((clamped - 1) % STAGE_FLOORS_PER_CHAPTER) + 1;
+  return { chapter, floor };
+}
+
+export function formatStageCode(chapter: number, floor: number): string {
+  return `${chapter}-${floor}`;
+}
+
+export type AuraSpec = {
+  id: AuraId;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+  cost: number;
+  color: string;
+  accent: string;
+};
+
+export const AURAS: AuraSpec[] = [
+  {
+    id: 'none',
+    nameZh: '无光环',
+    nameEn: 'None',
+    descZh: '默认干净战术地面投影',
+    descEn: 'Clean default tactical shadow',
+    cost: 0,
+    color: '#64748B',
+    accent: '#94A3B8',
+  },
+  {
+    id: 'gold_halo',
+    nameZh: '鎏金星环',
+    nameEn: 'Gilded Halo',
+    descZh: '脚下环绕旋转的黄金几何星轨与金芒粒子',
+    descEn: 'Rotating gilded orbital rings beneath your survivor',
+    cost: 800,
+    color: '#F59E0B',
+    accent: '#FEF08A',
+  },
+  {
+    id: 'cyber_ring',
+    nameZh: '赛博脉冲阵',
+    nameEn: 'Cyber Pulse',
+    descZh: '霓虹青蓝全息扫描环，科幻感拉满',
+    descEn: 'Holographic cyan scanning rings with neon energy arcs',
+    cost: 1200,
+    color: '#06B6D4',
+    accent: '#67E8F9',
+  },
+  {
+    id: 'crimson_flame',
+    nameZh: '炼狱赤焰阵',
+    nameEn: 'Inferno Sigil',
+    descZh: '炽热红橙双环与跳动火环光晕',
+    descEn: 'Blazing crimson rings with flickering ember aura',
+    cost: 1800,
+    color: '#EF4444',
+    accent: '#FB923C',
+  },
+  {
+    id: 'frost_crown',
+    nameZh: '极寒冰晶环',
+    nameEn: 'Frost Crown',
+    descZh: '冰蓝六芒星霜环与旋转寒晶棱柱',
+    descEn: 'Crystalline frost ring with orbiting ice prisms',
+    cost: 2200,
+    color: '#38BDF8',
+    accent: '#E0F2FE',
+  },
+  {
+    id: 'void_galaxy',
+    nameZh: '暗物质星璇',
+    nameEn: 'Void Galaxy',
+    descZh: '尊贵紫金双轨引力星环，终极收藏光环',
+    descEn: 'Prestige violet-gold gravitational vortex aura',
+    cost: 3200,
+    color: '#A855F7',
+    accent: '#FACC15',
+  },
+];
+
+export const AURA_MAP: Record<AuraId, AuraSpec> = Object.fromEntries(AURAS.map((a) => [a.id, a])) as Record<
+  AuraId,
+  AuraSpec
+>;
+
+export type PreRunSupplySpec = {
+  id: PreRunSupplyId;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+  cost: number;
+  color: string;
+};
+
+export const PRE_RUN_SUPPLIES: PreRunSupplySpec[] = [
+  {
+    id: 'full_ult',
+    nameZh: '聚变启动电池',
+    nameEn: 'Fusion Cell',
+    descZh: '开局超级技能直接 100% 满充能',
+    descEn: 'Start run with Ultimate 100% charged',
+    cost: 120,
+    color: '#38BDF8',
+  },
+  {
+    id: 'double_supply',
+    nameZh: '双倍空投信标',
+    nameEn: 'Supply Beacon',
+    descZh: '空投刷新速度翻倍，开启获双倍金币',
+    descEn: '2x Supply Drop frequency & double drop gold',
+    cost: 180,
+    color: '#22C55E',
+  },
+  {
+    id: 'starter_gadget',
+    nameZh: '战术先遣箱',
+    nameEn: 'Starter Gadget',
+    descZh: '开局随机自带 1 个强力副武器（Lv.1）',
+    descEn: 'Begin with a random Lv.1 tactical gadget',
+    cost: 220,
+    color: '#F59E0B',
+  },
+  {
+    id: 'revive_kit',
+    nameZh: '纳米复活针',
+    nameEn: 'Nano Revive Kit',
+    descZh: '濒死时原地无敌复活并震退尸潮（本局 1 次）',
+    descEn: 'Auto-revive once on fatal hit with knockback blast',
+    cost: 280,
+    color: '#EC4899',
+  },
+];
+
+export const PRE_RUN_SUPPLY_MAP: Record<PreRunSupplyId, PreRunSupplySpec> = Object.fromEntries(
+  PRE_RUN_SUPPLIES.map((s) => [s.id, s]),
+) as Record<PreRunSupplyId, PreRunSupplySpec>;
+
+export type ContractSpec = {
+  id: ContractId;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+  goldBonus: number; // e.g. 0.35 = +35%
+  color: string;
+};
+
+export const CHALLENGE_CONTRACTS: ContractSpec[] = [
+  {
+    id: 'elite_swarm',
+    nameZh: '精英潮汐',
+    nameEn: 'Elite Tide',
+    descZh: '精英巨尸与酸液胖子刷新概率翻倍',
+    descEn: '2x Brute & Bloater elite spawn rate',
+    goldBonus: 0.35,
+    color: '#F97316',
+  },
+  {
+    id: 'frenzy',
+    nameZh: '狂暴行尸',
+    nameEn: 'Frenzy Horde',
+    descZh: '全体丧尸移动速度 +25%',
+    descEn: 'All zombies move +25% faster',
+    goldBonus: 0.3,
+    color: '#EF4444',
+  },
+  {
+    id: 'no_medkit',
+    nameZh: '断绝补给',
+    nameEn: 'No Medkits',
+    descZh: '小怪与精英不再掉落随机血包',
+    descEn: 'Disable random zombie medkit drops',
+    goldBonus: 0.4,
+    color: '#A855F7',
+  },
+  {
+    id: 'twin_boss',
+    nameZh: '双生领主',
+    nameEn: 'Twin Bosses',
+    descZh: '每次 Boss 战同时降临 2 只尸潮领主！',
+    descEn: 'Boss encounters spawn TWO Bosses simultaneously!',
+    goldBonus: 0.55,
+    color: '#FACC15',
+  },
+];
+
+export const CONTRACT_MAP: Record<ContractId, ContractSpec> = Object.fromEntries(
+  CHALLENGE_CONTRACTS.map((c) => [c.id, c]),
+) as Record<ContractId, ContractSpec>;
+
+export function computeContractGoldMult(contracts: ContractId[]): number {
+  let bonus = 0;
+  for (const id of contracts) {
+    bonus += CONTRACT_MAP[id]?.goldBonus ?? 0;
+  }
+  return 1 + bonus;
+}
+
+export type BlackMarketItemSpec = {
+  id: BlackMarketItemId;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+  cost: number;
+  maxPerRun: number;
+  cooldownSec: number;
+  color: string;
+};
+
+export function getBlackMarketItemCost(item: BlackMarketItemSpec, boughtCount: number): number {
+  return Math.round((item.cost * (1 + boughtCount * 0.85)) / 10) * 10;
+}
+
+export const BLACK_MARKET_ITEMS: BlackMarketItemSpec[] = [
+  {
+    id: 'heal',
+    nameZh: '战地急救包',
+    nameEn: 'Combat Medkit',
+    descZh: '立刻回复 50% 最大生命并清除附近敌弹',
+    descEn: 'Restore 50% Max HP & clear nearby enemy shots',
+    cost: 160,
+    maxPerRun: 3,
+    cooldownSec: 24,
+    color: '#4ADE80',
+  },
+  {
+    id: 'full_ult',
+    nameZh: '核能过载电池',
+    nameEn: 'Instant Ult Cell',
+    descZh: '立刻将超级技能充能至 100%',
+    descEn: 'Instantly fill Ultimate charge to 100%',
+    cost: 260,
+    maxPerRun: 2,
+    cooldownSec: 36,
+    color: '#38BDF8',
+  },
+  {
+    id: 'turret_drop',
+    nameZh: '空降哨戒炮阵',
+    nameEn: 'Turret Airdrop',
+    descZh: '在身边立刻部署 2 座强力双管机枪塔',
+    descEn: 'Immediately deploy 2 heavy sentry turrets beside you',
+    cost: 240,
+    maxPerRun: 2,
+    cooldownSec: 30,
+    color: '#22D3EE',
+  },
+  {
+    id: 'shield_surge',
+    nameZh: '神盾震荡脉冲',
+    nameEn: 'Aegis Surge',
+    descZh: '立刻获得能量护盾 + 3 秒无敌震退波',
+    descEn: 'Instant Energy Shield + 3s invuln knockback pulse',
+    cost: 200,
+    maxPerRun: 3,
+    cooldownSec: 26,
+    color: '#F59E0B',
+  },
+  {
+    id: 'revive_kit',
+    nameZh: '紧急复活针',
+    nameEn: 'Revive Injector',
+    descZh: '增加 1 次致命伤自动复活次数（每局限购 1 次）',
+    descEn: 'Gain +1 auto-revive charge (max 1 per run)',
+    cost: 480,
+    maxPerRun: 1,
+    cooldownSec: 60,
+    color: '#EC4899',
+  },
+];
+
+export const CHIP_DRAW_COST = 300;
+export const CHIP_DRAW5_COST = 1350;
+
+export const CHIP_RARITY_META: Record<
+  ChipRarity,
+  { nameZh: string; nameEn: string; color: string; bg: string; mult: number; next?: ChipRarity }
+> = {
+  common: { nameZh: '精良', nameEn: 'Common', color: '#4ADE80', bg: 'rgba(34,197,94,0.16)', mult: 1.0, next: 'rare' },
+  rare: { nameZh: '稀有', nameEn: 'Rare', color: '#38BDF8', bg: 'rgba(56,189,248,0.18)', mult: 1.75, next: 'epic' },
+  epic: { nameZh: '史诗', nameEn: 'Epic', color: '#C084FC', bg: 'rgba(192,132,252,0.2)', mult: 2.7, next: 'legendary' },
+  legendary: { nameZh: '传说', nameEn: 'Legendary', color: '#FACC15', bg: 'rgba(250,204,21,0.22)', mult: 4.0 },
+};
+
+export const CHIP_STAT_META: Record<
+  ChipStatId,
+  { nameZh: string; nameEn: string; unit: string; base: number; fmt: (v: number) => string }
+> = {
+  damage: { nameZh: '火力增幅', nameEn: 'Firepower', unit: '%', base: 5, fmt: (v) => `+${v}% 伤害` },
+  crit: { nameZh: '致命校准', nameEn: 'Crit Core', unit: '%', base: 3, fmt: (v) => `+${v}% 暴击` },
+  ult: { nameZh: '聚变充能', nameEn: 'Ult Charge', unit: '%', base: 8, fmt: (v) => `+${v}% 充能` },
+  gadget: { nameZh: '副武超频', nameEn: 'Gadget CDR', unit: '%', base: 4, fmt: (v) => `-${v}% 副武冷却` },
+  hp: { nameZh: '纳米装甲', nameEn: 'Nano Armor', unit: '', base: 14, fmt: (v) => `+${v} 生命上限` },
+  vamp: { nameZh: '嗜血纳米', nameEn: 'Life Leech', unit: '', base: 1, fmt: (v) => `每 25 杀回 ${v} HP` },
+};
+
+const CHIP_STATS: ChipStatId[] = ['damage', 'crit', 'ult', 'gadget', 'hp', 'vamp'];
+
+export function rollRandomChip(forcedRarity?: ChipRarity): TacticalChip {
+  let rarity: ChipRarity = forcedRarity ?? 'common';
+  if (!forcedRarity) {
+    const r = Math.random();
+    if (r < 0.06) rarity = 'legendary';
+    else if (r < 0.24) rarity = 'epic';
+    else if (r < 0.58) rarity = 'rare';
+    else rarity = 'common';
+  }
+  const stat = CHIP_STATS[Math.floor(Math.random() * CHIP_STATS.length)];
+  const meta = CHIP_STAT_META[stat];
+  const rMult = CHIP_RARITY_META[rarity].mult;
+  const jitter = 0.9 + Math.random() * 0.25;
+  const value = Math.max(1, Math.round(meta.base * rMult * jitter));
+  return {
+    id: `chip_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    rarity,
+    stat,
+    value,
+  };
+}
+
+export type EquippedChipBonuses = {
+  damagePct: number;
+  critPct: number;
+  ultPct: number;
+  gadgetCdrPct: number;
+  hpFlat: number;
+  vampHeal: number;
+};
+
+export function computeEquippedChipBonuses(progress: ZombieMetaProgress): EquippedChipBonuses {
+  const out: EquippedChipBonuses = { damagePct: 0, critPct: 0, ultPct: 0, gadgetCdrPct: 0, hpFlat: 0, vampHeal: 0 };
+  const set = new Set(progress.equippedChipIds.slice(0, 3));
+  for (const c of progress.chips) {
+    if (!set.has(c.id)) continue;
+    if (c.stat === 'damage') out.damagePct += c.value / 100;
+    else if (c.stat === 'crit') out.critPct += c.value / 100;
+    else if (c.stat === 'ult') out.ultPct += c.value / 100;
+    else if (c.stat === 'gadget') out.gadgetCdrPct += c.value / 100;
+    else if (c.stat === 'hp') out.hpFlat += c.value;
+    else if (c.stat === 'vamp') out.vampHeal += c.value;
+  }
+  out.gadgetCdrPct = Math.min(0.45, out.gadgetCdrPct);
+  return out;
+}
+
+export const ACHIEVEMENTS: AchievementSpec[] = [
+  {
+    id: 'kill_500',
+    titleZh: '尸潮清道夫',
+    titleEn: 'Horde Sweeper',
+    descZh: '累计击杀 500 只丧尸',
+    descEn: 'Eliminate 500 total zombies',
+    rewardGold: 250,
+    badgeColor: '#22C55E',
+    check: (p) => ({ done: p.stats.totalKills >= 500, current: p.stats.totalKills, target: 500 }),
+  },
+  {
+    id: 'kill_3000',
+    titleZh: '末日收割者',
+    titleEn: 'Apocalypse Reaper',
+    descZh: '累计击杀 3,000 只丧尸',
+    descEn: 'Eliminate 3,000 total zombies',
+    rewardGold: 800,
+    badgeColor: '#EF4444',
+    check: (p) => ({ done: p.stats.totalKills >= 3000, current: p.stats.totalKills, target: 3000 }),
+  },
+  {
+    id: 'boss_5',
+    titleZh: '领主猎手',
+    titleEn: 'Boss Hunter',
+    descZh: '累计击杀 5 只尸潮领主',
+    descEn: 'Defeat 5 Zombie Bosses',
+    rewardGold: 450,
+    badgeColor: '#F59E0B',
+    check: (p) => ({ done: p.stats.bossesKilled >= 5, current: p.stats.bossesKilled, target: 5 }),
+  },
+  {
+    id: 'stage_ch1',
+    titleZh: '突破霓虹废都',
+    titleEn: 'Neon Ruins Clear',
+    descZh: '闯关模式通关第 1-3 关',
+    descEn: 'Clear Stage 1-3 in Stage Mode',
+    rewardGold: 400,
+    badgeColor: '#38BDF8',
+    check: (p) => ({ done: p.bestStage >= 3, current: Math.min(3, p.bestStage), target: 3 }),
+  },
+  {
+    id: 'stage_win',
+    titleZh: '元气破晓指挥官',
+    titleEn: 'Campaign Victor',
+    descZh: '闯关模式通关最终 3-3 关',
+    descEn: 'Complete the full 3-3 Stage Campaign',
+    rewardGold: 1500,
+    badgeColor: '#FACC15',
+    check: (p) => ({ done: p.stats.campaignsWon >= 1 || p.bestStage >= TOTAL_STAGE_FLOORS, current: p.bestStage, target: TOTAL_STAGE_FLOORS }),
+  },
+  {
+    id: 'evo_3',
+    titleZh: '超武大师',
+    titleEn: 'Evolution Master',
+    descZh: '累计触发 3 次超武进化',
+    descEn: 'Unlock 3 Super-Weapon Evolutions',
+    rewardGold: 600,
+    badgeColor: '#A855F7',
+    check: (p) => ({ done: p.stats.evolutionsUnlocked >= 3, current: p.stats.evolutionsUnlocked, target: 3 }),
+  },
+  {
+    id: 'arsenal_5',
+    titleZh: '军火大亨',
+    titleEn: 'Arms Baron',
+    descZh: '解锁 5 把不同的主武器',
+    descEn: 'Unlock 5 different primary weapons',
+    rewardGold: 500,
+    badgeColor: '#FB923C',
+    check: (p) => ({ done: p.unlockedWeapons.length >= 5, current: p.unlockedWeapons.length, target: 5 }),
+  },
+  {
+    id: 'weapon_max',
+    titleZh: '宗师镀金工坊',
+    titleEn: 'Masterwork Smith',
+    descZh: '将任意 1 把武器强化至 Lv.5 宗师级',
+    descEn: 'Upgrade any weapon to Lv.5 Masterwork',
+    rewardGold: 1000,
+    badgeColor: '#FACC15',
+    check: (p) => {
+      const cnt = Object.values(p.weaponLevels).filter((lv) => (lv ?? 0) >= MAX_WEAPON_LEVEL).length;
+      return { done: cnt >= 1, current: cnt, target: 1 };
+    },
+  },
+  {
+    id: 'chip_legend',
+    titleZh: '金色核心持有者',
+    titleEn: 'Golden Core',
+    descZh: '拥有至少 1 枚传说（金色）战术芯片',
+    descEn: 'Obtain at least 1 Legendary Tactical Chip',
+    rewardGold: 750,
+    badgeColor: '#FACC15',
+    check: (p) => {
+      const cnt = p.chips.filter((c) => c.rarity === 'legendary').length;
+      return { done: cnt >= 1, current: cnt, target: 1 };
+    },
+  },
+  {
+    id: 'coop_revive',
+    titleZh: '战地天使',
+    titleEn: 'Combat Medic',
+    descZh: '联机模式累计救援队友 3 次',
+    descEn: 'Revive downed co-op teammates 3 times',
+    rewardGold: 500,
+    badgeColor: '#4ADE80',
+    check: (p) => ({ done: p.stats.coopRevives >= 3, current: p.stats.coopRevives, target: 3 }),
+  },
+];
+
 export type ZombieRunCheckpoint = {
   savedAt: string;
   difficulty?: DifficultyId;
+  gameMode?: GameModeId;
+  stageIndex?: number;
+  contracts?: ContractId[];
+  revivesLeft?: number;
+  shrineDmgBonus?: number;
   weapon: WeaponId;
   outfit: OutfitId;
   elapsedSec: number;
@@ -233,7 +1242,10 @@ export const WEAPONS: WeaponSpec[] = [
     tagEn: 'Balanced Auto',
     descZh: '射速稳健、弹道精准的战术步枪，配全息瞄具与枪口焰，适合游走压制尸群。',
     descEn: 'Reliable full-auto tactical rifle with holographic sight and crisp accuracy.',
+    modLv3Zh: 'Lv.3 改装：每第 4 发附带高爆曳光弹（小范围爆炸）',
+    modLv3En: 'Lv.3 Mod: Every 4th shot fires an explosive tracer round',
     cost: 0,
+    upgradeBaseCost: 180,
     damage: 25,
     fireRate: 5.4,
     pellets: 1,
@@ -256,7 +1268,10 @@ export const WEAPONS: WeaponSpec[] = [
     tagEn: 'Spread Knockback',
     descZh: '双管齐发轰出 5 枚钢珠，近距离瞬间撕碎贴脸尸群并强力击退。',
     descEn: 'Twin-barrel buckshot blast with devastating close-range knockback.',
+    modLv3Zh: 'Lv.3 改装：龙息燃烧弹，弹丸 +2 并点燃命中丧尸',
+    modLv3En: 'Lv.3 Mod: Dragon Breath shells (+2 pellets & ignite)',
     cost: 120,
+    upgradeBaseCost: 210,
     damage: 20,
     fireRate: 1.7,
     pellets: 5,
@@ -279,7 +1294,10 @@ export const WEAPONS: WeaponSpec[] = [
     tagEn: 'Twin Rapid',
     descZh: '左右手同步倾泻高速弹雨，附带 +10% 移速加成，灵动拉扯尸潮。',
     descEn: 'Twin submachine guns firing dual streams with +10% move speed.',
+    modLv3Zh: 'Lv.3 改装：双枪超频，额外 +14% 暴击与穿透 +1',
+    modLv3En: 'Lv.3 Mod: Overclocked twins (+14% crit & +1 pierce)',
     cost: 200,
+    upgradeBaseCost: 230,
     damage: 14,
     fireRate: 10.5,
     pellets: 2,
@@ -303,7 +1321,10 @@ export const WEAPONS: WeaponSpec[] = [
     tagEn: 'Bullet Storm',
     descZh: '真实高速旋转六管机枪与红漆弹鼓，倾泻灼热曳光弹幕，割草爽感拉满。',
     descEn: 'Spinning 6-barrel rotary cannon unleashing an unstoppable tracer storm.',
+    modLv3Zh: 'Lv.3 改装：贫铀穿甲弹链，穿透 +1 且射速 +18%',
+    modLv3En: 'Lv.3 Mod: Depleted ammo belt (+1 pierce & +18% fire rate)',
     cost: 280,
+    upgradeBaseCost: 260,
     damage: 15,
     fireRate: 13.0,
     pellets: 1,
@@ -326,7 +1347,10 @@ export const WEAPONS: WeaponSpec[] = [
     tagEn: 'Piercing Flame',
     descZh: '喷射扇形高温烈焰贯穿整排尸群并附加持续灼烧，近中距清潮神器。',
     descEn: 'Wide piercing flame cone that ignites hordes with burning damage.',
+    modLv3Zh: 'Lv.3 改装：蓝焰凝固汽油，射程 +30% 并概率生成火海',
+    modLv3En: 'Lv.3 Mod: Blue napalm (+30% range & spawns fire pools)',
     cost: 360,
+    upgradeBaseCost: 280,
     damage: 16,
     fireRate: 10.5,
     pellets: 3,
@@ -350,7 +1374,10 @@ export const WEAPONS: WeaponSpec[] = [
     tagEn: 'Piercing Beam',
     descZh: '双导轨高压电磁枪，瞬间射出贯穿整排丧尸的湛蓝电弧雷束，专克巨尸与 Boss。',
     descEn: 'Twin-rail electromagnetic sniper piercing entire lines of undead.',
+    modLv3Zh: 'Lv.3 改装：超导电容，命中首目标释放 3.2m 电磁爆裂',
+    modLv3En: 'Lv.3 Mod: Superconductor triggers 3.2m EMP blast on hit',
     cost: 460,
+    upgradeBaseCost: 310,
     damage: 92,
     fireRate: 1.3,
     pellets: 1,
@@ -374,7 +1401,10 @@ export const WEAPONS: WeaponSpec[] = [
     tagEn: 'AoE Blast',
     descZh: '扛肩式高能等离子炮，命中瞬间引发 3D 冲击波爆破并点燃焦土火海。',
     descEn: 'Shoulder-mounted plasma cannon creating fiery AoE shockwave blasts.',
+    modLv3Zh: 'Lv.3 改装：集束裂变弹头，爆破范围 +35% 并生成灼烧焦土',
+    modLv3En: 'Lv.3 Mod: Cluster warhead (+35% blast radius & scorched pool)',
     cost: 680,
+    upgradeBaseCost: 360,
     damage: 78,
     fireRate: 1.4,
     pellets: 1,
@@ -388,6 +1418,87 @@ export const WEAPONS: WeaponSpec[] = [
     muzzleColor: '#F5D0FE',
     bodyColor: '#3B0764',
     accentColor: '#E879F9',
+  },
+  {
+    id: 'arc_chainsaw',
+    nameZh: '特斯拉电弧裂变枪',
+    nameEn: 'Arc Storm Cannon',
+    tagZh: '连锁雷弧',
+    tagEn: 'Chain Lightning',
+    descZh: '毕业特种武器：发射高压聚能电球，命中自动跳跃连锁电弧劈穿周边尸群！',
+    descEn: 'Endgame special: fires volatile arc bolts chaining lightning to nearby zombies.',
+    modLv3Zh: 'Lv.3 改装：高压过载，连锁弹跳 +2 目标且附带减速电麻',
+    modLv3En: 'Lv.3 Mod: High-voltage +2 chain jumps & shock slow',
+    cost: 1800,
+    upgradeBaseCost: 480,
+    damage: 54,
+    fireRate: 3.1,
+    pellets: 1,
+    spread: 0.05,
+    bulletSpeed: 34,
+    pierce: 1,
+    knockback: 4.6,
+    range: 22,
+    splashRadius: 0,
+    isArc: true,
+    color: '#22D3EE',
+    muzzleColor: '#CFFAFE',
+    bodyColor: '#0F172A',
+    accentColor: '#06B6D4',
+  },
+  {
+    id: 'swarm_missile',
+    nameZh: '蜂群追踪导弹巢',
+    nameEn: 'Swarm Missile Pod',
+    tagZh: '追踪齐射',
+    tagEn: 'Homing Swarm',
+    descZh: '毕业特种武器：肩扛多联装微导发射巢，齐射 4 枚智能追踪导弹范围轰炸！',
+    descEn: 'Endgame special: launches 4 curving homing micro-missiles with AoE blasts.',
+    modLv3Zh: 'Lv.3 改装：扩充弹舱，每次齐射导弹 +2 枚且爆破范围 +25%',
+    modLv3En: 'Lv.3 Mod: Expanded pod (+2 homing missiles & +25% blast)',
+    cost: 2600,
+    upgradeBaseCost: 580,
+    damage: 42,
+    fireRate: 1.75,
+    pellets: 4,
+    spread: 0.72,
+    bulletSpeed: 23,
+    pierce: 0,
+    knockback: 6.2,
+    range: 24,
+    splashRadius: 2.6,
+    isHoming: true,
+    color: '#FB7185',
+    muzzleColor: '#FFE4E6',
+    bodyColor: '#1E1B4B',
+    accentColor: '#F43F5E',
+  },
+  {
+    id: 'singularity',
+    nameZh: '暗物质黑洞炮',
+    nameEn: 'Singularity Cannon',
+    tagZh: '引力坍缩',
+    tagEn: 'Gravity Vortex',
+    descZh: '终极黑科技：发射缓行暗物质奇点，沿途强力牵引聚拢尸群并引发引力坍缩爆破！',
+    descEn: 'Ultimate tech: fires gravity orbs that pull hordes inward before collapsing.',
+    modLv3Zh: 'Lv.3 改装：事件视界扩张，牵引半径 +40% 且坍缩双倍暴击',
+    modLv3En: 'Lv.3 Mod: Event Horizon (+40% pull radius & guaranteed collapse crit)',
+    cost: 3500,
+    upgradeBaseCost: 700,
+    damage: 118,
+    fireRate: 1.05,
+    pellets: 1,
+    spread: 0.02,
+    bulletSpeed: 13.5,
+    pierce: 6,
+    knockback: -4.0,
+    range: 23,
+    splashRadius: 5.2,
+    isVoid: true,
+    color: '#A855F7',
+    muzzleColor: '#F3E8FF',
+    bodyColor: '#1E1B4B',
+    accentColor: '#FACC15',
   },
 ];
 
@@ -533,45 +1644,97 @@ export const META_UPGRADES: MetaUpgradeSpec[] = [
     id: 'attack',
     nameZh: '枪械改装',
     nameEn: 'Firepower',
-    descZh: '每级永久提升 +10% 全部伤害',
-    descEn: '+10% total damage per level',
-    maxLevel: 5,
+    descZh: '每级永久提升 +8% 全部伤害',
+    descEn: '+8% total damage per level',
+    maxLevel: 10,
     baseCost: 60,
-    costStep: 70,
+    costStep: 75,
+    growthFactor: 1.24,
     color: '#EF4444',
   },
   {
     id: 'armor',
     nameZh: '复合防弹衣',
     nameEn: 'Kevlar Armor',
-    descZh: '每级永久提升 +20 生命上限',
-    descEn: '+20 max HP per level',
-    maxLevel: 5,
+    descZh: '每级永久提升 +18 生命上限',
+    descEn: '+18 max HP per level',
+    maxLevel: 10,
     baseCost: 55,
-    costStep: 65,
+    costStep: 70,
+    growthFactor: 1.24,
     color: '#10B981',
   },
   {
     id: 'agility',
     nameZh: '战术推进靴',
     nameEn: 'Sprint Rig',
-    descZh: '每级永久提升 +6% 移动速度',
-    descEn: '+6% move speed per level',
-    maxLevel: 5,
+    descZh: '每级永久提升 +4.5% 移动速度',
+    descEn: '+4.5% move speed per level',
+    maxLevel: 10,
     baseCost: 50,
-    costStep: 60,
+    costStep: 65,
+    growthFactor: 1.23,
     color: '#3B82F6',
   },
   {
     id: 'greed',
     nameZh: '战利品雷达',
     nameEn: 'Loot Radar',
-    descZh: '每级永久提升 +20% 金币收益与磁吸范围',
-    descEn: '+20% Gold gain & pickup radius per level',
-    maxLevel: 5,
+    descZh: '每级永久提升 +8% 金币收益与 +15% 磁吸范围',
+    descEn: '+8% Gold gain & +15% pickup radius per level',
+    maxLevel: 10,
     baseCost: 50,
-    costStep: 60,
+    costStep: 65,
+    growthFactor: 1.24,
     color: '#F59E0B',
+  },
+  {
+    id: 'crit_dmg',
+    nameZh: '穿甲暴击核心',
+    nameEn: 'Crit Core',
+    descZh: '每级永久提升 +14% 暴击伤害与 +1.5% 暴击率',
+    descEn: '+14% crit damage & +1.5% crit chance per level',
+    maxLevel: 10,
+    baseCost: 90,
+    costStep: 95,
+    growthFactor: 1.26,
+    color: '#F97316',
+  },
+  {
+    id: 'ult_charge',
+    nameZh: '聚变充能模组',
+    nameEn: 'Fusion Reactor',
+    descZh: '每级永久提升 +11% 超级技能充能速度',
+    descEn: '+11% Ultimate charge speed per level',
+    maxLevel: 10,
+    baseCost: 95,
+    costStep: 95,
+    growthFactor: 1.25,
+    color: '#38BDF8',
+  },
+  {
+    id: 'gadget_cd',
+    nameZh: '战术协处理器',
+    nameEn: 'Tactical CPU',
+    descZh: '每级永久缩短 4% 副武器冷却与冲刺冷却',
+    descEn: '-4% gadget & dash cooldown per level',
+    maxLevel: 10,
+    baseCost: 100,
+    costStep: 100,
+    growthFactor: 1.26,
+    color: '#A855F7',
+  },
+  {
+    id: 'medic',
+    nameZh: '战地纳米医疗',
+    nameEn: 'Field Medic',
+    descZh: '每级永久提升 +12% 血包/回血量，Lv.5 起开局自带能量护盾',
+    descEn: '+12% healing power per level; start with shield at Lv.5+',
+    maxLevel: 10,
+    baseCost: 85,
+    costStep: 90,
+    growthFactor: 1.25,
+    color: '#4ADE80',
   },
 ];
 
@@ -811,14 +1974,178 @@ export const RUN_SKILLS: RunSkillSpec[] = [
     isEvolution: true,
     requires: ['drone', 'rapidfire'],
   },
+  {
+    id: 'evo_molotov',
+    kind: 'evolution',
+    nameZh: '地狱熔岩灾变',
+    nameEn: 'Hellfire Cataclysm',
+    descZh: () => '超武进化：投掷 4 枚巨型熔岩弹，形成超大焦土炼狱火海并持续喷发火浪！',
+    descEn: () => 'EVOLUTION: Toss 4 giant magma bombs creating massive erupting fire pools!',
+    maxLevel: 1,
+    color: '#FB923C',
+    badgeZh: '超武进化',
+    badgeEn: 'EVOLUTION',
+    isEvolution: true,
+    requires: ['molotov', 'damage'],
+  },
+  {
+    id: 'evo_turret',
+    kind: 'evolution',
+    nameZh: '轨道机甲堡垒',
+    nameEn: 'Aegis Fortress',
+    descZh: () => '超武进化：同时部署最多 4 座超频激光炮堡垒，高射速爆破弹幕全面封锁！',
+    descEn: () => 'EVOLUTION: Up to 4 rapid-fire laser/blast fortress turrets!',
+    maxLevel: 1,
+    color: '#22D3EE',
+    badgeZh: '超武进化',
+    badgeEn: 'EVOLUTION',
+    isEvolution: true,
+    requires: ['turret', 'crit'],
+  },
+  {
+    id: 'evo_cryo',
+    kind: 'evolution',
+    nameZh: '绝对零度风暴',
+    nameEn: 'Absolute Blizzard',
+    descZh: () => '超武进化：召唤双发巨型极寒暴风雪，深度冻结并碎冰震伤范围内一切尸群！',
+    descEn: () => 'EVOLUTION: Dual giant blizzards deep-freezing & shattering entire hordes!',
+    maxLevel: 1,
+    color: '#60A5FA',
+    badgeZh: '超武进化',
+    badgeEn: 'EVOLUTION',
+    isEvolution: true,
+    requires: ['cryo', 'vitality'],
+  },
+  {
+    id: 'evo_orbital',
+    kind: 'evolution',
+    nameZh: '歼星轨道炮',
+    nameEn: 'Star-Breaker',
+    descZh: () => '超武进化：每 2.4 秒连续降下 3 道超巨型天基歼星光柱，毁天灭地！',
+    descEn: () => 'EVOLUTION: Triple colossal orbital sky-beams every 2.4s!',
+    maxLevel: 1,
+    color: '#38BDF8',
+    badgeZh: '超武进化',
+    badgeEn: 'EVOLUTION',
+    isEvolution: true,
+    requires: ['orbital', 'pierce'],
+  },
 ];
 
 export const RUN_SKILL_MAP: Record<RunSkillId, RunSkillSpec> = Object.fromEntries(
   RUN_SKILLS.map((s) => [s.id, s]),
 ) as Record<RunSkillId, RunSkillSpec>;
 
+export const EVOLUTION_SKILLS: RunSkillSpec[] = RUN_SKILLS.filter((s) => s.isEvolution && s.requires);
+
+/** Ultra-concise stat summary for the compact non-blocking Skill Strip (zero truncation on mobile!). */
+export function getSkillShortSummary(id: RunSkillId, lv: number, isEn: boolean): string {
+  switch (id) {
+    case 'multishot':
+      return isEn ? `+${lv} Shot` : `主武 +${lv} 弹道`;
+    case 'rapidfire':
+      return isEn ? `RoF +${lv * 22}%` : `射速 +${lv * 22}%`;
+    case 'pierce':
+      return isEn ? `Pierce +${lv}` : `穿透 +${lv} 目标`;
+    case 'damage':
+      return isEn ? `DMG +${lv * 24}%` : `全伤 +${lv * 24}%`;
+    case 'crit':
+      return isEn ? `Crit +${lv * 12}%` : `暴击 +${lv * 12}%`;
+    case 'drone': {
+      const c = Math.min(3, Math.ceil(lv / 1.5));
+      return isEn ? `${c} Auto Drone` : `${c} 无人机点射`;
+    }
+    case 'sawblade':
+      return isEn ? `${lv + 1} Sawblades` : `${lv + 1} 光锯护体`;
+    case 'molotov': {
+      const c = Math.min(3, Math.ceil(lv / 2));
+      return isEn ? `${c} Firebombs` : `${c} 燃烧火海`;
+    }
+    case 'tesla':
+      return isEn ? `Chain ×${lv + 2}` : `电链跳 ${lv + 2} 怪`;
+    case 'turret': {
+      const c = Math.min(3, 1 + Math.floor(lv / 2));
+      return isEn ? `Turret (max ${c})` : `机枪塔(上限${c})`;
+    }
+    case 'cryo':
+      return isEn ? `Slow·+${20 + lv * 6}%` : `减速·易伤+${20 + lv * 6}%`;
+    case 'orbital': {
+      const cd = Math.max(2.6, 5.6 - lv * 0.55).toFixed(1);
+      return isEn ? `Sky Beam ${cd}s` : `天基炮 ${cd}s`;
+    }
+    case 'shield': {
+      const cd = Math.max(6, 16 - lv * 2.5);
+      return isEn ? `Shield ${cd}s` : `${cd}s 挡1次伤`;
+    }
+    case 'boots':
+      return isEn ? `Speed +${lv * 14}%` : `移速 +${lv * 14}%`;
+    case 'magnet':
+      return isEn ? `Magnet +${lv * 45}%` : `吸取 +${lv * 45}%`;
+    case 'vitality':
+      return isEn ? `+35HP·+${lv * 25}Max` : `回35·上限+${lv * 25}`;
+    case 'evo_sawblade':
+      return isEn ? '6 Giant Saws' : '6巨型猩红光锯';
+    case 'evo_tesla':
+      return isEn ? '10-Arc Storm' : '高频10连天雷';
+    case 'evo_drone':
+      return isEn ? '3 Missile Drones' : '3战机追踪微导';
+    case 'evo_molotov':
+      return isEn ? '4 Magma Bombs' : '4巨型熔岩火海';
+    case 'evo_turret':
+      return isEn ? '4 Laser Turrets' : '4超频激光堡垒';
+    case 'evo_cryo':
+      return isEn ? 'Dual Blizzards' : '双发绝对零度';
+    case 'evo_orbital':
+      return isEn ? 'Triple Beams' : '3连发歼星光柱';
+  }
+}
+
+/** Returns the evolution pairing hint for any normal skill so cards highlight synthesis combos! */
+export function getSkillEvolutionHint(
+  skillId: RunSkillId,
+  currentSkills: Partial<Record<RunSkillId, number>>,
+): { evo: RunSkillSpec; partner: RunSkillSpec; hasPartner: boolean; partnerMaxed: boolean } | null {
+  for (const evo of EVOLUTION_SKILLS) {
+    if (!evo.requires) continue;
+    if ((currentSkills[evo.id] ?? 0) >= evo.maxLevel) continue;
+    const [reqGadget, reqPassive] = evo.requires;
+    if (skillId === reqGadget) {
+      const partner = RUN_SKILL_MAP[reqPassive];
+      return {
+        evo,
+        partner,
+        hasPartner: (currentSkills[reqPassive] ?? 0) >= 1,
+        partnerMaxed: (currentSkills[reqPassive] ?? 0) >= 1,
+      };
+    }
+    if (skillId === reqPassive) {
+      const partner = RUN_SKILL_MAP[reqGadget];
+      return {
+        evo,
+        partner,
+        hasPartner: (currentSkills[reqGadget] ?? 0) >= 1,
+        partnerMaxed: (currentSkills[reqGadget] ?? 0) >= partner.maxLevel,
+      };
+    }
+  }
+  return null;
+}
+
+export function triggerHaptic(pattern: number | number[], enabled = true) {
+  if (!enabled || typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    /* ignore unsupported devices */
+  }
+}
+
 const VALID_WEAPONS = new Set<string>(WEAPONS.map((w) => w.id));
 const VALID_OUTFITS = new Set<string>(OUTFITS.map((o) => o.id));
+const VALID_AURAS = new Set<string>(AURAS.map((a) => a.id));
+const VALID_STAR_POWERS = new Set<string>(STAR_POWERS.map((s) => s.id));
+const VALID_CHIP_RARITIES = new Set<string>(['common', 'rare', 'epic', 'legendary']);
+const VALID_CHIP_STATS = new Set<string>(['damage', 'crit', 'ult', 'gadget', 'hp', 'vamp']);
 
 export function makeDefaultZombieProgress(): ZombieMetaProgress {
   return {
@@ -827,7 +2154,40 @@ export function makeDefaultZombieProgress(): ZombieMetaProgress {
     unlockedOutfits: ['agent'],
     selectedWeapon: 'rifle',
     selectedOutfit: 'agent',
-    metaLevels: { attack: 0, armor: 0, agility: 0, greed: 0 },
+    weaponLevels: {},
+    unlockedAuras: ['none'],
+    selectedAura: 'none',
+    unlockedStarPowers: [],
+    selectedStarPowers: {},
+    dailyBounties: generateDailyBounties(),
+    stageStars: {},
+    chips: [],
+    equippedChipIds: [],
+    claimedAchievements: [],
+    loadoutPresets: [],
+    bestStage: 0,
+    stats: {
+      totalKills: 0,
+      bossesKilled: 0,
+      stagesCleared: 0,
+      campaignsWon: 0,
+      coopRevives: 0,
+      evolutionsUnlocked: 0,
+      totalGoldEarned: 0,
+      weaponsMaxed: 0,
+      perfectDodges: 0,
+      bestCombo: 0,
+    },
+    metaLevels: {
+      attack: 0,
+      armor: 0,
+      agility: 0,
+      greed: 0,
+      crit_dmg: 0,
+      ult_charge: 0,
+      gadget_cd: 0,
+      medic: 0,
+    },
     bestTimeSec: 0,
     bestKills: 0,
     bestWave: 0,
@@ -847,6 +2207,9 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
   const unlockedOutfits = Array.isArray(r.unlockedOutfits)
     ? [...new Set(['agent', ...r.unlockedOutfits.filter((x): x is OutfitId => typeof x === 'string' && VALID_OUTFITS.has(x))])]
     : ['agent'];
+  const unlockedAuras = Array.isArray(r.unlockedAuras)
+    ? [...new Set(['none', ...r.unlockedAuras.filter((x): x is AuraId => typeof x === 'string' && VALID_AURAS.has(x))])]
+    : ['none'];
 
   const selectedWeapon =
     typeof r.selectedWeapon === 'string' && unlockedWeapons.includes(r.selectedWeapon as WeaponId)
@@ -856,7 +2219,116 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
     typeof r.selectedOutfit === 'string' && unlockedOutfits.includes(r.selectedOutfit as OutfitId)
       ? (r.selectedOutfit as OutfitId)
       : 'agent';
+  const selectedAura =
+    typeof r.selectedAura === 'string' && unlockedAuras.includes(r.selectedAura as AuraId)
+      ? (r.selectedAura as AuraId)
+      : 'none';
 
+  const wlRaw = (r.weaponLevels && typeof r.weaponLevels === 'object' ? r.weaponLevels : {}) as Record<string, unknown>;
+  const weaponLevels: Partial<Record<WeaponId, number>> = {};
+  for (const [k, v] of Object.entries(wlRaw)) {
+    if (VALID_WEAPONS.has(k)) {
+      const lv = Math.min(MAX_WEAPON_LEVEL, num(v, MAX_WEAPON_LEVEL));
+      if (lv > 0) weaponLevels[k as WeaponId] = lv;
+    }
+  }
+
+  const chips: TacticalChip[] = Array.isArray(r.chips)
+    ? r.chips
+        .filter((c): c is TacticalChip => {
+          if (!c || typeof c !== 'object') return false;
+          const o = c as Record<string, unknown>;
+          return (
+            typeof o.id === 'string' &&
+            typeof o.rarity === 'string' &&
+            VALID_CHIP_RARITIES.has(o.rarity) &&
+            typeof o.stat === 'string' &&
+            VALID_CHIP_STATS.has(o.stat) &&
+            typeof o.value === 'number' &&
+            Number.isFinite(o.value) &&
+            o.value > 0
+          );
+        })
+        .slice(0, 60)
+    : [];
+  const validChipIds = new Set(chips.map((c) => c.id));
+  const equippedChipIds = Array.isArray(r.equippedChipIds)
+    ? [...new Set(r.equippedChipIds.filter((id): id is string => typeof id === 'string' && validChipIds.has(id)))].slice(0, 3)
+    : [];
+
+  const claimedAchievements = Array.isArray(r.claimedAchievements)
+    ? [...new Set(r.claimedAchievements.filter((id): id is string => typeof id === 'string'))]
+    : [];
+
+  const loadoutPresets: LoadoutPreset[] = Array.isArray(r.loadoutPresets)
+    ? r.loadoutPresets
+        .filter((p): p is LoadoutPreset => {
+          if (!p || typeof p !== 'object') return false;
+          const o = p as Record<string, unknown>;
+          return (
+            typeof o.id === 'string' &&
+            typeof o.name === 'string' &&
+            typeof o.weapon === 'string' &&
+            VALID_WEAPONS.has(o.weapon) &&
+            typeof o.outfit === 'string' &&
+            VALID_OUTFITS.has(o.outfit)
+          );
+        })
+        .slice(0, 3)
+        .map((p) => ({
+          id: p.id.slice(0, 16),
+          name: p.name.slice(0, 20),
+          weapon: p.weapon,
+          outfit: p.outfit,
+          aura: typeof p.aura === 'string' && VALID_AURAS.has(p.aura) ? p.aura : 'none',
+          ...(typeof p.starPower === 'string' && VALID_STAR_POWERS.has(p.starPower) ? { starPower: p.starPower } : {}),
+          chipIds: Array.isArray(p.chipIds)
+            ? p.chipIds.filter((cid): cid is string => typeof cid === 'string' && validChipIds.has(cid)).slice(0, 3)
+            : [],
+        }))
+    : [];
+
+  const unlockedStarPowers = Array.isArray(r.unlockedStarPowers)
+    ? [...new Set(r.unlockedStarPowers.filter((x): x is StarPowerId => typeof x === 'string' && VALID_STAR_POWERS.has(x)))]
+    : [];
+  const spRaw = (r.selectedStarPowers && typeof r.selectedStarPowers === 'object' ? r.selectedStarPowers : {}) as Record<string, unknown>;
+  const selectedStarPowers: Partial<Record<OutfitId, StarPowerId>> = {};
+  for (const [k, v] of Object.entries(spRaw)) {
+    if (VALID_OUTFITS.has(k) && typeof v === 'string' && unlockedStarPowers.includes(v as StarPowerId)) {
+      selectedStarPowers[k as OutfitId] = v as StarPowerId;
+    }
+  }
+
+  const todayKey = getTodayDateKey();
+  let dailyBounties = generateDailyBounties(todayKey);
+  if (r.dailyBounties && typeof r.dailyBounties === 'object') {
+    const db = r.dailyBounties as Record<string, unknown>;
+    if (db.dateKey === todayKey && Array.isArray(db.items) && db.items.length > 0) {
+      const validItems: DailyBountyItem[] = db.items
+        .filter((it): it is DailyBountyItem => Boolean(it && typeof it === 'object' && typeof (it as DailyBountyItem).id === 'string'))
+        .map((it) => ({
+          id: it.id,
+          kind: it.kind,
+          titleZh: it.titleZh,
+          titleEn: it.titleEn,
+          target: Math.max(1, num(it.target, 10000)),
+          progress: num(it.progress, 100000),
+          rewardGold: num(it.rewardGold, 10000),
+          claimed: Boolean(it.claimed),
+        }))
+        .slice(0, 3);
+      if (validItems.length === 3) dailyBounties = { dateKey: todayKey, items: validItems };
+    }
+  }
+
+  const starsRaw = (r.stageStars && typeof r.stageStars === 'object' ? r.stageStars : {}) as Record<string, unknown>;
+  const stageStars: Partial<Record<string, number>> = {};
+  for (const [k, v] of Object.entries(starsRaw)) {
+    const sv = Math.min(3, num(v, 3));
+    if (sv > 0) stageStars[k] = sv;
+  }
+
+  const stRaw = (r.stats && typeof r.stats === 'object' ? r.stats : {}) as Record<string, unknown>;
   const ml = (r.metaLevels && typeof r.metaLevels === 'object' ? r.metaLevels : {}) as Record<string, unknown>;
   return {
     gold: num(r.gold),
@@ -864,11 +2336,39 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
     unlockedOutfits: unlockedOutfits as OutfitId[],
     selectedWeapon,
     selectedOutfit,
+    weaponLevels,
+    unlockedAuras: unlockedAuras as AuraId[],
+    selectedAura,
+    unlockedStarPowers,
+    selectedStarPowers,
+    dailyBounties,
+    stageStars,
+    chips,
+    equippedChipIds,
+    claimedAchievements,
+    loadoutPresets,
+    bestStage: Math.min(TOTAL_STAGE_FLOORS, num(r.bestStage, TOTAL_STAGE_FLOORS)),
+    stats: {
+      totalKills: num(stRaw.totalKills),
+      bossesKilled: num(stRaw.bossesKilled),
+      stagesCleared: num(stRaw.stagesCleared),
+      campaignsWon: num(stRaw.campaignsWon),
+      coopRevives: num(stRaw.coopRevives),
+      evolutionsUnlocked: num(stRaw.evolutionsUnlocked),
+      totalGoldEarned: num(stRaw.totalGoldEarned),
+      weaponsMaxed: num(stRaw.weaponsMaxed),
+      perfectDodges: num(stRaw.perfectDodges),
+      bestCombo: num(stRaw.bestCombo),
+    },
     metaLevels: {
-      attack: Math.min(5, num(ml.attack, 5)),
-      armor: Math.min(5, num(ml.armor, 5)),
-      agility: Math.min(5, num(ml.agility, 5)),
-      greed: Math.min(5, num(ml.greed, 5)),
+      attack: Math.min(10, num(ml.attack, 10)),
+      armor: Math.min(10, num(ml.armor, 10)),
+      agility: Math.min(10, num(ml.agility, 10)),
+      greed: Math.min(10, num(ml.greed, 10)),
+      crit_dmg: Math.min(10, num(ml.crit_dmg, 10)),
+      ult_charge: Math.min(10, num(ml.ult_charge, 10)),
+      gadget_cd: Math.min(10, num(ml.gadget_cd, 10)),
+      medic: Math.min(10, num(ml.medic, 10)),
     },
     bestTimeSec: num(r.bestTimeSec, 86400),
     bestKills: num(r.bestKills),
@@ -876,7 +2376,10 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
   };
 }
 
-export function rollThreeSkills(current: Partial<Record<RunSkillId, number>>): RunSkillSpec[] {
+export function rollThreeSkills(
+  current: Partial<Record<RunSkillId, number>>,
+  banished?: ReadonlySet<RunSkillId>,
+): RunSkillSpec[] {
   // 1. Check if any Super-Weapon Evolution is ready (Gadget Lv.5 + Paired Passive >= 1)
   const readyEvos = RUN_SKILLS.filter((s) => {
     if (!s.isEvolution || !s.requires) return false;
@@ -885,8 +2388,10 @@ export function rollThreeSkills(current: Partial<Record<RunSkillId, number>>): R
     return (current[reqGadget] ?? 0) >= RUN_SKILL_MAP[reqGadget].maxLevel && (current[reqPassive] ?? 0) >= 1;
   });
 
-  // 2. Normal skill pool (exclude evolutions)
-  const pool = RUN_SKILLS.filter((s) => !s.isEvolution && (current[s.id] ?? 0) < s.maxLevel);
+  // 2. Normal skill pool (exclude evolutions & banished skills)
+  const pool = RUN_SKILLS.filter(
+    (s) => !s.isEvolution && !banished?.has(s.id) && (current[s.id] ?? 0) < s.maxLevel,
+  );
   const copy = [...pool];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -948,6 +2453,9 @@ export type ZombieGraphicsSettings = {
   screenShake: boolean;
   damageNumbers: boolean;
   bgmEnabled: boolean;
+  hapticsEnabled: boolean;
+  aimPriority: AimPriority;
+  joystickMode: JoystickMode;
 };
 
 const SETTINGS_KEY = 'anton-zombie-survivor-settings-v2';
@@ -962,6 +2470,9 @@ export function presetToSettings(
     screenShake: prev?.screenShake ?? true,
     damageNumbers: prev?.damageNumbers ?? true,
     bgmEnabled: prev?.bgmEnabled ?? true,
+    hapticsEnabled: prev?.hapticsEnabled ?? true,
+    aimPriority: prev?.aimPriority ?? ('nearest' as AimPriority),
+    joystickMode: prev?.joystickMode ?? ('dynamic' as JoystickMode),
   };
   if (preset === 'low') {
     return { ...base, preset, shadows: 'off', renderScale: 0.85, vfxDensity: 'low' };
@@ -989,6 +2500,9 @@ export function loadZombieSettings(): ZombieGraphicsSettings {
         screenShake: typeof parsed.screenShake === 'boolean' ? parsed.screenShake : true,
         damageNumbers: typeof parsed.damageNumbers === 'boolean' ? parsed.damageNumbers : true,
         bgmEnabled: typeof parsed.bgmEnabled === 'boolean' ? parsed.bgmEnabled : true,
+        hapticsEnabled: typeof parsed.hapticsEnabled === 'boolean' ? parsed.hapticsEnabled : true,
+        aimPriority: parsed.aimPriority === 'nearest' || parsed.aimPriority === 'boss' || parsed.aimPriority === 'manual' ? parsed.aimPriority : 'nearest',
+        joystickMode: parsed.joystickMode === 'fixed' ? 'fixed' : 'dynamic',
       };
     }
     // Migrate non-mood preferences from v1 while adopting the new 'night' default lighting mood
@@ -1004,6 +2518,9 @@ export function loadZombieSettings(): ZombieGraphicsSettings {
         screenShake: typeof parsed.screenShake === 'boolean' ? parsed.screenShake : true,
         damageNumbers: typeof parsed.damageNumbers === 'boolean' ? parsed.damageNumbers : true,
         bgmEnabled: typeof parsed.bgmEnabled === 'boolean' ? parsed.bgmEnabled : true,
+        hapticsEnabled: true,
+        aimPriority: 'nearest',
+        joystickMode: 'dynamic',
       };
     }
     return presetToSettings('high');

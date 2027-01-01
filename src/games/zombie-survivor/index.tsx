@@ -12,7 +12,6 @@ import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import MusicNoteRoundedIcon from '@mui/icons-material/MusicNoteRounded';
 import MusicOffRoundedIcon from '@mui/icons-material/MusicOffRounded';
-import PauseRoundedIcon from '@mui/icons-material/PauseRounded';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded';
 import ShieldRoundedIcon from '@mui/icons-material/ShieldRounded';
@@ -31,7 +30,7 @@ import { Link, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
 import { useSession } from '../../hooks/usePermission';
 import { useI18n } from '../../i18n';
-import { useArcadeStore } from '../../store/arcade';
+import { loadArcadeForUser, useArcadeStore } from '../../store/arcade';
 import { playArcadeSound } from '../../utils/arcadeAudio';
 import {
   ArcadeRoomClient,
@@ -41,41 +40,118 @@ import {
 } from '../../utils/arcadeRoom';
 import { saveGuestMatch, shouldSubmitCloudMatch } from '../../utils/guestMatches';
 import {
+  ACHIEVEMENTS,
+  AURAS,
+  AURA_MAP,
+  BLACK_MARKET_ITEMS,
+  CHALLENGE_CONTRACTS,
+  CHIP_DRAW5_COST,
+  CHIP_DRAW_COST,
+  CHIP_RARITY_META,
+  CHIP_STAT_META,
+  COOP_PINS,
   DIFFICULTIES,
   DIFFICULTY_MAP,
+  MAX_WEAPON_LEVEL,
   META_UPGRADES,
   OUTFITS,
   OUTFIT_MAP,
+  PRE_RUN_SUPPLIES,
+  PRE_RUN_SUPPLY_MAP,
   RUN_SKILL_MAP,
+  STAR_POWER_MAP,
+  TOTAL_STAGE_FLOORS,
   WEAPONS,
   WEAPON_MAP,
+  computeContractGoldMult,
+  computeEquippedChipBonuses,
+  formatStageCode,
+  generateDailyBounties,
+  getBlackMarketItemCost,
+  getMetaUpgradeCost,
+  getSkillEvolutionHint,
+  getSkillShortSummary,
+  getTodayDateKey,
+  getWeaponUpgradeCost,
   loadZombieCheckpoint,
   loadZombieDifficulty,
+  loadZombieGameMode,
   loadZombieSettings,
   presetToSettings,
+  rollRandomChip,
   saveZombieCheckpoint,
   saveZombieDifficulty,
+  saveZombieGameMode,
   saveZombieSettings,
+  stageIndexToCoord,
+  triggerHaptic,
+  type AimPriority,
+  type AuraId,
+  type BlackMarketItemId,
+  type ChipRarity,
+  type ContractId,
   type DifficultyId,
+  type GameModeId,
   type LightingMood,
+  type LoadoutPreset,
   type MetaUpgradeId,
   type OutfitId,
+  type PreRunSupplyId,
   type QualityPreset,
   type RunSkillId,
   type RunSkillSpec,
   type ShadowQuality,
+  type StarPowerId,
+  type TacticalChip,
   type VfxDensity,
   type WeaponId,
   type ZombieGraphicsSettings,
   type ZombieRunCheckpoint,
 } from './data/config';
-import { stopZombieBgm, syncZombieBgm, unlockZombieBgm } from './engine/AudioSynth';
+import {
+  BRAWL_CYAN,
+  BRAWL_CYAN_LIP,
+  BRAWL_GREEN_LIP,
+  BRAWL_HUD_BG,
+  BRAWL_INK,
+  BRAWL_MAGENTA_LIP,
+  BRAWL_PANEL_BG,
+  BRAWL_TEXT_OUTLINE,
+  BRAWL_TEXT_OUTLINE_SM,
+  BRAWL_YELLOW,
+  BRAWL_YELLOW_LIP,
+  BrawlCelebrationOverlay,
+  BrawlGachaRevealModal,
+  brawlBtnSx,
+  type BrawlCelebrationEvent,
+  type GachaRevealState,
+} from './components/BrawlEffects';
+import { CodexAndBountiesPanel } from './components/CodexAndBountiesPanel';
+import { DebriefDpsPanel } from './components/DebriefDpsPanel';
+import {
+  BlackMarketSvgIcon,
+  ChipStatSvgIcon,
+  CoopPinSvgIcon,
+  SkillSvgIcon,
+  WeaponSvgIcon,
+} from './components/GameIcons';
+import { LeaderboardPanel } from './components/LeaderboardPanel';
+import { LoadoutPresetsBar } from './components/LoadoutPresetsBar';
+import { StarPowerSelector } from './components/StarPowerSelector';
+import {
+  playBrawlUiPop,
+  playUpgradeFanfare,
+  stopZombieBgm,
+  syncZombieBgm,
+  unlockZombieBgm,
+} from './engine/AudioSynth';
 import {
   ZombieGameEngine3D,
   type CoopConfig,
   type CoopLobbyPeer,
   type CoopNetPacket,
   type CoopSquadMemberHud,
+  type DamageSourceId,
   type HudSnapshot,
 } from './engine/GameEngine';
 
@@ -98,17 +174,31 @@ function readDiff(raw: unknown): DifficultyId {
   return raw === 'normal' || raw === 'hard' || raw === 'nightmare' ? raw : 'normal';
 }
 
-type Phase = 'hangar' | 'playing' | 'paused' | 'gameover';
-type LobbyPanel = null | 'weapons' | 'outfits' | 'upgrades' | 'coop';
+function readAura(raw: unknown): AuraId {
+  return typeof raw === 'string' && raw in AURA_MAP ? (raw as AuraId) : 'none';
+}
 
-// Authentic flat gunmetal game surfaces (zero neon blur or SaaS gradients)
-const PANEL_BG = 'rgba(18, 21, 27, 0.94)';
-const SURFACE_BG = 'rgba(26, 30, 38, 0.92)';
-const HUD_BG = 'rgba(16, 19, 24, 0.82)';
-const BORDER_SUBTLE = '1px solid rgba(255, 255, 255, 0.12)';
-const BORDER_ACTIVE = '1px solid #E5A93C';
-const ACCENT = '#E5A93C';
-const ACCENT_DARK = '#111318';
+function readMode(raw: unknown): GameModeId {
+  return raw === 'stage' ? 'stage' : 'endless';
+}
+
+function readContracts(raw: unknown): ContractId[] {
+  if (!Array.isArray(raw)) return [];
+  const valid = new Set<string>(CHALLENGE_CONTRACTS.map((c) => c.id));
+  return raw.filter((c): c is ContractId => typeof c === 'string' && valid.has(c));
+}
+
+type Phase = 'hangar' | 'playing' | 'paused' | 'gameover';
+type LobbyPanel = null | 'weapons' | 'outfits' | 'upgrades' | 'chips' | 'prep' | 'coop';
+
+// Authentic Brawl Stars mobile game surfaces (solid cobalt colors safe for MUI bgcolor, plus gradients via BRAWL_PANEL_BG!)
+const PANEL_BG = '#15254C';
+const SURFACE_BG = '#1C3163';
+const HUD_BG = BRAWL_HUD_BG;
+const BORDER_SUBTLE = `2.5px solid ${BRAWL_INK}`;
+const BORDER_ACTIVE = `2.5px solid ${BRAWL_YELLOW}`;
+const ACCENT = BRAWL_YELLOW;
+const ACCENT_DARK = BRAWL_INK;
 
 const INITIAL_HUD: HudSnapshot = {
   hp: 100,
@@ -143,6 +233,34 @@ const INITIAL_HUD: HudSnapshot = {
   spectatingWeapon: null,
   squad: [],
   skills: {},
+  gameMode: 'endless',
+  stageIndex: 1,
+  stageCode: '1-1',
+  stageChapterName: '霓虹废都',
+  stagePhase: 'combat',
+  stageRemaining: 0,
+  stageTotal: 0,
+  portalReady: false,
+  portalInCount: 0,
+  portalNeeded: 1,
+  portalCountdown: 0,
+  revivesLeft: 0,
+  rerollCost: 80,
+  banishesLeft: 3,
+  blackMarketCounts: {},
+  blackMarketCds: {},
+  contracts: [],
+  contractGoldMult: 1,
+  comboCount: 0,
+  comboTimer: 0,
+  comboMaxTimer: 4.6,
+  perfectDodgeActive: false,
+  aimPriority: 'nearest',
+  shrineActive: false,
+  shrineLabel: '',
+  shrineProgress: 0,
+  activeStarPower: null,
+  starPowerBuffTimer: 0,
 };
 
 export default function ZombieSurvivorGame() {
@@ -162,6 +280,21 @@ export default function ZombieSurvivorGame() {
   const [phase, setPhase] = useState<Phase>('hangar');
   const [activePanel, setActivePanel] = useState<LobbyPanel>(null);
   const [difficulty, setDifficulty] = useState<DifficultyId>(() => loadZombieDifficulty());
+  const [gameMode, setGameMode] = useState<GameModeId>(() => loadZombieGameMode());
+  const [selectedSupplies, setSelectedSupplies] = useState<PreRunSupplyId[]>([]);
+  const [selectedContracts, setSelectedContracts] = useState<ContractId[]>([]);
+  const [outfitsSubTab, setOutfitsSubTab] = useState<'suits' | 'auras'>('suits');
+  const [prepSubTab, setPrepSubTab] = useState<'codex' | 'leaderboard' | 'supplies' | 'contracts' | 'achievements'>('codex');
+  const [blackMarketOpen, setBlackMarketOpen] = useState(false);
+  const [summaryAnimPct, setSummaryAnimPct] = useState(1);
+  const [chipBanner, setChipBanner] = useState<string | null>(null);
+  const [celebration, setCelebration] = useState<BrawlCelebrationEvent | null>(null);
+  const [gachaReveal, setGachaReveal] = useState<GachaRevealState | null>(null);
+  const [goldDelta, setGoldDelta] = useState<{ id: number; delta: number } | null>(null);
+  const fxSeqRef = useRef(1);
+  const celebTimerRef = useRef<number | null>(null);
+  const goldTimerRef = useRef<number | null>(null);
+  const prevPortalReadyRef = useRef(false);
   const [checkpoint, setCheckpoint] = useState<ZombieRunCheckpoint | null>(() => loadZombieCheckpoint());
   const [settings, setSettings] = useState<ZombieGraphicsSettings>(() => loadZombieSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -172,6 +305,7 @@ export default function ZombieSurvivorGame() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [levelChoices, setLevelChoices] = useState<RunSkillSpec[]>([]);
   const [skillBarCollapsed, setSkillBarCollapsed] = useState(false);
+  const [skillDetailOpen, setSkillDetailOpen] = useState(false);
   const [runSummary, setRunSummary] = useState<{
     elapsedSec: number;
     kills: number;
@@ -182,6 +316,15 @@ export default function ZombieSurvivorGame() {
     isCoop: boolean;
     squad: CoopSquadMemberHud[];
     isNewBest: boolean;
+    gameMode: GameModeId;
+    victory: boolean;
+    stageCleared: number;
+    contracts: ContractId[];
+    damageBreakdown: Partial<Record<DamageSourceId, number>>;
+    perfectDodges: number;
+    bestCombo: number;
+    ultsUsed: number;
+    stageStarsEarned: number;
   } | null>(null);
 
   // Co-op Room State
@@ -216,8 +359,12 @@ export default function ZombieSurvivorGame() {
   const hudRef = useRef<HudSnapshot>(hud);
   const settingsRef = useRef<ZombieGraphicsSettings>(settings);
   const difficultyRef = useRef<DifficultyId>(difficulty);
+  const gameModeRef = useRef<GameModeId>(gameMode);
+  const selectedSuppliesRef = useRef<PreRunSupplyId[]>(selectedSupplies);
+  const selectedContractsRef = useRef<ContractId[]>(selectedContracts);
   const effectiveNameRef = useRef(effectiveName);
   const recordZombieRunRef = useRef(recordZombieRun);
+  const saveZombieProgressRef = useRef(saveZombieProgress);
   const archiveCoopMatchRef = useRef<
     (payload: {
       elapsedSec: number;
@@ -233,14 +380,20 @@ export default function ZombieSurvivorGame() {
   const joystickPtrIdRef = useRef<number>(-1);
   const lobbyDragPtrIdRef = useRef<number>(-1);
   const lobbyLastXRef = useRef<number>(0);
+  const lobbyDownPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lobbyMovedRef = useRef<boolean>(false);
 
   roomRef.current = room;
   phaseRef.current = phase;
   hudRef.current = hud;
   settingsRef.current = settings;
   difficultyRef.current = difficulty;
+  gameModeRef.current = gameMode;
+  selectedSuppliesRef.current = selectedSupplies;
+  selectedContractsRef.current = selectedContracts;
   effectiveNameRef.current = effectiveName;
   recordZombieRunRef.current = recordZombieRun;
+  saveZombieProgressRef.current = saveZombieProgress;
 
   useEffect(() => {
     markPlayed('zombie-survivor');
@@ -273,6 +426,8 @@ export default function ZombieSurvivorGame() {
         meta: {
           outfit: progress.selectedOutfit,
           weapon: progress.selectedWeapon,
+          aura: progress.selectedAura,
+          weaponLevel: progress.weaponLevels[progress.selectedWeapon] ?? 0,
         },
       });
     }
@@ -293,6 +448,8 @@ export default function ZombieSurvivorGame() {
         name: p.name,
         outfit: readOutfit(p.meta.outfit),
         weapon: readWeapon(p.meta.weapon),
+        aura: readAura(p.meta.aura),
+        weaponLevel: typeof p.meta.weaponLevel === 'number' ? p.meta.weaponLevel : 0,
         ready: p.ready,
       }));
     engineRef.current.setCoopLobbyPeers(peers);
@@ -371,12 +528,53 @@ export default function ZombieSurvivorGame() {
         onGameOver: (payload) => {
           const totalGold = payload.goldEarned + payload.bonusGold;
           const diffSpec = DIFFICULTY_MAP[payload.difficulty];
-          const tag = `${diffSpec.nameZh}${payload.isCoop ? '联机' : ''}`;
+          const modeTag = payload.gameMode === 'stage' ? (payload.victory ? '闯关通关' : '闯关') : '';
+          const tag = `${diffSpec.nameZh}${modeTag}${payload.isCoop ? '联机' : ''}`;
           const isNewBest = !runLoggedRef.current
             ? recordZombieRunRef.current(payload.elapsedSec, payload.kills, payload.wave, totalGold, tag)
             : false;
-          if (!runLoggedRef.current && payload.isCoop) {
-            archiveCoopMatchRef.current(payload);
+          if (!runLoggedRef.current) {
+            // Persist lifetime stats, daily bounties progress, stage 3-star ratings & bestStage!
+            const latest = useArcadeStore.getState().zombieProgress;
+            const todayKey = getTodayDateKey();
+            const curBounties =
+              latest.dailyBounties?.dateKey === todayKey ? latest.dailyBounties : generateDailyBounties(todayKey);
+            const updatedItems = curBounties.items.map((item) => {
+              let add = 0;
+              if (item.kind === 'kills') add = payload.kills;
+              else if (item.kind === 'bosses') add = payload.bossesKilled;
+              else if (item.kind === 'dodges') add = payload.perfectDodges;
+              else if (item.kind === 'stages') add = payload.stageCleared;
+              else if (item.kind === 'ult') add = payload.ultsUsed;
+              const nextProg = item.kind === 'combo' ? Math.max(item.progress, payload.bestCombo) : item.progress + add;
+              return { ...item, progress: nextProg };
+            });
+            const nextStageStars = { ...(latest.stageStars ?? {}) };
+            if (payload.gameMode === 'stage' && payload.stageStarsEarned > 0) {
+              const starKey = payload.victory ? 'campaign' : `ch${stageIndexToCoord(Math.max(1, payload.stageCleared)).chapter}`;
+              nextStageStars[starKey] = Math.max(nextStageStars[starKey] ?? 0, payload.stageStarsEarned);
+            }
+            saveZombieProgressRef.current({
+              ...latest,
+              bestStage: Math.max(latest.bestStage, payload.stageCleared),
+              dailyBounties: { dateKey: todayKey, items: updatedItems },
+              stageStars: nextStageStars,
+              stats: {
+                ...latest.stats,
+                totalKills: latest.stats.totalKills + payload.kills,
+                bossesKilled: latest.stats.bossesKilled + payload.bossesKilled,
+                stagesCleared: latest.stats.stagesCleared + payload.stageCleared,
+                campaignsWon: latest.stats.campaignsWon + (payload.victory ? 1 : 0),
+                coopRevives: latest.stats.coopRevives + payload.coopRevives,
+                evolutionsUnlocked: latest.stats.evolutionsUnlocked + payload.evolutionsUnlocked,
+                totalGoldEarned: latest.stats.totalGoldEarned + totalGold,
+                perfectDodges: (latest.stats.perfectDodges ?? 0) + payload.perfectDodges,
+                bestCombo: Math.max(latest.stats.bestCombo ?? 0, payload.bestCombo),
+              },
+            });
+            if (payload.isCoop) {
+              archiveCoopMatchRef.current(payload);
+            }
           }
           runLoggedRef.current = true;
           if (!payload.isCoop) {
@@ -385,6 +583,7 @@ export default function ZombieSurvivorGame() {
           }
           setLevelChoices([]);
           setSkillBarCollapsed(false);
+          setBlackMarketOpen(false);
           setRunSummary({ ...payload, isNewBest });
           setPhase('gameover');
         },
@@ -410,20 +609,54 @@ export default function ZombieSurvivorGame() {
     };
   }, []);
 
-  // Launch run (Solo or Co-op!)
+  // Launch run (Solo or Co-op, Endless or Stage Campaign!)
   const launchCombat = useCallback(
-    (opts: { checkpoint?: ZombieRunCheckpoint | null; difficulty: DifficultyId; coop?: CoopConfig | null }) => {
+    (opts: {
+      checkpoint?: ZombieRunCheckpoint | null;
+      difficulty: DifficultyId;
+      coop?: CoopConfig | null;
+      gameMode?: GameModeId;
+      contracts?: ContractId[];
+    }) => {
       const engine = engineRef.current;
       if (!engine) return;
+      const runMode = opts.checkpoint?.gameMode ?? opts.gameMode ?? gameModeRef.current;
+      const runContracts = opts.checkpoint?.contracts ?? opts.contracts ?? selectedContractsRef.current;
+
+      // Deduct affordable pre-run supplies once when starting a fresh run
+      let appliedSupplies: PreRunSupplyId[] = [];
+      let latestProg = useArcadeStore.getState().zombieProgress;
+      if (!opts.checkpoint && selectedSuppliesRef.current.length > 0) {
+        let budget = latestProg.gold;
+        let spent = 0;
+        for (const sid of selectedSuppliesRef.current) {
+          const c = PRE_RUN_SUPPLY_MAP[sid]?.cost ?? 0;
+          if (budget >= c) {
+            budget -= c;
+            spent += c;
+            appliedSupplies.push(sid);
+          }
+        }
+        if (spent > 0) {
+          latestProg = { ...latestProg, gold: latestProg.gold - spent };
+          saveZombieProgressRef.current(latestProg);
+        }
+      }
+
       runLoggedRef.current = false;
       runStartedAtRef.current = new Date().toISOString();
       setRunSummary(null);
       setLevelChoices([]);
       setSkillBarCollapsed(false);
+      setBlackMarketOpen(false);
       setSettingsOpen(false);
       setActivePanel(null);
-      engine.setMeta(useArcadeStore.getState().zombieProgress);
-      engine.startRun(opts.checkpoint ?? null, opts.difficulty, opts.coop ?? null);
+      engine.setMeta(latestProg);
+      engine.startRun(opts.checkpoint ?? null, opts.difficulty, opts.coop ?? null, {
+        gameMode: runMode,
+        supplies: appliedSupplies,
+        contracts: runContracts,
+      });
       setPhase('playing');
       playArcadeSound('click');
     },
@@ -448,6 +681,8 @@ export default function ZombieSurvivorGame() {
           };
           setRoom(nextRoom);
           setDifficulty(readDiff(msg.meta.difficulty));
+          setGameMode(readMode(msg.meta.gameMode));
+          if (Array.isArray(msg.meta.contracts)) setSelectedContracts(readContracts(msg.meta.contracts));
           setSearchParams({ room: msg.code }, { replace: true });
           return;
         }
@@ -468,6 +703,8 @@ export default function ZombieSurvivorGame() {
             return updated;
           });
           setDifficulty(readDiff(msg.meta.difficulty));
+          setGameMode(readMode(msg.meta.gameMode));
+          if (Array.isArray(msg.meta.contracts)) setSelectedContracts(readContracts(msg.meta.contracts));
           return;
         }
         if (msg.type === 'left') {
@@ -487,22 +724,35 @@ export default function ZombieSurvivorGame() {
           return;
         }
         if (msg.type === 'broadcast') {
-          const p = msg.payload as { t?: string; difficulty?: DifficultyId } | null;
+          const p = msg.payload as {
+            t?: string;
+            difficulty?: DifficultyId;
+            gameMode?: GameModeId;
+            contracts?: ContractId[];
+          } | null;
           if (p && p.t === 'coop_start') {
             const cur = roomRef.current;
             if (!cur) return;
             const runDiff = readDiff(p.difficulty ?? cur.meta.difficulty);
+            const runMode = readMode(p.gameMode ?? cur.meta.gameMode);
+            const runContracts = readContracts(p.contracts ?? cur.meta.contracts);
             setDifficulty(runDiff);
+            setGameMode(runMode);
+            setSelectedContracts(runContracts);
             const coopPeers: CoopLobbyPeer[] = cur.players.map((pl) => ({
               id: pl.id,
               slot: pl.slot,
               name: pl.name,
               outfit: readOutfit(pl.meta.outfit),
               weapon: readWeapon(pl.meta.weapon),
+              aura: readAura(pl.meta.aura),
+              weaponLevel: typeof pl.meta.weaponLevel === 'number' ? pl.meta.weaponLevel : 0,
               ready: pl.ready,
             }));
             launchCombat({
               difficulty: runDiff,
+              gameMode: runMode,
+              contracts: runContracts,
               coop: {
                 selfId: cur.selfId,
                 selfName: effectiveNameRef.current,
@@ -566,10 +816,12 @@ export default function ZombieSurvivorGame() {
         type: 'create',
         game: 'zombie-survivor',
         name: effectiveName,
-        meta: { difficulty },
+        meta: { difficulty, gameMode, contracts: selectedContracts },
         playerMeta: {
           outfit: progress.selectedOutfit,
           weapon: progress.selectedWeapon,
+          aura: progress.selectedAura,
+          weaponLevel: progress.weaponLevels[progress.selectedWeapon] ?? 0,
           ...(sessionUser?.username ? { username: sessionUser.username } : {}),
           ...(sessionUser?.avatarConfig ? { avatarConfig: sessionUser.avatarConfig } : {}),
         },
@@ -601,6 +853,8 @@ export default function ZombieSurvivorGame() {
         playerMeta: {
           outfit: progress.selectedOutfit,
           weapon: progress.selectedWeapon,
+          aura: progress.selectedAura,
+          weaponLevel: progress.weaponLevels[progress.selectedWeapon] ?? 0,
           ...(sessionUser?.username ? { username: sessionUser.username } : {}),
           ...(sessionUser?.avatarConfig ? { avatarConfig: sessionUser.avatarConfig } : {}),
         },
@@ -628,7 +882,7 @@ export default function ZombieSurvivorGame() {
     if (!room || room.hostId !== room.selfId) return;
     roomClientRef.current?.sendFast({
       type: 'broadcast',
-      payload: { t: 'coop_start', difficulty },
+      payload: { t: 'coop_start', difficulty, gameMode, contracts: selectedContracts },
     });
   };
 
@@ -649,8 +903,35 @@ export default function ZombieSurvivorGame() {
     setDifficulty(next);
     saveZombieDifficulty(next);
     if (room && room.hostId === room.selfId) {
-      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty: next } });
+      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty: next, gameMode, contracts: selectedContracts } });
     }
+    playArcadeSound('click');
+  };
+
+  const handleSelectGameMode = (next: GameModeId) => {
+    if (room && room.hostId !== room.selfId) return;
+    setGameMode(next);
+    saveZombieGameMode(next);
+    if (room && room.hostId === room.selfId) {
+      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty, gameMode: next, contracts: selectedContracts } });
+    }
+    playArcadeSound('click');
+  };
+
+  const handleToggleContract = (id: ContractId) => {
+    if (room && room.hostId !== room.selfId) return;
+    const next = selectedContracts.includes(id)
+      ? selectedContracts.filter((c) => c !== id)
+      : [...selectedContracts, id];
+    setSelectedContracts(next);
+    if (room && room.hostId === room.selfId) {
+      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty, gameMode, contracts: next } });
+    }
+    playArcadeSound('click');
+  };
+
+  const handleToggleSupply = (id: PreRunSupplyId) => {
+    setSelectedSupplies((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
     playArcadeSound('click');
   };
 
@@ -681,11 +962,59 @@ export default function ZombieSurvivorGame() {
     playArcadeSound('click');
   }, []);
 
-  const chooseSkill = useCallback((skillId: RunSkillId) => {
-    setLevelChoices([]);
-    setSkillBarCollapsed(false);
-    engineRef.current?.applySkillChoice(skillId);
+  const triggerCelebration = useCallback((title: string, subtitle?: string, color = BRAWL_YELLOW, major = false) => {
+    const id = ++fxSeqRef.current;
+    setCelebration({ id, title, subtitle, color, major });
+    if (celebTimerRef.current !== null) window.clearTimeout(celebTimerRef.current);
+    celebTimerRef.current = window.setTimeout(() => {
+      setCelebration((cur) => (cur?.id === id ? null : cur));
+    }, 1500);
   }, []);
+
+  const flashGoldDelta = useCallback((delta: number) => {
+    if (!delta) return;
+    const id = ++fxSeqRef.current;
+    setGoldDelta({ id, delta });
+    if (goldTimerRef.current !== null) window.clearTimeout(goldTimerRef.current);
+    goldTimerRef.current = window.setTimeout(() => {
+      setGoldDelta((cur) => (cur?.id === id ? null : cur));
+    }, 1150);
+  }, []);
+
+  // Celebrate when a Stage Mode floor clears and the 3D Warp Portal activates!
+  useEffect(() => {
+    if (phase === 'playing' && hud.gameMode === 'stage' && hud.portalReady && !prevPortalReadyRef.current) {
+      triggerCelebration(
+        isEn ? `STAGE ${hud.stageCode} CLEAR!` : `第 ${hud.stageCode} 关清空！`,
+        isEn ? 'Enter the center portal for the next floor!' : '中央 3D 传送门已开启 · 进门挑战下一层！',
+        '#38BDF8',
+        true,
+      );
+    }
+    prevPortalReadyRef.current = Boolean(phase === 'playing' && hud.portalReady);
+  }, [phase, hud.gameMode, hud.portalReady, hud.stageCode, isEn, triggerCelebration]);
+
+  const chooseSkill = useCallback(
+    (skillId: RunSkillId) => {
+      const sk = RUN_SKILL_MAP[skillId];
+      setLevelChoices([]);
+      setSkillBarCollapsed(false);
+      setSkillDetailOpen(false);
+      engineRef.current?.applySkillChoice(skillId);
+      if (sk?.isEvolution) {
+        triggerCelebration(
+          isEn ? `EVOLUTION: ${sk.nameEn}!` : `超武觉醒 · ${sk.nameZh}！`,
+          isEn ? 'Ultimate Super-Weapon Activated' : '毁灭级超武形态已激活！',
+          '#FFD028',
+          true,
+        );
+        playUpgradeFanfare(true);
+      } else {
+        playBrawlUiPop(1.2);
+      }
+    },
+    [isEn, triggerCelebration],
+  );
 
   const saveAndPause = useCallback(() => {
     const engine = engineRef.current;
@@ -903,6 +1232,38 @@ export default function ZombieSurvivorGame() {
     playArcadeSound('click');
   };
 
+  // Auto-pause solo run when tab/app goes to background & quietly refresh cloud save when returning to lobby!
+  useEffect(() => {
+    const onVis = () => {
+      if (document.hidden) {
+        if (phaseRef.current === 'playing' && !roomRef.current) {
+          engineRef.current?.setPaused(true);
+          setPhase('paused');
+        }
+      } else if (phaseRef.current === 'hangar' && sessionUser?.id) {
+        void loadArcadeForUser(sessionUser.id);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [sessionUser?.id]);
+
+  // Smooth 0.65s rolling count-up animation when Game Over / Victory debrief opens!
+  useEffect(() => {
+    if (phase !== 'gameover' || !runSummary) return;
+    setSummaryAnimPct(0);
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / 650);
+      const ease = 1 - Math.pow(1 - p, 3);
+      setSummaryAnimPct(ease);
+      if (p < 1) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [phase, runSummary]);
+
   const toCanvasXY = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -916,15 +1277,36 @@ export default function ZombieSurvivorGame() {
       e.currentTarget.setPointerCapture(e.pointerId);
       lobbyDragPtrIdRef.current = e.pointerId;
       lobbyLastXRef.current = e.clientX;
+      lobbyDownPosRef.current = { x: e.clientX, y: e.clientY };
+      lobbyMovedRef.current = false;
       return;
     }
     if (phaseRef.current === 'playing') {
       // Multi-touch safety: never let a 2nd finger hijack or reset an active movement thumb!
       if (joystickPtrIdRef.current !== -1) return;
+      const rect = e.currentTarget.getBoundingClientRect();
       const { x, y } = toCanvasXY(e);
       e.currentTarget.setPointerCapture(e.pointerId);
       joystickPtrIdRef.current = e.pointerId;
-      engine.joystick = { active: true, ox: x, oy: y, cx: x, cy: y, dx: 0, dy: 0 };
+      if (settingsRef.current.joystickMode === 'fixed') {
+        const ox = Math.min(82, rect.width * 0.18);
+        const oy = rect.height - 134;
+        const vx = x - ox;
+        const vy = y - oy;
+        const dist = Math.hypot(vx, vy);
+        const clamped = Math.min(dist, 44);
+        engine.joystick = {
+          active: true,
+          ox,
+          oy,
+          cx: dist > 4 ? ox + (vx / dist) * clamped : ox,
+          cy: dist > 4 ? oy + (vy / dist) * clamped : oy,
+          dx: dist > 4 ? vx / dist : 0,
+          dy: dist > 4 ? vy / dist : 0,
+        };
+      } else {
+        engine.joystick = { active: true, ox: x, oy: y, cx: x, cy: y, dx: 0, dy: 0 };
+      }
     }
   };
 
@@ -934,8 +1316,14 @@ export default function ZombieSurvivorGame() {
     if (lobbyDragPtrIdRef.current === e.pointerId) {
       const dx = e.clientX - lobbyLastXRef.current;
       lobbyLastXRef.current = e.clientX;
+      if (Math.hypot(e.clientX - lobbyDownPosRef.current.x, e.clientY - lobbyDownPosRef.current.y) > 7) {
+        lobbyMovedRef.current = true;
+      }
       engine.dragLobbyRotate(dx);
       return;
+    }
+    if (phaseRef.current === 'playing' && settingsRef.current.aimPriority === 'manual' && e.pointerType === 'mouse') {
+      engine.setManualAimScreen(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
     }
     if (joystickPtrIdRef.current === e.pointerId && engine.joystick.active) {
       const { x, y } = toCanvasXY(e);
@@ -961,6 +1349,9 @@ export default function ZombieSurvivorGame() {
   const onCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (lobbyDragPtrIdRef.current === e.pointerId) {
       lobbyDragPtrIdRef.current = -1;
+      if (!lobbyMovedRef.current && !activePanel) {
+        engineRef.current?.triggerLobbyEmote();
+      }
       engineRef.current?.resumeLobbySpin();
     }
     if (joystickPtrIdRef.current === e.pointerId) {
@@ -977,7 +1368,7 @@ export default function ZombieSurvivorGame() {
     const spec = WEAPON_MAP[id];
     if (progress.unlockedWeapons.includes(id)) {
       saveZombieProgress({ ...progress, selectedWeapon: id });
-      playArcadeSound('click');
+      playBrawlUiPop(1.1);
       return;
     }
     if (progress.gold < spec.cost) return;
@@ -987,14 +1378,52 @@ export default function ZombieSurvivorGame() {
       unlockedWeapons: [...progress.unlockedWeapons, id],
       selectedWeapon: id,
     });
-    playArcadeSound('merge', 4);
+    flashGoldDelta(-spec.cost);
+    playUpgradeFanfare(true);
+    triggerCelebration(
+      isEn ? `NEW WEAPON: ${spec.nameEn}!` : `解锁新武器 · ${spec.nameZh}！`,
+      isEn ? spec.tagEn : spec.tagZh,
+      spec.color,
+      true,
+    );
+  };
+
+  const handleWeaponUpgrade = (id: WeaponId) => {
+    const spec = WEAPON_MAP[id];
+    if (!progress.unlockedWeapons.includes(id)) return;
+    const curLv = progress.weaponLevels[id] ?? 0;
+    if (curLv >= MAX_WEAPON_LEVEL) return;
+    const cost = getWeaponUpgradeCost(spec, curLv);
+    if (progress.gold < cost) return;
+    const nextLv = curLv + 1;
+    const nextWeaponLevels = { ...progress.weaponLevels, [id]: nextLv };
+    const maxedCount = Object.values(nextWeaponLevels).filter((lv) => (lv ?? 0) >= MAX_WEAPON_LEVEL).length;
+    saveZombieProgress({
+      ...progress,
+      gold: progress.gold - cost,
+      weaponLevels: nextWeaponLevels,
+      stats: { ...progress.stats, weaponsMaxed: Math.max(progress.stats.weaponsMaxed, maxedCount) },
+    });
+    flashGoldDelta(-cost);
+    const isMajor = nextLv === 3 || nextLv >= MAX_WEAPON_LEVEL;
+    playUpgradeFanfare(isMajor);
+    triggerCelebration(
+      nextLv >= MAX_WEAPON_LEVEL
+        ? isEn ? `MASTERWORK GOLD · ${spec.nameEn}!` : `宗师镀金觉醒 · ${spec.nameZh}！`
+        : nextLv === 3
+          ? isEn ? `LV.3 MOD UNLOCKED!` : `Lv.3 专属特性改装解锁！`
+          : isEn ? `${spec.nameEn} LV.${nextLv}!` : `${spec.nameZh} 升星至 Lv.${nextLv}！`,
+      nextLv === 3 ? (isEn ? spec.modLv3En : spec.modLv3Zh) : isEn ? 'DMG +12% · Fire Rate +4%' : '伤害 +12% · 射速 +4%',
+      nextLv >= MAX_WEAPON_LEVEL ? '#FFD028' : nextLv === 3 ? '#4ADE80' : '#38BDF8',
+      isMajor,
+    );
   };
 
   const handleOutfitAction = (id: OutfitId) => {
     const spec = OUTFIT_MAP[id];
     if (progress.unlockedOutfits.includes(id)) {
       saveZombieProgress({ ...progress, selectedOutfit: id });
-      playArcadeSound('click');
+      playBrawlUiPop(1.1);
       return;
     }
     if (progress.gold < spec.cost) return;
@@ -1004,7 +1433,38 @@ export default function ZombieSurvivorGame() {
       unlockedOutfits: [...progress.unlockedOutfits, id],
       selectedOutfit: id,
     });
-    playArcadeSound('merge', 4);
+    flashGoldDelta(-spec.cost);
+    playUpgradeFanfare(true);
+    triggerCelebration(
+      isEn ? `NEW HERO: ${spec.nameEn}!` : `解锁英雄 · ${spec.nameZh}！`,
+      isEn ? `Super: ${spec.ultNameEn}` : `超级技能【${spec.ultNameZh}】`,
+      spec.ultColor,
+      true,
+    );
+  };
+
+  const handleAuraAction = (id: AuraId) => {
+    const spec = AURA_MAP[id];
+    if (progress.unlockedAuras.includes(id)) {
+      saveZombieProgress({ ...progress, selectedAura: id });
+      playBrawlUiPop(1.15);
+      return;
+    }
+    if (progress.gold < spec.cost) return;
+    saveZombieProgress({
+      ...progress,
+      gold: progress.gold - spec.cost,
+      unlockedAuras: [...progress.unlockedAuras, id],
+      selectedAura: id,
+    });
+    flashGoldDelta(-spec.cost);
+    playUpgradeFanfare(true);
+    triggerCelebration(
+      isEn ? `NEW AURA: ${spec.nameEn}!` : `解锁光环 · ${spec.nameZh}！`,
+      isEn ? spec.descEn : spec.descZh,
+      spec.color,
+      true,
+    );
   };
 
   const handleMetaUpgrade = (id: MetaUpgradeId) => {
@@ -1012,15 +1472,329 @@ export default function ZombieSurvivorGame() {
     if (!spec) return;
     const cur = progress.metaLevels[id] ?? 0;
     if (cur >= spec.maxLevel) return;
-    const cost = spec.baseCost + cur * spec.costStep;
+    const cost = getMetaUpgradeCost(spec, cur);
     if (progress.gold < cost) return;
+    const nextLv = cur + 1;
     saveZombieProgress({
       ...progress,
       gold: progress.gold - cost,
-      metaLevels: { ...progress.metaLevels, [id]: cur + 1 },
+      metaLevels: { ...progress.metaLevels, [id]: nextLv },
     });
-    playArcadeSound('merge', 3);
+    flashGoldDelta(-cost);
+    playUpgradeFanfare(nextLv >= spec.maxLevel);
+    triggerCelebration(
+      isEn ? `${spec.nameEn} LV.${nextLv}!` : `${spec.nameZh} 升级至 Lv.${nextLv}！`,
+      isEn ? spec.descEn : spec.descZh,
+      spec.color,
+      nextLv >= spec.maxLevel,
+    );
   };
+
+  const handleDrawChips = (count: 1 | 5) => {
+    const cost = count === 5 ? CHIP_DRAW5_COST : CHIP_DRAW_COST;
+    if (progress.gold < cost) return;
+    if (progress.chips.length + count > 60) {
+      setChipBanner(isEn ? 'Chip bag full (60/60) — synthesize chips first!' : '芯片背包已满（60/60），请先 3 合 1 升品！');
+      return;
+    }
+    const rolled: TacticalChip[] = Array.from({ length: count }, () => rollRandomChip());
+    const top = [...rolled].sort((a, b) => CHIP_RARITY_META[b.rarity].mult - CHIP_RARITY_META[a.rarity].mult)[0];
+    saveZombieProgress({
+      ...progress,
+      gold: progress.gold - cost,
+      chips: [...rolled, ...progress.chips],
+    });
+    flashGoldDelta(-cost);
+    const rMeta = CHIP_RARITY_META[top.rarity];
+    const sMeta = CHIP_STAT_META[top.stat];
+    setChipBanner(
+      count === 5
+        ? isEn
+          ? `5× Draw! Best: [${rMeta.nameEn}] ${sMeta.nameEn} +${top.value}${sMeta.unit}`
+          : `五连抽完成！最高获得【${rMeta.nameZh}】${sMeta.fmt(top.value)}`
+        : isEn
+          ? `Obtained [${rMeta.nameEn}] ${sMeta.nameEn} +${top.value}${sMeta.unit}`
+          : `获得【${rMeta.nameZh}】${sMeta.fmt(top.value)}`,
+    );
+    // Launch dramatic Starr-Drop style animated reveal modal!
+    setGachaReveal({
+      id: ++fxSeqRef.current,
+      mode: count === 5 ? 'draw5' : 'draw1',
+      chips: rolled,
+      topRarity: top.rarity,
+    });
+  };
+
+  const handleSynthesizeRarity = (rarity: ChipRarity) => {
+    const nextRarity = CHIP_RARITY_META[rarity].next;
+    if (!nextRarity) return;
+    const equippedSet = new Set(progress.equippedChipIds);
+    const unequipped = progress.chips.filter((c) => c.rarity === rarity && !equippedSet.has(c.id));
+    if (unequipped.length < 3) return;
+    const consumedIds = new Set(unequipped.slice(0, 3).map((c) => c.id));
+    const upgraded = rollRandomChip(nextRarity);
+    const remaining = progress.chips.filter((c) => !consumedIds.has(c.id));
+    saveZombieProgress({
+      ...progress,
+      chips: [upgraded, ...remaining],
+    });
+    const rMeta = CHIP_RARITY_META[upgraded.rarity];
+    const sMeta = CHIP_STAT_META[upgraded.stat];
+    setChipBanner(
+      isEn
+        ? `Synthesized [${rMeta.nameEn}] ${sMeta.nameEn} +${upgraded.value}${sMeta.unit}!`
+        : `3 合 1 升品成功！获得【${rMeta.nameZh}】${sMeta.fmt(upgraded.value)}`,
+    );
+    setGachaReveal({
+      id: ++fxSeqRef.current,
+      mode: 'synth',
+      chips: [upgraded],
+      topRarity: upgraded.rarity,
+    });
+  };
+
+  const handleToggleEquipChip = (chipId: string) => {
+    const isEquipped = progress.equippedChipIds.includes(chipId);
+    if (isEquipped) {
+      saveZombieProgress({
+        ...progress,
+        equippedChipIds: progress.equippedChipIds.filter((id) => id !== chipId),
+      });
+      playBrawlUiPop(0.9);
+      return;
+    }
+    const next = [...progress.equippedChipIds.slice(0, 2), chipId];
+    saveZombieProgress({
+      ...progress,
+      equippedChipIds: next,
+    });
+    playBrawlUiPop(1.25);
+  };
+
+  const handleClaimAchievement = (achId: string) => {
+    const spec = ACHIEVEMENTS.find((a) => a.id === achId);
+    if (!spec || progress.claimedAchievements.includes(achId)) return;
+    if (!spec.check(progress).done) return;
+    saveZombieProgress({
+      ...progress,
+      gold: progress.gold + spec.rewardGold,
+      claimedAchievements: [...progress.claimedAchievements, achId],
+      stats: { ...progress.stats, totalGoldEarned: progress.stats.totalGoldEarned + spec.rewardGold },
+    });
+    flashGoldDelta(spec.rewardGold);
+    playUpgradeFanfare(true);
+    triggerCelebration(
+      isEn ? `MEDAL CLAIMED +${spec.rewardGold}G!` : `领取勋章奖励 +${spec.rewardGold}G！`,
+      isEn ? spec.titleEn : spec.titleZh,
+      '#FFD028',
+      true,
+    );
+  };
+
+  const handleRerollSkills = () => {
+    const cost = hud.rerollCost;
+    if (progress.gold < cost) return;
+    saveZombieProgress({ ...progress, gold: progress.gold - cost });
+    flashGoldDelta(-cost);
+    playBrawlUiPop(1.3);
+    engineRef.current?.rerollSkillChoices();
+  };
+
+  const handleBanishSkill = (skillId: RunSkillId) => {
+    if (hud.banishesLeft <= 0) return;
+    playBrawlUiPop(0.8);
+    engineRef.current?.banishSkillChoice(skillId);
+  };
+
+  const handleBuyBlackMarket = (itemId: BlackMarketItemId) => {
+    const item = BLACK_MARKET_ITEMS.find((i) => i.id === itemId);
+    if (!item) return;
+    const bought = hud.blackMarketCounts[itemId] ?? 0;
+    const cd = hud.blackMarketCds[itemId] ?? 0;
+    const cost = getBlackMarketItemCost(item, bought);
+    if (bought >= item.maxPerRun || cd > 0 || progress.gold < cost) return;
+    const ok = engineRef.current?.applyBlackMarketItem(itemId);
+    if (!ok) return;
+    saveZombieProgress({ ...progress, gold: progress.gold - cost });
+    flashGoldDelta(-cost);
+    setBlackMarketOpen(false);
+    playUpgradeFanfare(false);
+    triggerCelebration(
+      isEn ? `${item.nameEn} DEPLOYED!` : `黑市支援 · ${item.nameZh}！`,
+      isEn ? item.descEn : item.descZh,
+      item.color,
+      false,
+    );
+  };
+
+  const handleStarPowerAction = (spId: StarPowerId) => {
+    const spec = STAR_POWER_MAP[spId];
+    if (!spec) return;
+    const unlocked = progress.unlockedStarPowers ?? [];
+    if (unlocked.includes(spId)) {
+      saveZombieProgress({
+        ...progress,
+        selectedStarPowers: { ...(progress.selectedStarPowers ?? {}), [spec.outfitId]: spId },
+      });
+      playBrawlUiPop(1.2);
+      return;
+    }
+    if (progress.gold < spec.cost) return;
+    saveZombieProgress({
+      ...progress,
+      gold: progress.gold - spec.cost,
+      unlockedStarPowers: [...unlocked, spId],
+      selectedStarPowers: { ...(progress.selectedStarPowers ?? {}), [spec.outfitId]: spId },
+    });
+    flashGoldDelta(-spec.cost);
+    playUpgradeFanfare(true);
+    triggerHaptic([18, 25, 35], settings.hapticsEnabled);
+    triggerCelebration(
+      isEn ? `STAR POWER: ${spec.nameEn}!` : `星徽之力解锁 · ${spec.nameZh}！`,
+      isEn ? spec.descEn : spec.descZh,
+      spec.color,
+      true,
+    );
+  };
+
+  const handleSaveLoadoutPreset = (slotIdx: number) => {
+    const slotId = `slot_${slotIdx + 1}`;
+    const nextPreset: LoadoutPreset = {
+      id: slotId,
+      name: isEn ? `Set ${slotIdx + 1}` : `方案 ${slotIdx + 1}`,
+      weapon: progress.selectedWeapon,
+      outfit: progress.selectedOutfit,
+      aura: progress.selectedAura,
+      ...(progress.selectedStarPowers?.[progress.selectedOutfit]
+        ? { starPower: progress.selectedStarPowers[progress.selectedOutfit] }
+        : {}),
+      chipIds: [...progress.equippedChipIds.slice(0, 3)],
+    };
+    const rest = (progress.loadoutPresets ?? []).filter((p) => p.id !== slotId);
+    saveZombieProgress({ ...progress, loadoutPresets: [...rest, nextPreset] });
+    playBrawlUiPop(1.25);
+    triggerCelebration(isEn ? `PRESET ${slotIdx + 1} SAVED!` : `方案 ${slotIdx + 1} 已保存！`, undefined, '#38BDF8', false);
+  };
+
+  const handleApplyLoadoutPreset = (preset: LoadoutPreset) => {
+    const nextWeapon = progress.unlockedWeapons.includes(preset.weapon) ? preset.weapon : progress.selectedWeapon;
+    const nextOutfit = progress.unlockedOutfits.includes(preset.outfit) ? preset.outfit : progress.selectedOutfit;
+    const nextAura = progress.unlockedAuras.includes(preset.aura) ? preset.aura : progress.selectedAura;
+    const validChipSet = new Set(progress.chips.map((c) => c.id));
+    const nextChips = preset.chipIds.filter((id) => validChipSet.has(id)).slice(0, 3);
+    const nextStarPowers = { ...(progress.selectedStarPowers ?? {}) };
+    if (preset.starPower && (progress.unlockedStarPowers ?? []).includes(preset.starPower)) {
+      nextStarPowers[nextOutfit] = preset.starPower;
+    }
+    saveZombieProgress({
+      ...progress,
+      selectedWeapon: nextWeapon,
+      selectedOutfit: nextOutfit,
+      selectedAura: nextAura,
+      selectedStarPowers: nextStarPowers,
+      equippedChipIds: nextChips,
+    });
+    playUpgradeFanfare(false);
+    triggerCelebration(isEn ? `APPLIED ${preset.name}!` : `已一键切换【${preset.name}】！`, undefined, '#4ADE80', false);
+  };
+
+  const handleAutoMergeAllChips = () => {
+    const equippedSet = new Set(progress.equippedChipIds);
+    let bag = [...progress.chips];
+    let mergedCount = 0;
+    const created: TacticalChip[] = [];
+    for (const rar of ['common', 'rare', 'epic'] as ChipRarity[]) {
+      const nextRar = CHIP_RARITY_META[rar].next;
+      if (!nextRar) continue;
+      while (true) {
+        const candidates = bag.filter((c) => c.rarity === rar && !equippedSet.has(c.id));
+        if (candidates.length < 3) break;
+        const dropIds = new Set(candidates.slice(0, 3).map((c) => c.id));
+        bag = bag.filter((c) => !dropIds.has(c.id));
+        const up = rollRandomChip(nextRar);
+        bag.unshift(up);
+        created.push(up);
+        mergedCount += 1;
+      }
+    }
+    if (mergedCount === 0) return;
+    saveZombieProgress({ ...progress, chips: bag });
+    const top = [...created].sort((a, b) => CHIP_RARITY_META[b.rarity].mult - CHIP_RARITY_META[a.rarity].mult)[0];
+    setChipBanner(
+      isEn ? `Auto-merged ${mergedCount}× chips!` : `一键全合完成！共合成 ${mergedCount} 枚高阶芯片！`,
+    );
+    setGachaReveal({
+      id: ++fxSeqRef.current,
+      mode: 'synth',
+      chips: created.slice(0, 5),
+      topRarity: top.rarity,
+    });
+  };
+
+  const handleAutoEquipBestChips = () => {
+    if (progress.chips.length === 0) return;
+    const best = [...progress.chips]
+      .sort((a, b) => CHIP_RARITY_META[b.rarity].mult - CHIP_RARITY_META[a.rarity].mult || b.value - a.value)
+      .slice(0, 3)
+      .map((c) => c.id);
+    saveZombieProgress({ ...progress, equippedChipIds: best });
+    playBrawlUiPop(1.3);
+    setChipBanner(isEn ? 'Equipped top 3 strongest chips!' : '已一键装配背包中最强 3 枚芯片！');
+  };
+
+  const handleClaimBounty = (bountyId: string) => {
+    const todayKey = getTodayDateKey();
+    const cur = progress.dailyBounties?.dateKey === todayKey ? progress.dailyBounties : generateDailyBounties(todayKey);
+    const target = cur.items.find((i) => i.id === bountyId);
+    if (!target || target.claimed || target.progress < target.target) return;
+    const nextItems = cur.items.map((i) => (i.id === bountyId ? { ...i, claimed: true } : i));
+    saveZombieProgress({
+      ...progress,
+      gold: progress.gold + target.rewardGold,
+      dailyBounties: { dateKey: todayKey, items: nextItems },
+      stats: { ...progress.stats, totalGoldEarned: progress.stats.totalGoldEarned + target.rewardGold },
+    });
+    flashGoldDelta(target.rewardGold);
+    playUpgradeFanfare(true);
+    triggerHaptic([20, 25, 35], settings.hapticsEnabled);
+    triggerCelebration(
+      isEn ? `BOUNTY +${target.rewardGold}G!` : `每日悬赏 +${target.rewardGold}G！`,
+      isEn ? target.titleEn : target.titleZh,
+      '#4ADE80',
+      true,
+    );
+  };
+
+  const cycleAimPriority = () => {
+    const order: AimPriority[] = ['nearest', 'boss', 'manual'];
+    const idx = order.indexOf(settings.aimPriority);
+    const next = order[(idx + 1) % order.length];
+    updateSettings({ ...settings, aimPriority: next });
+    playBrawlUiPop(1.1);
+  };
+
+  const todayBounties = useMemo(() => {
+    const todayKey = getTodayDateKey();
+    return progress.dailyBounties?.dateKey === todayKey ? progress.dailyBounties : generateDailyBounties(todayKey);
+  }, [progress.dailyBounties]);
+
+  const claimableBountyCount = useMemo(
+    () => todayBounties.items.filter((b) => !b.claimed && b.progress >= b.target).length,
+    [todayBounties],
+  );
+
+  const claimableAchCount = useMemo(
+    () =>
+      ACHIEVEMENTS.filter((a) => !progress.claimedAchievements.includes(a.id) && a.check(progress).done).length +
+      claimableBountyCount,
+    [progress, claimableBountyCount],
+  );
+  const chipBonuses = useMemo(() => computeEquippedChipBonuses(progress), [progress]);
+  const preRunSupplyCost = useMemo(
+    () => selectedSupplies.reduce((sum, id) => sum + (PRE_RUN_SUPPLY_MAP[id]?.cost ?? 0), 0),
+    [selectedSupplies],
+  );
+  const contractGoldMult = useMemo(() => computeContractGoldMult(selectedContracts), [selectedContracts]);
 
   const activeWeapon = WEAPON_MAP[progress.selectedWeapon];
   const activeOutfit = OUTFIT_MAP[progress.selectedOutfit];
@@ -1044,14 +1818,16 @@ export default function ZombieSurvivorGame() {
   const rankProgressPct = Math.min(100, ((progress.bestKills % 25) / 25) * 100 || (progress.bestTimeSec > 0 ? 45 : 15));
 
   const iconBtnSx = {
-    width: { xs: 30, sm: 34 },
-    height: { xs: 30, sm: 34 },
-    borderRadius: '50%',
-    bgcolor: 'rgba(14, 18, 26, 0.72)',
-    backdropFilter: 'blur(6px)',
-    border: '1px solid rgba(255,255,255,0.16)',
-    color: '#F3F4F6',
-    '&:hover': { bgcolor: 'rgba(32, 38, 50, 0.92)', borderColor: 'rgba(255,255,255,0.34)' },
+    width: { xs: 34, sm: 38 },
+    height: { xs: 34, sm: 38 },
+    borderRadius: 1.5,
+    background: 'linear-gradient(180deg, #2563EB 0%, #1D4ED8 100%)',
+    border: `2.5px solid ${BRAWL_INK}`,
+    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.34), 0 3px 0 #1E3A8A, 0 5px 10px rgba(0,0,0,0.45)`,
+    color: '#FFFFFF',
+    transition: 'transform 0.08s ease, box-shadow 0.08s ease',
+    '&:hover': { filter: 'brightness(1.1)', background: 'linear-gradient(180deg, #3B82F6 0%, #1D4ED8 100%)' },
+    '&:active': { transform: 'translateY(2px) scale(0.95)', boxShadow: `0 1px 0 #1E3A8A` },
   };
 
   return (
@@ -1145,38 +1921,39 @@ export default function ZombieSurvivorGame() {
                 </IconButton>
               </Tooltip>
 
-              {/* Profile Pill (Square Avatar + Rank Title + Progress Bar) */}
+              {/* Brawl Stars–Style Chunky Trophy Profile Card */}
               <Stack
                 direction="row"
                 spacing={{ xs: 0.75, sm: 1 }}
                 sx={{
                   alignItems: 'center',
-                  pr: { xs: 1, sm: 1.6 },
-                  pl: 0.4,
-                  py: 0.35,
-                  borderRadius: 1.5,
-                  bgcolor: 'rgba(14, 18, 26, 0.72)',
-                  backdropFilter: 'blur(8px)',
-                  border: '1px solid rgba(255,255,255,0.14)',
+                  pr: { xs: 1.15, sm: 1.65 },
+                  pl: 0.5,
+                  py: 0.45,
+                  borderRadius: 1.75,
+                  background: 'linear-gradient(180deg, #1E40AF 0%, #172554 100%)',
+                  border: `2.5px solid ${BRAWL_INK}`,
+                  boxShadow: `inset 0 2px 0 rgba(255,255,255,0.28), 0 4px 0 ${BRAWL_INK}, 0 6px 14px rgba(0,0,0,0.45)`,
                   minWidth: 0,
                 }}
               >
                 <Box
                   sx={{
                     position: 'relative',
-                    width: { xs: 34, sm: 40 },
-                    height: { xs: 34, sm: 40 },
-                    borderRadius: 1,
+                    width: { xs: 36, sm: 42 },
+                    height: { xs: 36, sm: 42 },
+                    borderRadius: 1.25,
                     overflow: 'hidden',
-                    bgcolor: activeOutfit.primary,
-                    border: `1.5px solid ${activeOutfit.accent}`,
+                    background: `linear-gradient(180deg, ${activeOutfit.accent} 0%, ${activeOutfit.primary} 100%)`,
+                    border: `2.5px solid ${BRAWL_INK}`,
+                    boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.35)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0,
                   }}
                 >
-                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.82rem', sm: '0.92rem' }, color: '#FFFFFF', textShadow: '0 1px 4px rgba(0,0,0,0.7)', mb: 0.65 }}>
+                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.9rem', sm: '1rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, mb: 0.65 }}>
                     {effectiveName.slice(0, 1).toUpperCase()}
                   </Typography>
                   <Box
@@ -1185,56 +1962,58 @@ export default function ZombieSurvivorGame() {
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      bgcolor: 'rgba(10, 14, 22, 0.85)',
+                      bgcolor: BRAWL_YELLOW,
+                      borderTop: `1.5px solid ${BRAWL_INK}`,
                       textAlign: 'center',
                       fontFamily: 'var(--font-mono)',
                       fontSize: '0.52rem',
-                      fontWeight: 800,
-                      color: '#F3F4F6',
+                      fontWeight: 900,
+                      color: BRAWL_INK,
                       lineHeight: 1.3,
                     }}
                   >
-                    {survivorRankLv}级
+                    LV.{survivorRankLv}
                   </Box>
                 </Box>
 
-                <Box sx={{ minWidth: { xs: 68, sm: 132 }, maxWidth: { xs: 108, sm: 180 } }}>
+                <Box sx={{ minWidth: { xs: 70, sm: 136 }, maxWidth: { xs: 112, sm: 186 } }}>
                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                    <Typography sx={{ fontSize: { xs: '0.72rem', sm: '0.78rem' }, fontWeight: 800, color: '#F8FAFC', lineHeight: 1.15 }} noWrap>
+                    <Typography sx={{ fontSize: { xs: '0.76rem', sm: '0.84rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.15 }} noWrap>
                       {effectiveName}
                     </Typography>
-                    <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.62rem', fontWeight: 800, color: ACCENT }} noWrap>
+                    <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.64rem', fontWeight: 900, color: BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM }} noWrap>
                       {survivorTitle}
                     </Typography>
                   </Stack>
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: { xs: '0.56rem', sm: '0.62rem' }, color: '#CBD5E1', mt: 0.15 }} noWrap>
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: { xs: '0.58rem', sm: '0.64rem' }, fontWeight: 800, color: '#BAE6FD', mt: 0.15 }} noWrap>
                     {progress.bestTimeSec > 0
                       ? isEn
-                        ? `${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}K`
-                        : `${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}杀`
+                        ? `🏆 ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}K`
+                        : `🏆 ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}杀`
                       : isEn
-                        ? 'SURVIVOR 3D'
-                        : '丧尸围城 3D'}
+                        ? 'BRAWL SURVIVOR 3D'
+                        : '丧尸乱斗 3D'}
                   </Typography>
-                  <Box sx={{ mt: 0.25, height: 3, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}>
+                  <Box sx={{ mt: 0.3, height: 6, borderRadius: 99, bgcolor: BRAWL_INK, p: '1px', overflow: 'hidden' }}>
                     <Box
                       sx={{
                         height: '100%',
+                        borderRadius: 99,
                         width: `${rankProgressPct}%`,
-                        background: 'linear-gradient(90deg, #A855F7 0%, #E5A93C 100%)',
+                        background: 'linear-gradient(90deg, #38BDF8 0%, #FFD028 100%)',
                       }}
                     />
                   </Box>
                 </Box>
               </Stack>
 
-              {/* Quick Co-op Mode Toggle Chip */}
+              {/* Quick Co-op Mode Sticker Chip */}
               <Box
                 role="button"
                 tabIndex={0}
                 onClick={() => {
                   setActivePanel(activePanel === 'coop' ? null : 'coop');
-                  playArcadeSound('click');
+                  playBrawlUiPop(1.05);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') setActivePanel(activePanel === 'coop' ? null : 'coop');
@@ -1244,116 +2023,133 @@ export default function ZombieSurvivorGame() {
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  px: 1.15,
-                  py: 0.5,
+                  px: 1.3,
+                  py: 0.55,
                   borderRadius: 1.5,
                   cursor: 'pointer',
-                  bgcolor: room ? 'rgba(22, 101, 52, 0.72)' : 'rgba(14, 18, 26, 0.64)',
-                  backdropFilter: 'blur(6px)',
-                  border: room ? '1px solid rgba(74, 222, 128, 0.55)' : '1px solid rgba(255,255,255,0.14)',
-                  '&:hover': { borderColor: ACCENT },
+                  background: room
+                    ? 'linear-gradient(180deg, #22C55E 0%, #16A34A 100%)'
+                    : 'linear-gradient(180deg, #0EA5E9 0%, #0369A1 100%)',
+                  border: `2.5px solid ${BRAWL_INK}`,
+                  boxShadow: `inset 0 2px 0 rgba(255,255,255,0.35), 0 4px 0 ${room ? '#14532D' : '#0C4A6E'}`,
+                  '&:active': { transform: 'translateY(2px) scale(0.96)' },
                 }}
               >
-                <GroupsRoundedIcon sx={{ fontSize: 18, color: room ? '#4ADE80' : '#38BDF8' }} />
-                <Typography sx={{ fontSize: '0.6rem', fontWeight: 800, color: '#E2E8F0', lineHeight: 1.1, mt: 0.15 }}>
-                  {room ? `${room.players.length}/4人联机` : isEn ? 'Co-op' : '多人联机'}
+                <GroupsRoundedIcon sx={{ fontSize: 18, color: '#FFFFFF' }} />
+                <Typography sx={{ fontSize: '0.62rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1 }}>
+                  {room ? `${room.players.length}/4人联机` : isEn ? 'SQUAD' : '多人联机'}
                 </Typography>
               </Box>
             </Stack>
 
-            {/* Top-Right: Translucent Resource Pills + Minimal Utility Strip */}
-            <Stack direction="row" spacing={{ xs: 0.45, sm: 0.7 }} sx={{ alignItems: 'center', pointerEvents: 'auto', flexShrink: 0 }}>
-              {/* Gold Resource Pill */}
-              <Box
-                sx={{
-                  height: { xs: 28, sm: 30 },
-                  px: { xs: 0.9, sm: 1.35 },
-                  borderRadius: 999,
-                  bgcolor: 'rgba(14, 18, 26, 0.72)',
-                  backdropFilter: 'blur(6px)',
-                  border: '1px solid rgba(255,255,255,0.14)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 0.5,
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: { xs: '0.72rem', sm: '0.78rem' },
-                  fontWeight: 800,
-                  color: '#F8FAFC',
-                }}
-              >
+            {/* Top-Right: Chunky Brawl Resource Pills + Animated Gold Delta + Beveled Utility Strip */}
+            <Stack direction="row" spacing={{ xs: 0.5, sm: 0.75 }} sx={{ alignItems: 'center', pointerEvents: 'auto', flexShrink: 0 }}>
+              {/* Glossy Gold Coin Pill + Floating Delta Popup */}
+              <Box sx={{ position: 'relative' }}>
                 <Box
                   sx={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: '50%',
-                    bgcolor: ACCENT,
-                    color: ACCENT_DARK,
-                    fontSize: '0.62rem',
-                    fontWeight: 900,
+                    height: { xs: 32, sm: 36 },
+                    px: { xs: 1, sm: 1.45 },
+                    borderRadius: 1.5,
+                    background: 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
+                    border: `2.5px solid ${BRAWL_INK}`,
+                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.18), 0 3px 0 ${BRAWL_INK}`,
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
+                    gap: 0.6,
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: { xs: '0.78rem', sm: '0.88rem' },
+                    fontWeight: 900,
+                    color: '#FFFFFF',
+                    textShadow: BRAWL_TEXT_OUTLINE_SM,
                   }}
                 >
-                  G
+                  <Box
+                    sx={{
+                      width: 20,
+                      height: 20,
+                      borderRadius: '50%',
+                      background: 'radial-gradient(circle at 30% 30%, #FFFBEB 0%, #FFD028 55%, #D97706 100%)',
+                      border: `2px solid ${BRAWL_INK}`,
+                      color: BRAWL_INK,
+                      fontSize: '0.68rem',
+                      fontWeight: 900,
+                      textShadow: 'none',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    G
+                  </Box>
+                  <span>{progress.gold}</span>
                 </Box>
-                <span>{progress.gold}</span>
+
+                {goldDelta ? (
+                  <Typography
+                    key={goldDelta.id}
+                    sx={{
+                      position: 'absolute',
+                      top: '105%',
+                      right: 4,
+                      pointerEvents: 'none',
+                      fontFamily: 'var(--font-mono)',
+                      fontWeight: 900,
+                      fontSize: '0.9rem',
+                      color: goldDelta.delta > 0 ? '#4ADE80' : '#FB7185',
+                      textShadow: BRAWL_TEXT_OUTLINE,
+                      whiteSpace: 'nowrap',
+                      animation: 'brawlGoldFloat 1.1s ease-out forwards',
+                      '@keyframes brawlGoldFloat': {
+                        '0%': { opacity: 1, transform: 'translateY(0) scale(1.2)' },
+                        '100%': { opacity: 0, transform: 'translateY(22px) scale(0.95)' },
+                      },
+                    }}
+                  >
+                    {goldDelta.delta > 0 ? `+${goldDelta.delta}G` : `${goldDelta.delta}G`}
+                  </Typography>
+                ) : null}
               </Box>
 
               {/* Armory Unlocked Pill */}
               <Box
                 onClick={() => {
                   setActivePanel(activePanel === 'weapons' ? null : 'weapons');
-                  playArcadeSound('click');
+                  playBrawlUiPop(1.05);
                 }}
                 sx={{
                   display: { xs: 'none', sm: 'flex' },
-                  height: 30,
-                  px: 1.25,
-                  borderRadius: 999,
-                  bgcolor: 'rgba(14, 18, 26, 0.72)',
-                  backdropFilter: 'blur(6px)',
-                  border: '1px solid rgba(255,255,255,0.14)',
+                  height: 36,
+                  px: 1.3,
+                  borderRadius: 1.5,
+                  background: 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
+                  border: `2.5px solid ${BRAWL_INK}`,
+                  boxShadow: `inset 0 2px 0 rgba(255,255,255,0.18), 0 3px 0 ${BRAWL_INK}`,
                   alignItems: 'center',
                   gap: 0.6,
                   cursor: 'pointer',
                   fontFamily: 'var(--font-mono)',
-                  fontSize: '0.74rem',
-                  fontWeight: 800,
-                  color: '#E2E8F0',
-                  '&:hover': { borderColor: '#38BDF8' },
+                  fontSize: '0.8rem',
+                  fontWeight: 900,
+                  color: '#38BDF8',
+                  textShadow: BRAWL_TEXT_OUTLINE_SM,
+                  '&:hover': { filter: 'brightness(1.12)' },
                 }}
               >
-                <Box sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: '#38BDF8', transform: 'rotate(45deg)' }} />
+                <Box sx={{ width: 10, height: 10, borderRadius: '2px', bgcolor: '#38BDF8', border: `1.5px solid ${BRAWL_INK}`, transform: 'rotate(45deg)' }} />
                 <span>
                   {progress.unlockedWeapons.length}/{WEAPONS.length}
                 </span>
               </Box>
 
-              <Tooltip title={isEn ? 'BGM' : '背景音乐'}>
+              <Tooltip title={isEn ? 'Menu & Settings' : '菜单与设置'}>
                 <IconButton
                   size="small"
-                  onClick={() => updateSettings({ ...settings, bgmEnabled: !settings.bgmEnabled })}
-                  aria-label={isEn ? 'BGM' : '背景音乐'}
-                  sx={{ ...iconBtnSx, color: settings.bgmEnabled ? ACCENT : '#6B7280' }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={openSettings}
+                  aria-label={isEn ? 'Menu & Settings' : '菜单与设置'}
+                  sx={iconBtnSx}
                 >
-                  {settings.bgmEnabled ? <MusicNoteRoundedIcon fontSize="small" /> : <MusicOffRoundedIcon fontSize="small" />}
-                </IconButton>
-              </Tooltip>
-
-              <Tooltip title={isEn ? 'SFX' : '音效'}>
-                <IconButton
-                  size="small"
-                  onClick={() => setSoundEnabled(!soundEnabled)}
-                  aria-label={isEn ? 'SFX' : '音效'}
-                  sx={{ ...iconBtnSx, display: { xs: 'none', sm: 'inline-flex' }, color: soundEnabled ? '#E5E7EB' : '#6B7280' }}
-                >
-                  {soundEnabled ? <VolumeUpRoundedIcon fontSize="small" /> : <VolumeOffRoundedIcon fontSize="small" />}
-                </IconButton>
-              </Tooltip>
-
-              <Tooltip title={isEn ? 'Settings' : '设置'}>
-                <IconButton size="small" onClick={openSettings} aria-label={isEn ? 'Settings' : '画面设置'} sx={iconBtnSx}>
                   <SettingsRoundedIcon fontSize="small" />
                 </IconButton>
               </Tooltip>
@@ -1372,46 +2168,42 @@ export default function ZombieSurvivorGame() {
             </Stack>
           </Stack>
 
-          {/* LEFT FLOATING SHOWCASE COLUMN (Matches reference's compact left featured tiles, hides when drawer open) */}
+          {/* LEFT BRAWL STARS STICKER SHOWCASE COLUMN (Responsive Desktop & Mobile — ZERO bottom-left duplicate clutter!) */}
           {!activePanel ? (
             <Stack
-              spacing={0.85}
+              spacing={{ xs: 0.65, sm: 0.85 }}
               sx={{
-                display: { xs: 'none', sm: 'flex' },
+                display: 'flex',
                 position: 'absolute',
-                top: 78,
-                left: 18,
-                width: 176,
+                top: { xs: 62, sm: 78 },
+                left: { xs: 10, sm: 18 },
+                width: { xs: 146, sm: 196 },
                 zIndex: 9,
               }}
             >
-              {/* Top Mini-Tile Row: Outfits & Armory */}
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.75 }}>
+              {/* Row 1: Outfits & Armory */}
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: { xs: 0.6, sm: 0.8 } }}>
                 <Box
                   role="button"
                   tabIndex={0}
                   onClick={() => {
                     setActivePanel('outfits');
-                    playArcadeSound('click');
+                    playBrawlUiPop(1.05);
                   }}
                   sx={{
+                    ...brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF'),
                     position: 'relative',
-                    p: 0.9,
-                    height: 58,
-                    borderRadius: 1.25,
+                    p: { xs: 0.7, sm: 0.9 },
+                    height: { xs: 52, sm: 60 },
                     cursor: 'pointer',
-                    overflow: 'hidden',
-                    background: `linear-gradient(135deg, ${activeOutfit.primary}cc 0%, rgba(15,20,30,0.88) 100%)`,
-                    border: '1px solid rgba(255,255,255,0.18)',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    '&:hover': { borderColor: ACCENT },
                   }}
                 >
-                  <CheckroomRoundedIcon sx={{ fontSize: 18, color: '#FDE68A' }} />
-                  <Typography sx={{ fontWeight: 800, fontSize: '0.72rem', color: '#FFFFFF', textShadow: '0 1px 4px #000' }}>
-                    {isEn ? 'Outfits' : '外观服饰'}
+                  <CheckroomRoundedIcon sx={{ fontSize: { xs: 17, sm: 20 }, color: '#FEF08A' }} />
+                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.68rem', sm: '0.74rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    {isEn ? 'HEROES' : '英雄涂装'}
                   </Typography>
                 </Box>
 
@@ -1420,83 +2212,157 @@ export default function ZombieSurvivorGame() {
                   tabIndex={0}
                   onClick={() => {
                     setActivePanel('weapons');
-                    playArcadeSound('click');
+                    playBrawlUiPop(1.1);
                   }}
                   sx={{
+                    ...brawlBtnSx('#FB7185', '#E11D48', '#881337', '#FFFFFF'),
                     position: 'relative',
-                    p: 0.9,
-                    height: 58,
-                    borderRadius: 1.25,
+                    p: { xs: 0.7, sm: 0.9 },
+                    height: { xs: 52, sm: 60 },
                     cursor: 'pointer',
-                    overflow: 'hidden',
-                    background: 'linear-gradient(135deg, rgba(185,28,28,0.72) 0%, rgba(15,20,30,0.9) 100%)',
-                    border: '1px solid rgba(255,255,255,0.18)',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    '&:hover': { borderColor: ACCENT },
                   }}
                 >
                   <Box
                     sx={{
                       position: 'absolute',
-                      top: 0,
-                      right: 0,
+                      top: -6,
+                      right: -6,
                       px: 0.55,
-                      py: 0.1,
-                      bgcolor: '#E11D48',
+                      py: 0.08,
+                      borderRadius: 99,
+                      bgcolor: BRAWL_YELLOW,
+                      border: `2px solid ${BRAWL_INK}`,
                       fontSize: '0.54rem',
                       fontWeight: 900,
-                      color: '#FFF',
-                      borderBottomLeftRadius: 4,
+                      color: BRAWL_INK,
+                      textShadow: 'none',
                     }}
                   >
                     {WEAPONS.length}枪
                   </Box>
-                  <GpsFixedRoundedIcon sx={{ fontSize: 18, color: '#FCA5A5' }} />
-                  <Typography sx={{ fontWeight: 800, fontSize: '0.72rem', color: '#FFFFFF', textShadow: '0 1px 4px #000' }}>
-                    {isEn ? 'Armory' : '枪械展库'}
+                  <GpsFixedRoundedIcon sx={{ fontSize: { xs: 17, sm: 20 }, color: '#FFFBEB' }} />
+                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.68rem', sm: '0.74rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    {isEn ? 'ARMORY' : '枪械工坊'}
                   </Typography>
                 </Box>
               </Box>
 
-              {/* Featured Banner Card: Saved Checkpoint Resume OR Active Loadout Showcase */}
+              {/* Row 2: Dedicated Talents Block & Dedicated Chip Gacha Block! */}
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: { xs: 0.6, sm: 0.8 } }}>
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel('upgrades');
+                    playBrawlUiPop(1.05);
+                  }}
+                  sx={{
+                    ...brawlBtnSx('#3B82F6', '#1D4ED8', '#172554', '#FFFFFF'),
+                    position: 'relative',
+                    p: { xs: 0.7, sm: 0.9 },
+                    height: { xs: 54, sm: 62 },
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <ShieldRoundedIcon sx={{ fontSize: { xs: 17, sm: 20 }, color: BRAWL_YELLOW }} />
+                  <Box>
+                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.68rem', sm: '0.74rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                      {isEn ? 'TALENTS' : '永久天赋'}
+                    </Typography>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.54rem', color: '#BAE6FD', textShadow: 'none' }}>
+                      Lv.{totalMetaLv}/80
+                    </Typography>
+                  </Box>
+                </Box>
+
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel('chips');
+                    playBrawlUiPop(1.18);
+                  }}
+                  sx={{
+                    ...brawlBtnSx('#E879F9', '#9333EA', '#581C87', '#FFFFFF'),
+                    position: 'relative',
+                    p: { xs: 0.7, sm: 0.9 },
+                    height: { xs: 54, sm: 62 },
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <Box
+                    sx={{
+                      position: 'absolute',
+                      top: -6,
+                      right: -6,
+                      px: 0.55,
+                      py: 0.08,
+                      borderRadius: 99,
+                      bgcolor: '#FFD028',
+                      border: `2px solid ${BRAWL_INK}`,
+                      fontSize: '0.54rem',
+                      fontWeight: 900,
+                      color: BRAWL_INK,
+                      textShadow: 'none',
+                    }}
+                  >
+                    {progress.equippedChipIds.length}/3
+                  </Box>
+                  <Typography sx={{ fontSize: { xs: '0.95rem', sm: '1.1rem' }, lineHeight: 1, color: '#FEF08A', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    ★
+                  </Typography>
+                  <Box>
+                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.68rem', sm: '0.74rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                      {isEn ? 'CHIPS' : '芯片盲盒'}
+                    </Typography>
+                    <Typography sx={{ fontSize: '0.54rem', color: '#F5D0FE', textShadow: 'none' }}>
+                      {isEn ? 'Gacha & 3→1' : '抽奖·3合1'}
+                    </Typography>
+                  </Box>
+                </Box>
+              </Box>
+
+              {/* Row 3: Featured Saved Checkpoint OR Active Loadout Card (hidden on tiny xs to keep 3D hero super clear) */}
               {!room && checkpoint ? (
                 <Box
                   role="button"
                   tabIndex={0}
                   onClick={() => launchCombat({ checkpoint, difficulty: checkpoint.difficulty ?? difficulty })}
                   sx={{
-                    position: 'relative',
-                    p: 1.15,
-                    borderRadius: 1.25,
+                    ...brawlBtnSx('#4ADE80', '#16A34A', '#14532D', '#FFFFFF'),
+                    p: { xs: 0.8, sm: 1.05 },
                     cursor: 'pointer',
-                    overflow: 'hidden',
-                    background: 'linear-gradient(135deg, rgba(22, 101, 52, 0.82) 0%, rgba(15, 23, 34, 0.92) 100%)',
-                    border: '1px solid rgba(74, 222, 128, 0.55)',
-                    '&:hover': { borderColor: '#4ADE80' },
+                    textAlign: 'left',
                   }}
                 >
                   <Box
                     sx={{
                       display: 'inline-block',
                       px: 0.65,
-                      py: 0.1,
-                      mb: 0.5,
-                      borderRadius: 0.5,
-                      bgcolor: '#16A34A',
-                      fontSize: '0.58rem',
+                      py: 0.08,
+                      mb: 0.35,
+                      borderRadius: 99,
+                      bgcolor: BRAWL_YELLOW,
+                      border: `1.5px solid ${BRAWL_INK}`,
+                      fontSize: '0.54rem',
                       fontWeight: 900,
-                      color: '#FFF',
+                      color: BRAWL_INK,
+                      textShadow: 'none',
                     }}
                   >
                     {isEn ? 'RESUME SAVED' : '存档可继续'}
                   </Box>
-                  <Typography sx={{ fontWeight: 900, fontSize: '0.84rem', color: '#FFFFFF' }}>
-                    {isEn ? `Wave ${checkpoint.wave} · ${formatTimer(checkpoint.elapsedSec)}` : `第 ${checkpoint.wave} 波 · ${formatTimer(checkpoint.elapsedSec)}`}
-                  </Typography>
-                  <Typography sx={{ fontSize: '0.66rem', color: '#BBF7D0', mt: 0.2 }}>
-                    {isEn ? 'Click to resume immediately →' : '点击立即续战 →'}
+                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.74rem', sm: '0.84rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    {isEn ? `W${checkpoint.wave} · ${formatTimer(checkpoint.elapsedSec)}` : `第 ${checkpoint.wave} 波 · ${formatTimer(checkpoint.elapsedSec)}`}
                   </Typography>
                 </Box>
               ) : (
@@ -1505,105 +2371,100 @@ export default function ZombieSurvivorGame() {
                   tabIndex={0}
                   onClick={() => {
                     setActivePanel('weapons');
-                    playArcadeSound('click');
+                    playBrawlUiPop(1.05);
                   }}
                   sx={{
-                    position: 'relative',
-                    p: 1.15,
-                    borderRadius: 1.25,
+                    ...brawlBtnSx('#6366F1', '#4338CA', '#1E1B4B', '#FFFFFF'),
+                    display: { xs: 'none', sm: 'block' },
+                    p: 1.0,
                     cursor: 'pointer',
-                    overflow: 'hidden',
-                    background: 'linear-gradient(135deg, rgba(88, 28, 135, 0.68) 0%, rgba(15, 20, 30, 0.88) 100%)',
-                    border: '1px solid rgba(192, 132, 252, 0.35)',
-                    '&:hover': { borderColor: ACCENT },
+                    textAlign: 'left',
                   }}
                 >
-                  <Box
-                    sx={{
-                      display: 'inline-block',
-                      px: 0.65,
-                      py: 0.1,
-                      mb: 0.45,
-                      borderRadius: 0.5,
-                      bgcolor: '#7C3AED',
-                      fontSize: '0.58rem',
-                      fontWeight: 900,
-                      color: '#FFF',
-                    }}
-                  >
-                    {isEn ? 'ACTIVE LOADOUT' : '当前出战'}
-                  </Box>
-                  <Typography sx={{ fontWeight: 900, fontSize: '0.84rem', color: '#FFFFFF' }} noWrap>
+                  <Typography sx={{ fontSize: '0.56rem', fontWeight: 900, color: BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    {isEn ? 'ACTIVE LOADOUT' : '当前出战装备'}
+                  </Typography>
+                  <Typography sx={{ fontWeight: 900, fontSize: '0.82rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }} noWrap>
                     {isEn ? activeWeapon.nameEn : activeWeapon.nameZh}
                   </Typography>
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.64rem', color: '#CBD5E1', mt: 0.2 }} noWrap>
-                    {isEn ? activeOutfit.nameEn : activeOutfit.nameZh} · DMG {activeWeapon.damage}
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.62rem', color: '#E0E7FF', textShadow: 'none' }} noWrap>
+                    {isEn ? activeOutfit.nameEn : activeOutfit.nameZh} · Lv.{progress.weaponLevels[activeWeapon.id] ?? 0}
                   </Typography>
                 </Box>
               )}
 
-              {/* Compact Frosted Shortcut Bars (Permanent Upgrades & Co-op Room) */}
-              <Box
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setActivePanel('upgrades');
-                  playArcadeSound('click');
-                }}
-                sx={{
-                  px: 1.15,
-                  py: 0.75,
-                  borderRadius: 1.25,
-                  cursor: 'pointer',
-                  bgcolor: 'rgba(14, 18, 26, 0.68)',
-                  backdropFilter: 'blur(8px)',
-                  border: '1px solid rgba(255,255,255,0.14)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 0.9,
-                  '&:hover': { borderColor: ACCENT },
-                }}
-              >
-                <ShieldRoundedIcon sx={{ fontSize: 18, color: ACCENT }} />
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 800, fontSize: '0.76rem', color: '#F8FAFC', lineHeight: 1.15 }}>
-                    {isEn ? 'Upgrades' : '永久强化'}
-                  </Typography>
-                  <Typography sx={{ fontSize: '0.6rem', color: '#94A3B8' }}>
-                    {isEn ? `Level ${totalMetaLv} Rig` : `已强化 ${totalMetaLv} 级属性`}
+              {/* Row 4: Prep/Medals & Squad Co-op */}
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: { xs: 0.6, sm: 0.8 } }}>
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel('prep');
+                    playBrawlUiPop(1.05);
+                  }}
+                  sx={{
+                    ...brawlBtnSx('#F59E0B', '#D97706', '#78350F', '#FFFFFF'),
+                    position: 'relative',
+                    p: { xs: 0.7, sm: 0.85 },
+                    height: { xs: 52, sm: 58 },
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  {claimableAchCount > 0 ? (
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        top: -6,
+                        right: -6,
+                        px: 0.55,
+                        py: 0.08,
+                        borderRadius: 99,
+                        bgcolor: '#EF4444',
+                        border: `2px solid ${BRAWL_INK}`,
+                        fontSize: '0.56rem',
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        textShadow: 'none',
+                      }}
+                    >
+                      +{claimableAchCount}
+                    </Box>
+                  ) : null}
+                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>🏆</Typography>
+                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    {isEn ? 'PREP' : '备战·成就'}
                   </Typography>
                 </Box>
-              </Box>
 
-              <Box
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setActivePanel('coop');
-                  playArcadeSound('click');
-                }}
-                sx={{
-                  position: 'relative',
-                  px: 1.15,
-                  py: 0.75,
-                  borderRadius: 1.25,
-                  cursor: 'pointer',
-                  bgcolor: 'rgba(14, 18, 26, 0.68)',
-                  backdropFilter: 'blur(8px)',
-                  border: room ? '1px solid rgba(74, 222, 128, 0.5)' : '1px solid rgba(255,255,255,0.14)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 0.9,
-                  '&:hover': { borderColor: ACCENT },
-                }}
-              >
-                <GroupsRoundedIcon sx={{ fontSize: 18, color: room ? '#4ADE80' : '#38BDF8' }} />
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 800, fontSize: '0.76rem', color: '#F8FAFC', lineHeight: 1.15 }}>
-                    {room ? `${room.code} (${room.players.length}/4)` : isEn ? 'Squad Co-op' : '联机大厅'}
-                  </Typography>
-                  <Typography sx={{ fontSize: '0.6rem', color: room ? '#86EFAC' : ACCENT }}>
-                    {room ? (isEn ? 'Room Connected' : '房间已连接') : isEn ? '2–4P Online Co-op' : '支持 2–4 人实时开黑'}
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel('coop');
+                    playBrawlUiPop(1.05);
+                  }}
+                  sx={{
+                    ...brawlBtnSx(
+                      room ? '#4ADE80' : '#22D3EE',
+                      room ? '#16A34A' : '#0284C7',
+                      room ? '#14532D' : '#075985',
+                      '#FFFFFF',
+                    ),
+                    position: 'relative',
+                    p: { xs: 0.7, sm: 0.85 },
+                    height: { xs: 52, sm: 58 },
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <GroupsRoundedIcon sx={{ fontSize: { xs: 17, sm: 20 }, color: '#FFFFFF' }} />
+                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }} noWrap>
+                    {room ? `联机 ${room.players.length}/4` : isEn ? 'CO-OP' : '多人联机'}
                   </Typography>
                 </Box>
               </Box>
@@ -1678,12 +2539,16 @@ export default function ZombieSurvivorGame() {
               }}
             >
               <Typography sx={{ fontSize: '0.7rem', fontWeight: 800, color: '#ECFDF5' }}>
-                {isEn ? `Resume W${checkpoint.wave}` : `继续第 ${checkpoint.wave} 波 →`}
+                {checkpoint.gameMode === 'stage' && checkpoint.stageIndex
+                  ? `继续闯关 ${formatStageCode(stageIndexToCoord(checkpoint.stageIndex).chapter, stageIndexToCoord(checkpoint.stageIndex).floor)} →`
+                  : isEn
+                    ? `Resume W${checkpoint.wave}`
+                    : `继续第 ${checkpoint.wave} 波 →`}
               </Typography>
             </Box>
           ) : null}
 
-          {/* BOTTOM SIGNATURE AAA ANGLED ACTION DOCK (Responsive Desktop & Mobile!) */}
+          {/* BOTTOM SIGNATURE BRAWL ACTION DOCK (Clean right-aligned Play Deck — ZERO redundant bottom-left buttons!) */}
           <Box
             sx={{
               position: 'absolute',
@@ -1694,156 +2559,179 @@ export default function ZombieSurvivorGame() {
               pb: { xs: 1, sm: 1.6 },
               pt: { xs: 1.5, sm: 2.5 },
               zIndex: 12,
-              background: 'linear-gradient(0deg, rgba(10,13,20,0.92) 0%, rgba(10,13,20,0.58) 65%, rgba(10,13,20,0) 100%)',
+              background: 'linear-gradient(0deg, rgba(10,13,20,0.92) 0%, rgba(10,13,20,0.52) 65%, rgba(10,13,20,0) 100%)',
               display: 'flex',
-              flexDirection: { xs: 'column', sm: 'row' },
-              alignItems: { xs: 'stretch', sm: 'flex-end' },
-              justifyContent: 'space-between',
-              gap: { xs: 0.75, sm: 1.25 },
+              alignItems: 'flex-end',
+              justifyContent: 'flex-end',
               pointerEvents: 'none',
             }}
           >
-            {/* Bottom-Left: Sleek Typographic Navigation Tabs with Hairline Dividers */}
+            {/* Bottom-Right: Brawl Stars Mode & Difficulty Event Card + Iconic Giant Yellow Tilted PLAY Button! */}
             <Stack
               direction="row"
-              sx={{
-                alignItems: 'center',
-                justifyContent: { xs: 'space-around', sm: 'flex-start' },
-                pointerEvents: 'auto',
-                height: { xs: 34, sm: 40 },
-                px: 0.5,
-              }}
-            >
-              {(
-                [
-                  { id: 'weapons' as const, zh: '枪械', en: 'Guns' },
-                  { id: 'outfits' as const, zh: '服饰', en: 'Suits' },
-                  { id: 'upgrades' as const, zh: '强化', en: 'Rig' },
-                  {
-                    id: 'coop' as const,
-                    zh: room ? `联机(${room.players.length})` : '联机',
-                    en: room ? `Co-op(${room.players.length})` : 'Co-op',
-                  },
-                ] as const
-              ).map((item, idx) => {
-                const active = activePanel === item.id;
-                const coopLive = item.id === 'coop' && Boolean(room);
-                return (
-                  <Box key={item.id} sx={{ display: 'flex', alignItems: 'center' }}>
-                    {idx > 0 ? <Box sx={{ width: 1, height: 14, bgcolor: 'rgba(255,255,255,0.18)', mx: { xs: 0.5, sm: 0.9 } }} /> : null}
-                    <Button
-                      size="small"
-                      onClick={() => {
-                        setActivePanel(active ? null : item.id);
-                        playArcadeSound('click');
-                      }}
-                      sx={{
-                        minWidth: { xs: 54, sm: 68 },
-                        height: 36,
-                        px: { xs: 0.9, sm: 1.35 },
-                        borderRadius: 0.75,
-                        fontWeight: 800,
-                        fontSize: { xs: '0.82rem', sm: '0.9rem' },
-                        letterSpacing: '0.04em',
-                        color: active ? ACCENT : coopLive ? '#4ADE80' : '#F1F5F9',
-                        borderBottom: active ? `2.5px solid ${ACCENT}` : '2.5px solid transparent',
-                        textShadow: '0 2px 6px rgba(0,0,0,0.85)',
-                        '&:hover': { bgcolor: 'rgba(255,255,255,0.08)' },
-                      }}
-                    >
-                      {isEn ? item.en : item.zh}
-                    </Button>
-                  </Box>
-                );
-              })}
-            </Stack>
-
-            {/* Bottom-Right: Skewed Angled Difficulty Tabs + Iconic Crimson-Red Circular Start Button */}
-            <Stack
-              direction="row"
-              spacing={{ xs: 0.85, sm: 1.1 }}
+              spacing={{ xs: 0.8, sm: 1.2 }}
               sx={{
                 alignItems: 'flex-end',
                 justifyContent: { xs: 'space-between', sm: 'flex-end' },
                 pointerEvents: 'auto',
-                px: { xs: 0.5, sm: 0 },
+                px: { xs: 0.25, sm: 0 },
               }}
             >
-              {/* Skewed Parallelogram Mode / Difficulty Deck */}
-              <Stack direction="row" spacing={{ xs: 0.5, sm: 0.65 }} sx={{ alignItems: 'flex-end', pb: 0.35 }}>
-                {DIFFICULTIES.map((d) => {
-                  const selected = difficulty === d.id;
-                  const locked = Boolean(room) && !isHost;
-                  const grad =
-                    d.id === 'normal'
-                      ? 'linear-gradient(135deg, #0284C7 0%, #0369A1 100%)'
-                      : d.id === 'hard'
-                        ? 'linear-gradient(135deg, #D97706 0%, #B45309 100%)'
-                        : 'linear-gradient(135deg, #B91C1C 0%, #7F1D1D 100%)';
-                  return (
-                    <Tooltip key={d.id} title={isEn ? d.subEn : d.subZh}>
+              <Stack spacing={0.55} sx={{ alignItems: 'flex-end', pb: 0.2 }}>
+                {/* Brawl Mode Switcher Pills (Endless vs 3-Chapter Stage Mode) */}
+                <Stack direction="row" spacing={0.45} sx={{ alignItems: 'center' }}>
+                  {(
+                    [
+                      { id: 'endless' as const, zh: '无尽生存', en: 'ENDLESS' },
+                      {
+                        id: 'stage' as const,
+                        zh: progress.bestStage > 0 ? `闯关 ${formatStageCode(stageIndexToCoord(progress.bestStage).chapter, stageIndexToCoord(progress.bestStage).floor)}` : '闯关 1-1~3-3',
+                        en: 'STAGE 1-1~3-3',
+                      },
+                    ] as const
+                  ).map((m) => {
+                    const sel = gameMode === m.id;
+                    const locked = Boolean(room) && !isHost;
+                    return (
                       <Box
+                        key={m.id}
                         role="button"
                         tabIndex={0}
                         onClick={() => {
-                          if (!locked) handleSelectDifficulty(d.id);
-                        }}
-                        onKeyDown={(e) => {
-                          if (!locked && (e.key === 'Enter' || e.key === ' ')) handleSelectDifficulty(d.id);
+                          if (!locked) {
+                            handleSelectGameMode(m.id);
+                            playBrawlUiPop(1.15);
+                          }
                         }}
                         sx={{
-                          position: 'relative',
-                          minWidth: { xs: 56, sm: 76 },
-                          height: selected ? 44 : 38,
-                          px: { xs: 1, sm: 1.5 },
-                          borderRadius: 0.75,
-                          transform: 'skewX(-14deg)',
-                          background: selected ? grad : 'rgba(20, 26, 36, 0.82)',
-                          border: selected ? '1.5px solid rgba(255,255,255,0.72)' : '1px solid rgba(255,255,255,0.16)',
-                          boxShadow: selected ? '0 4px 14px rgba(0,0,0,0.45)' : 'none',
+                          px: { xs: 0.9, sm: 1.25 },
+                          py: 0.32,
+                          borderRadius: 1,
+                          transform: 'skewX(-10deg)',
                           cursor: locked ? 'not-allowed' : 'pointer',
-                          opacity: locked && !selected ? 0.45 : 1,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          transition: 'all 0.14s ease',
-                          '&:hover': !locked ? { borderColor: '#FFFFFF' } : undefined,
+                          opacity: locked && !sel ? 0.45 : 1,
+                          background: sel
+                            ? m.id === 'stage'
+                              ? 'linear-gradient(180deg, #818CF8 0%, #4F46E5 100%)'
+                              : 'linear-gradient(180deg, #38BDF8 0%, #0284C7 100%)'
+                            : 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
+                          border: `2px solid ${sel ? '#FFFFFF' : BRAWL_INK}`,
+                          boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                          fontSize: { xs: '0.62rem', sm: '0.7rem' },
+                          fontWeight: 900,
+                          color: '#FFFFFF',
+                          textShadow: BRAWL_TEXT_OUTLINE_SM,
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        <Box sx={{ transform: 'skewX(14deg)', textAlign: 'center' }}>
-                          <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.74rem', sm: '0.84rem' }, color: '#FFFFFF', lineHeight: 1.1 }}>
-                            {isEn ? d.nameEn : d.nameZh}
-                          </Typography>
-                          <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', color: selected ? '#FEF08A' : '#94A3B8', lineHeight: 1.15 }}>
-                            {d.goldMult}×G
-                          </Typography>
-                        </Box>
+                        <Box sx={{ transform: 'skewX(10deg)' }}>{isEn ? m.en : m.zh}</Box>
                       </Box>
-                    </Tooltip>
-                  );
-                })}
+                    );
+                  })}
+                  {selectedContracts.length > 0 ? (
+                    <Box
+                      onClick={() => setActivePanel('prep')}
+                      sx={{
+                        px: 0.75,
+                        py: 0.3,
+                        borderRadius: 1,
+                        transform: 'skewX(-10deg)',
+                        cursor: 'pointer',
+                        background: 'linear-gradient(180deg, #F43F5E 0%, #BE123C 100%)',
+                        border: `2px solid ${BRAWL_INK}`,
+                        boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '0.62rem',
+                        fontWeight: 900,
+                        color: '#FFFBEB',
+                        textShadow: BRAWL_TEXT_OUTLINE_SM,
+                      }}
+                    >
+                      <Box sx={{ transform: 'skewX(10deg)' }}>契约 {contractGoldMult.toFixed(1)}×G</Box>
+                    </Box>
+                  ) : null}
+                </Stack>
+
+                {/* Skewed Chunky Difficulty Sticker Deck */}
+                <Stack direction="row" spacing={{ xs: 0.45, sm: 0.6 }} sx={{ alignItems: 'flex-end' }}>
+                  {DIFFICULTIES.map((d) => {
+                    const selected = difficulty === d.id;
+                    const locked = Boolean(room) && !isHost;
+                    const bgGrad =
+                      d.id === 'normal'
+                        ? 'linear-gradient(180deg, #4ADE80 0%, #16A34A 100%)'
+                        : d.id === 'hard'
+                          ? 'linear-gradient(180deg, #FB923C 0%, #D97706 100%)'
+                          : 'linear-gradient(180deg, #FB7185 0%, #DC2626 100%)';
+                    return (
+                      <Tooltip key={d.id} title={isEn ? d.subEn : d.subZh}>
+                        <Box
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            if (!locked) {
+                              handleSelectDifficulty(d.id);
+                              playBrawlUiPop(1.08);
+                            }
+                          }}
+                          sx={{
+                            minWidth: { xs: 52, sm: 70 },
+                            height: selected ? 42 : 36,
+                            px: { xs: 0.85, sm: 1.2 },
+                            borderRadius: 1,
+                            transform: 'skewX(-10deg)',
+                            background: selected ? bgGrad : 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
+                            border: `2.5px solid ${selected ? '#FFFFFF' : BRAWL_INK}`,
+                            boxShadow: selected
+                              ? `inset 0 2px 0 rgba(255,255,255,0.38), 0 4px 0 ${BRAWL_INK}`
+                              : `0 3px 0 ${BRAWL_INK}`,
+                            cursor: locked ? 'not-allowed' : 'pointer',
+                            opacity: locked && !selected ? 0.45 : 1,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'all 0.12s ease',
+                          }}
+                        >
+                          <Box sx={{ transform: 'skewX(10deg)', textAlign: 'center' }}>
+                            <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.72rem', sm: '0.82rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.05 }}>
+                              {isEn ? d.nameEn : d.nameZh}
+                            </Typography>
+                            <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', fontWeight: 900, color: selected ? '#FEF08A' : '#94A3B8', lineHeight: 1.1 }}>
+                              {d.goldMult}×G
+                            </Typography>
+                          </Box>
+                        </Box>
+                      </Tooltip>
+                    );
+                  })}
+                </Stack>
               </Stack>
 
-              {/* Iconic Circular Crimson-Red Hero Start Button (Mirrors reference's bottom-right red "比赛" orb!) */}
+              {/* ICONIC BRAWL STARS GIANT GOLDEN-YELLOW SKEWED "PLAY / 开始战斗" HERO BUTTON! */}
               {(() => {
                 const isDisabled = Boolean(room && isHost && !allGuestsReady);
                 const mainLabel = room
                   ? isHost
                     ? allGuestsReady
-                      ? isEn ? 'START' : '开始联机'
+                      ? isEn ? 'PLAY!' : gameMode === 'stage' ? '联机闯关' : '开始联机'
                       : isEn ? 'WAIT' : '待准备'
                     : selfRoomPlayer?.ready
-                      ? isEn ? 'READY' : '已准备'
-                      : isEn ? 'READY UP' : '准备'
+                      ? isEn ? 'READY!' : '已准备'
+                      : isEn ? 'READY' : '点击准备'
                   : isEn
-                    ? 'PLAY'
-                    : '开始游戏';
+                    ? gameMode === 'stage' ? 'STAGE!' : 'PLAY!'
+                    : gameMode === 'stage' ? '开始闯关' : '开始战斗';
                 const subLabel = room
                   ? `${room.players.length}/4人 · ${activeDiff.nameZh}`
-                  : isEn
-                    ? activeDiff.nameEn
-                    : `${activeDiff.nameZh}模式`;
-                const onStartClick = room ? (isHost ? startCoopMatch : toggleCoopReady) : () => launchCombat({ difficulty });
+                  : preRunSupplyCost > 0
+                    ? `${activeDiff.nameZh} · -${preRunSupplyCost}G`
+                    : `${activeDiff.nameZh} · ${gameMode === 'stage' ? '3章9关' : '无尽'}`;
+                const onStartClick = room
+                  ? isHost
+                    ? startCoopMatch
+                    : toggleCoopReady
+                  : () => launchCombat({ difficulty, gameMode, contracts: selectedContracts });
                 const isReadyGreen = Boolean(room && !isHost && selfRoomPlayer?.ready);
                 return (
                   <Box
@@ -1853,97 +2741,152 @@ export default function ZombieSurvivorGame() {
                     onClick={onStartClick}
                     sx={{
                       position: 'relative',
-                      width: { xs: 72, sm: 82 },
-                      height: { xs: 72, sm: 82 },
-                      borderRadius: '50%',
-                      border: '2.5px solid rgba(255, 255, 255, 0.42)',
+                      overflow: 'hidden',
+                      minWidth: { xs: 112, sm: 156 },
+                      height: { xs: 62, sm: 72 },
+                      px: { xs: 1.6, sm: 2.4 },
+                      borderRadius: 2,
+                      transform: 'skewX(-10deg)',
+                      border: `3px solid ${BRAWL_INK}`,
                       background: isDisabled
-                        ? 'rgba(71, 85, 105, 0.8)'
+                        ? 'linear-gradient(180deg, #475569 0%, #334155 100%)'
                         : isReadyGreen
-                          ? 'radial-gradient(circle at 32% 28%, #22C55E 0%, #15803D 100%)'
-                          : 'radial-gradient(circle at 32% 28%, #FB7185 0%, #E11D48 52%, #9F1239 100%)',
-                      boxShadow: isDisabled ? 'none' : '0 6px 22px rgba(225, 29, 72, 0.48)',
-                      color: '#FFFFFF',
+                          ? 'linear-gradient(180deg, #4ADE80 0%, #16A34A 100%)'
+                          : 'linear-gradient(180deg, #FFE853 0%, #FFC300 55%, #F59E0B 100%)',
+                      boxShadow: isDisabled
+                        ? `0 4px 0 ${BRAWL_INK}`
+                        : isReadyGreen
+                          ? `inset 0 4px 0 rgba(255,255,255,0.45), 0 6px 0 #14532D, 0 10px 24px rgba(34,197,94,0.45)`
+                          : `inset 0 4px 0 rgba(255,255,255,0.6), 0 6px 0 #B45309, 0 10px 26px rgba(255, 195, 0, 0.5)`,
                       cursor: isDisabled ? 'not-allowed' : 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
                       flexShrink: 0,
-                      transition: 'transform 0.14s ease, filter 0.14s ease',
-                      '&:hover': !isDisabled ? { transform: 'scale(1.04)', filter: 'brightness(1.08)' } : undefined,
-                      '&:active': !isDisabled ? { transform: 'scale(0.97)' } : undefined,
+                      transition: 'transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease',
+                      '&:hover': !isDisabled ? { filter: 'brightness(1.06)' } : undefined,
+                      '&:active': !isDisabled
+                        ? {
+                            transform: 'skewX(-10deg) translateY(4px) scale(0.97)',
+                            boxShadow: `inset 0 2px 0 rgba(255,255,255,0.35), 0 2px 0 ${isReadyGreen ? '#14532D' : '#B45309'}`,
+                          }
+                        : undefined,
                     }}
                   >
-                    <Box
-                      sx={{
-                        position: 'absolute',
-                        top: -3,
-                        right: -2,
-                        px: 0.65,
-                        py: 0.1,
-                        borderRadius: 0.6,
-                        bgcolor: '#FACC15',
-                        color: '#111827',
-                        fontSize: '0.56rem',
-                        fontWeight: 900,
-                        lineHeight: 1.2,
-                      }}
-                    >
-                      {isEn ? 'GO' : '出击'}
+                    {/* Sweeping glossy light sheen across the Play button! */}
+                    {!isDisabled ? (
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          top: 0,
+                          bottom: 0,
+                          width: '42%',
+                          background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.5) 50%, transparent 100%)',
+                          animation: 'brawlPlaySheen 2.8s ease-in-out infinite',
+                          '@keyframes brawlPlaySheen': {
+                            '0%': { left: '-60%' },
+                            '45%': { left: '130%' },
+                            '100%': { left: '130%' },
+                          },
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    ) : null}
+                    <Box sx={{ transform: 'skewX(10deg)', position: 'relative', zIndex: 1, textAlign: 'center' }}>
+                      <Typography
+                        sx={{
+                          fontWeight: 900,
+                          fontSize: { xs: '1.05rem', sm: '1.3rem' },
+                          color: isReadyGreen ? '#FFFFFF' : '#FFFFFF',
+                          textShadow: BRAWL_TEXT_OUTLINE,
+                          letterSpacing: '0.05em',
+                          lineHeight: 1.05,
+                        }}
+                      >
+                        {mainLabel}
+                      </Typography>
+                      <Typography
+                        sx={{
+                          fontSize: { xs: '0.58rem', sm: '0.66rem' },
+                          fontWeight: 900,
+                          color: isReadyGreen ? '#ECFDF5' : '#451A03',
+                          mt: 0.2,
+                        }}
+                      >
+                        {subLabel}
+                      </Typography>
                     </Box>
-                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.86rem', sm: '0.98rem' }, lineHeight: 1.15, letterSpacing: '0.03em' }}>
-                      {mainLabel}
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.56rem', color: 'rgba(255,255,255,0.88)', fontWeight: 700, mt: 0.15 }}>
-                      {subLabel}
-                    </Typography>
-                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.55rem', color: 'rgba(255,255,255,0.65)', lineHeight: 1, mt: 0.15 }}>
-                      &gt;&gt;&gt;
-                    </Typography>
                   </Box>
                 );
               })()}
             </Stack>
           </Box>
 
-          {/* Compact Bottom-Drawer Panel (Guns / Outfits / Upgrades / Co-op Room) */}
+          {/* CENTERED BRAWL STARS ROYAL-BLUE MODAL WITH CLICK-OUTSIDE BACKDROP */}
           {activePanel ? (
             <Box
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => {
+                setActivePanel(null);
+                playBrawlUiPop(0.88);
+              }}
               sx={{
                 position: 'absolute',
-                left: { xs: 10, sm: 20 },
-                right: { xs: 10, sm: 'auto' },
-                bottom: { xs: 132, sm: 86 },
-                width: { xs: 'auto', sm: activePanel === 'coop' ? 430 : 540 },
-                maxHeight: { xs: '52%', sm: '64%' },
-                zIndex: 14,
+                inset: 0,
+                zIndex: 18,
+                bgcolor: 'rgba(6, 10, 22, 0.56)',
+                backdropFilter: 'blur(3px)',
                 display: 'flex',
-                flexDirection: 'column',
-                borderRadius: 1.5,
-                bgcolor: PANEL_BG,
-                border: BORDER_SUBTLE,
-                overflow: 'hidden',
+                alignItems: 'center',
+                justifyContent: 'center',
+                p: { xs: 1.5, sm: 2.5 },
               }}
             >
+              <Box
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                sx={{
+                  width: '100%',
+                  maxWidth: activePanel === 'coop' ? 460 : 620,
+                  maxHeight: { xs: '82%', sm: '84%' },
+                  display: 'flex',
+                  flexDirection: 'column',
+                  borderRadius: 2.25,
+                  background: BRAWL_PANEL_BG,
+                  border: `3px solid ${BRAWL_INK}`,
+                  boxShadow: `inset 0 3px 0 rgba(255,255,255,0.22), 0 8px 0 ${BRAWL_INK}, 0 18px 42px rgba(0,0,0,0.72)`,
+                  overflow: 'hidden',
+                  animation: 'brawlModalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+                  '@keyframes brawlModalPop': {
+                    '0%': { opacity: 0, transform: 'scale(0.9) translateY(14px)' },
+                    '100%': { opacity: 1, transform: 'scale(1) translateY(0)' },
+                  },
+                }}
+              >
               <Stack
                 direction="row"
                 sx={{
-                  px: 1.75,
-                  py: 1.1,
-                  borderBottom: BORDER_SUBTLE,
+                  px: 1.85,
+                  py: 1.05,
+                  background: 'linear-gradient(180deg, #2563EB 0%, #1D4ED8 100%)',
+                  borderBottom: `3px solid ${BRAWL_INK}`,
                   alignItems: 'center',
                   justifyContent: 'space-between',
                 }}
               >
-                <Typography sx={{ fontWeight: 800, fontSize: '0.88rem', color: '#F3F4F6' }}>
+                <Typography sx={{ fontWeight: 900, fontSize: '0.96rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, letterSpacing: '0.03em' }}>
                   {activePanel === 'weapons'
-                    ? isEn ? `Armory (${progress.unlockedWeapons.length}/${WEAPONS.length})` : `枪械库 (${progress.unlockedWeapons.length}/${WEAPONS.length})`
+                    ? isEn ? `Armory & Workshop (${progress.unlockedWeapons.length}/${WEAPONS.length})` : `枪械工坊 (${progress.unlockedWeapons.length}/${WEAPONS.length})`
                     : activePanel === 'outfits'
-                      ? isEn ? `Outfits (${progress.unlockedOutfits.length}/${OUTFITS.length})` : `人物服饰 (${progress.unlockedOutfits.length}/${OUTFITS.length})`
+                      ? isEn ? `Outfits & Auras` : `英雄涂装 & 3D 脚底光环`
                       : activePanel === 'upgrades'
-                        ? isEn ? 'Permanent Upgrades' : '永久强化'
-                        : isEn ? 'Online Co-op (2–4P)' : '联机合作房间 (2–4人)'}
+                        ? isEn ? `Permanent Talents (${totalMetaLv}/80)` : `永久天赋强化 (${totalMetaLv}/80)`
+                        : activePanel === 'chips'
+                          ? isEn ? `Tactical Chip Gacha (${progress.equippedChipIds.length}/3)` : `战术芯片盲盒 (${progress.equippedChipIds.length}/3 已装备)`
+                          : activePanel === 'prep'
+                            ? isEn ? 'Pre-Run Prep, Contracts & Medals' : '战前补给 · 契约 · 成就'
+                            : isEn ? 'Online Co-op (2–4P)' : '联机合作房间 (2–4人)'}
                 </Typography>
                 <IconButton size="small" onClick={() => setActivePanel(null)} sx={{ color: '#9CA3AF' }}>
                   <CloseRoundedIcon fontSize="small" />
@@ -1960,146 +2903,314 @@ export default function ZombieSurvivorGame() {
               >
                 {activePanel === 'weapons' ? (
                   <Stack spacing={0.85}>
+                    <LoadoutPresetsBar
+                      isEn={isEn}
+                      presets={progress.loadoutPresets ?? []}
+                      onSavePreset={handleSaveLoadoutPreset}
+                      onApplyPreset={handleApplyLoadoutPreset}
+                    />
                     {WEAPONS.map((w) => {
                       const unlocked = progress.unlockedWeapons.includes(w.id);
                       const equipped = progress.selectedWeapon === w.id;
+                      const wLv = progress.weaponLevels[w.id] ?? 0;
+                      const maxed = wLv >= MAX_WEAPON_LEVEL;
+                      const upgCost = getWeaponUpgradeCost(w, wLv);
                       const canAfford = progress.gold >= w.cost;
+                      const canUpgrade = unlocked && !maxed && progress.gold >= upgCost;
+                      const effDmg = Math.round(w.damage * (1 + wLv * 0.12));
                       return (
-                        <Stack
+                        <Box
                           key={w.id}
-                          direction="row"
                           onClick={() => {
                             if (unlocked || canAfford) handleWeaponAction(w.id);
                           }}
                           sx={{
-                            p: 1.15,
+                            p: 1.1,
                             borderRadius: 1,
                             bgcolor: equipped ? 'rgba(229, 169, 60, 0.14)' : SURFACE_BG,
-                            border: equipped ? BORDER_ACTIVE : BORDER_SUBTLE,
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 1.25,
+                            border: equipped ? BORDER_ACTIVE : maxed ? '1px solid rgba(250, 204, 21, 0.45)' : BORDER_SUBTLE,
                             cursor: unlocked || canAfford ? 'pointer' : 'default',
                           }}
                         >
-                          <Box sx={{ minWidth: 0 }}>
-                            <Stack direction="row" spacing={0.85} sx={{ alignItems: 'center' }}>
-                              <Typography sx={{ fontWeight: 800, fontSize: '0.84rem', color: '#F3F4F6' }}>
-                                {isEn ? w.nameEn : w.nameZh}
+                          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                            <Box sx={{ minWidth: 0, flex: 1 }}>
+                              <Stack direction="row" spacing={0.7} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                                <WeaponSvgIcon id={w.id} size={24} color={w.color} />
+                                <Typography sx={{ fontWeight: 800, fontSize: '0.84rem', color: maxed ? '#FDE68A' : '#F3F4F6' }}>
+                                  {isEn ? w.nameEn : w.nameZh}
+                                </Typography>
+                                {unlocked && wLv > 0 ? (
+                                  <Box
+                                    sx={{
+                                      px: 0.55,
+                                      py: 0.08,
+                                      borderRadius: 0.5,
+                                      bgcolor: maxed ? 'rgba(250, 204, 21, 0.24)' : 'rgba(56, 189, 248, 0.2)',
+                                      fontFamily: 'var(--font-mono)',
+                                      fontSize: '0.6rem',
+                                      fontWeight: 900,
+                                      color: maxed ? '#FACC15' : '#7DD3FC',
+                                    }}
+                                  >
+                                    {maxed ? '★ Lv.5 宗师' : `Lv.${wLv}`}
+                                  </Box>
+                                ) : null}
+                                <Typography sx={{ fontSize: '0.66rem', color: w.color, fontWeight: 700 }}>
+                                  {isEn ? w.tagEn : w.tagZh}
+                                </Typography>
+                              </Stack>
+                              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: '#9CA3AF', mt: 0.2 }}>
+                                DMG {effDmg}{w.pellets > 1 ? `×${w.pellets}` : ''} · {(w.fireRate * (1 + wLv * 0.04)).toFixed(1)}/s
                               </Typography>
-                              <Typography sx={{ fontSize: '0.68rem', color: w.color, fontWeight: 700 }}>
-                                {isEn ? w.tagEn : w.tagZh}
+                              <Typography
+                                sx={{
+                                  fontSize: '0.64rem',
+                                  color: wLv >= 3 ? '#4ADE80' : '#94A3B8',
+                                  mt: 0.25,
+                                  lineHeight: 1.3,
+                                }}
+                              >
+                                {wLv >= 3 ? '✓ ' : '🔒 '}
+                                {isEn ? w.modLv3En : w.modLv3Zh}
                               </Typography>
-                            </Stack>
-                            <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: '#9CA3AF', mt: 0.25 }}>
-                              DMG {w.damage}{w.pellets > 1 ? `×${w.pellets}` : ''} · {w.fireRate}/s
-                            </Typography>
-                          </Box>
+                            </Box>
 
-                          <Button
-                            size="small"
-                            disabled={!unlocked && !canAfford}
-                            startIcon={!unlocked ? <LockOutlinedIcon sx={{ fontSize: 13 }} /> : undefined}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleWeaponAction(w.id);
-                            }}
-                            sx={{
-                              minWidth: 74,
-                              height: 30,
-                              borderRadius: 0.75,
-                              fontSize: '0.72rem',
-                              fontWeight: 800,
-                              color: equipped ? ACCENT_DARK : '#F3F4F6',
-                              bgcolor: equipped ? ACCENT : unlocked ? 'rgba(255,255,255,0.1)' : '#B45309',
-                              '&.Mui-disabled': { bgcolor: 'rgba(255,255,255,0.05)', color: '#6B7280' },
-                            }}
-                          >
-                            {equipped ? (isEn ? 'Equipped' : '已装备') : unlocked ? (isEn ? 'Equip' : '装备') : `${w.cost}G`}
-                          </Button>
-                        </Stack>
+                            <Stack spacing={0.5} sx={{ alignItems: 'flex-end', flexShrink: 0 }}>
+                              <Button
+                                size="small"
+                                disabled={!unlocked && !canAfford}
+                                startIcon={!unlocked ? <LockOutlinedIcon sx={{ fontSize: 13 }} /> : undefined}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleWeaponAction(w.id);
+                                }}
+                                sx={{
+                                  ...(equipped
+                                    ? brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK)
+                                    : unlocked
+                                      ? brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF')
+                                      : brawlBtnSx('#FB923C', '#D97706', '#78350F', '#FFFFFF')),
+                                  minWidth: 78,
+                                  height: 30,
+                                  fontSize: '0.72rem',
+                                }}
+                              >
+                                {equipped ? (isEn ? 'Equipped' : '已装备') : unlocked ? (isEn ? 'Equip' : '装备') : `${w.cost}G`}
+                              </Button>
+
+                              {unlocked ? (
+                                <Button
+                                  size="small"
+                                  disabled={!canUpgrade}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleWeaponUpgrade(w.id);
+                                  }}
+                                  sx={{
+                                    ...(maxed
+                                      ? brawlBtnSx('#FDE047', '#EAB308', '#A16207', BRAWL_INK)
+                                      : brawlBtnSx('#4ADE80', '#16A34A', BRAWL_GREEN_LIP, '#FFFFFF')),
+                                    minWidth: 78,
+                                    height: 26,
+                                    fontSize: '0.66rem',
+                                  }}
+                                >
+                                  {maxed ? 'MAX ★' : `升星 ${upgCost}G`}
+                                </Button>
+                              ) : null}
+
+                              <Button
+                                size="small"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActivePanel(null);
+                                  window.setTimeout(() => engineRef.current?.previewWeaponFire(w.id), 40);
+                                }}
+                                sx={{
+                                  minWidth: 78,
+                                  height: 22,
+                                  fontSize: '0.6rem',
+                                  fontWeight: 800,
+                                  color: '#BAE6FD',
+                                  bgcolor: 'rgba(14, 165, 233, 0.16)',
+                                  border: '1px solid rgba(56, 189, 248, 0.45)',
+                                  borderRadius: 0.75,
+                                }}
+                              >
+                                {isEn ? '▶ Test Fire' : '🔫 实景试射'}
+                              </Button>
+                            </Stack>
+                          </Stack>
+                        </Box>
                       );
                     })}
                   </Stack>
                 ) : null}
 
                 {activePanel === 'outfits' ? (
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 0.85 }}>
-                    {OUTFITS.map((o) => {
-                      const unlocked = progress.unlockedOutfits.includes(o.id);
-                      const equipped = progress.selectedOutfit === o.id;
-                      const canAfford = progress.gold >= o.cost;
-                      return (
-                        <Box
-                          key={o.id}
-                          onClick={() => {
-                            if (unlocked || canAfford) handleOutfitAction(o.id);
-                          }}
+                  <Stack spacing={1}>
+                    <Stack direction="row" spacing={0.7}>
+                      {(
+                        [
+                          { id: 'suits' as const, zh: `角色服饰 (${progress.unlockedOutfits.length}/${OUTFITS.length})`, en: 'Outfits' },
+                          { id: 'auras' as const, zh: `3D 脚底光环 (${progress.unlockedAuras.length}/${AURAS.length})`, en: 'Foot Auras' },
+                        ] as const
+                      ).map((tab) => (
+                        <Button
+                          key={tab.id}
+                          size="small"
+                          onClick={() => setOutfitsSubTab(tab.id)}
                           sx={{
-                            p: 1.15,
-                            borderRadius: 1,
-                            bgcolor: equipped ? 'rgba(229, 169, 60, 0.14)' : SURFACE_BG,
-                            border: equipped ? BORDER_ACTIVE : BORDER_SUBTLE,
-                            cursor: unlocked || canAfford ? 'pointer' : 'default',
+                            flex: 1,
+                            height: 28,
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            borderRadius: 0.75,
+                            color: outfitsSubTab === tab.id ? ACCENT_DARK : '#CBD5E1',
+                            bgcolor: outfitsSubTab === tab.id ? ACCENT : SURFACE_BG,
+                            border: outfitsSubTab === tab.id ? BORDER_ACTIVE : BORDER_SUBTLE,
                           }}
                         >
-                          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.4 }}>
-                            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                          {isEn ? tab.en : tab.zh}
+                        </Button>
+                      ))}
+                    </Stack>
+
+                    {outfitsSubTab === 'suits' ? (
+                      <Box>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 0.85 }}>
+                        {OUTFITS.map((o) => {
+                          const unlocked = progress.unlockedOutfits.includes(o.id);
+                          const equipped = progress.selectedOutfit === o.id;
+                          const canAfford = progress.gold >= o.cost;
+                          return (
+                            <Box
+                              key={o.id}
+                              onClick={() => {
+                                if (unlocked || canAfford) handleOutfitAction(o.id);
+                              }}
+                              sx={{
+                                p: 1.15,
+                                borderRadius: 1,
+                                bgcolor: equipped ? 'rgba(229, 169, 60, 0.14)' : SURFACE_BG,
+                                border: equipped ? BORDER_ACTIVE : BORDER_SUBTLE,
+                                cursor: unlocked || canAfford ? 'pointer' : 'default',
+                              }}
+                            >
+                              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.4 }}>
+                                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                                  <Box
+                                    sx={{
+                                      width: 11,
+                                      height: 11,
+                                      borderRadius: '2px',
+                                      bgcolor: o.primary,
+                                      border: `1.5px solid ${o.accent}`,
+                                    }}
+                                  />
+                                  <Typography sx={{ fontWeight: 800, fontSize: '0.82rem' }}>
+                                    {isEn ? o.nameEn : o.nameZh}
+                                  </Typography>
+                                </Stack>
+                                <Typography sx={{ fontSize: '0.68rem', color: '#9CA3AF' }}>
+                                  {equipped ? (isEn ? 'On' : '已穿戴') : unlocked ? '' : `${o.cost}G`}
+                                </Typography>
+                              </Stack>
+                              <Typography sx={{ fontSize: '0.7rem', color: '#D1D5DB', mb: 0.45 }}>
+                                {isEn ? o.bonusTextEn : o.bonusTextZh}
+                              </Typography>
                               <Box
                                 sx={{
-                                  width: 11,
-                                  height: 11,
-                                  borderRadius: '2px',
-                                  bgcolor: o.primary,
-                                  border: `1.5px solid ${o.accent}`,
+                                  px: 0.7,
+                                  py: 0.4,
+                                  borderRadius: 0.75,
+                                  bgcolor: 'rgba(15, 23, 42, 0.7)',
+                                  borderLeft: `2.5px solid ${o.ultColor}`,
                                 }}
-                              />
-                              <Typography sx={{ fontWeight: 800, fontSize: '0.82rem' }}>
-                                {isEn ? o.nameEn : o.nameZh}
-                              </Typography>
-                            </Stack>
-                            <Typography sx={{ fontSize: '0.68rem', color: '#9CA3AF' }}>
-                              {equipped ? (isEn ? 'On' : '已穿戴') : unlocked ? '' : `${o.cost}G`}
-                            </Typography>
-                          </Stack>
-                          <Typography sx={{ fontSize: '0.7rem', color: '#D1D5DB', mb: 0.45 }}>
-                            {isEn ? o.bonusTextEn : o.bonusTextZh}
-                          </Typography>
-                          <Box
-                            sx={{
-                              px: 0.7,
-                              py: 0.4,
-                              borderRadius: 0.75,
-                              bgcolor: 'rgba(15, 23, 42, 0.7)',
-                              borderLeft: `2.5px solid ${o.ultColor}`,
-                            }}
-                          >
-                            <Typography sx={{ fontSize: '0.66rem', fontWeight: 800, color: o.ultColor, lineHeight: 1.25 }}>
-                              ★ {isEn ? o.ultNameEn : o.ultNameZh}
-                            </Typography>
-                            <Typography sx={{ fontSize: '0.62rem', color: '#9CA3AF', lineHeight: 1.3 }}>
-                              {isEn ? o.ultDescEn : o.ultDescZh}
-                            </Typography>
-                          </Box>
+                              >
+                                <Typography sx={{ fontSize: '0.66rem', fontWeight: 800, color: o.ultColor, lineHeight: 1.25 }}>
+                                  ★ {isEn ? o.ultNameEn : o.ultNameZh}
+                                </Typography>
+                                <Typography sx={{ fontSize: '0.62rem', color: '#9CA3AF', lineHeight: 1.3 }}>
+                                  {isEn ? o.ultDescEn : o.ultDescZh}
+                                </Typography>
+                              </Box>
+                            </Box>
+                          );
+                        })}
                         </Box>
-                      );
-                    })}
-                  </Box>
+                        <StarPowerSelector
+                          outfitId={progress.selectedOutfit}
+                          isEn={isEn}
+                          gold={progress.gold}
+                          unlocked={progress.unlockedStarPowers ?? []}
+                          selected={progress.selectedStarPowers?.[progress.selectedOutfit]}
+                          onUnlockOrEquip={handleStarPowerAction}
+                        />
+                      </Box>
+                    ) : (
+                      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 0.85 }}>
+                        {AURAS.map((a) => {
+                          const unlocked = progress.unlockedAuras.includes(a.id);
+                          const equipped = progress.selectedAura === a.id;
+                          const canAfford = progress.gold >= a.cost;
+                          return (
+                            <Box
+                              key={a.id}
+                              onClick={() => {
+                                if (unlocked || canAfford) handleAuraAction(a.id);
+                              }}
+                              sx={{
+                                p: 1.15,
+                                borderRadius: 1,
+                                bgcolor: equipped ? 'rgba(229, 169, 60, 0.14)' : SURFACE_BG,
+                                border: equipped ? BORDER_ACTIVE : BORDER_SUBTLE,
+                                cursor: unlocked || canAfford ? 'pointer' : 'default',
+                              }}
+                            >
+                              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.35 }}>
+                                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                                  <Box
+                                    sx={{
+                                      width: 12,
+                                      height: 12,
+                                      borderRadius: '50%',
+                                      bgcolor: a.color,
+                                      boxShadow: a.id !== 'none' ? `0 0 8px ${a.color}` : 'none',
+                                    }}
+                                  />
+                                  <Typography sx={{ fontWeight: 800, fontSize: '0.82rem', color: '#F3F4F6' }}>
+                                    {isEn ? a.nameEn : a.nameZh}
+                                  </Typography>
+                                </Stack>
+                                <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', fontWeight: 800, color: equipped ? ACCENT : '#9CA3AF' }}>
+                                  {equipped ? (isEn ? 'On' : '已佩戴') : unlocked ? (isEn ? 'Equip' : '佩戴') : `${a.cost}G`}
+                                </Typography>
+                              </Stack>
+                              <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8', lineHeight: 1.35 }}>
+                                {isEn ? a.descEn : a.descZh}
+                              </Typography>
+                            </Box>
+                          );
+                        })}
+                      </Box>
+                    )}
+                  </Stack>
                 ) : null}
 
                 {activePanel === 'upgrades' ? (
-                  <Stack spacing={0.9}>
+                  <Stack spacing={0.85}>
                     {META_UPGRADES.map((u) => {
                       const lv = progress.metaLevels[u.id] ?? 0;
                       const maxed = lv >= u.maxLevel;
-                      const cost = u.baseCost + lv * u.costStep;
+                      const cost = getMetaUpgradeCost(u, lv);
                       const canAfford = progress.gold >= cost;
                       return (
                         <Stack
                           key={u.id}
                           direction="row"
                           sx={{
-                            p: 1.15,
+                            p: 1.1,
                             borderRadius: 1,
                             bgcolor: SURFACE_BG,
                             border: BORDER_SUBTLE,
@@ -2109,7 +3220,7 @@ export default function ZombieSurvivorGame() {
                           }}
                         >
                           <Box sx={{ flex: 1 }}>
-                            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.3 }}>
+                            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.25 }}>
                               <Typography sx={{ fontWeight: 800, fontSize: '0.82rem' }}>
                                 {isEn ? u.nameEn : u.nameZh}
                               </Typography>
@@ -2117,17 +3228,17 @@ export default function ZombieSurvivorGame() {
                                 {lv}/{u.maxLevel}
                               </Typography>
                             </Stack>
-                            <Typography sx={{ fontSize: '0.7rem', color: '#9CA3AF', mb: 0.5 }}>
+                            <Typography sx={{ fontSize: '0.68rem', color: '#9CA3AF', mb: 0.45 }}>
                               {isEn ? u.descEn : u.descZh}
                             </Typography>
-                            <Stack direction="row" spacing={0.4} sx={{ maxWidth: 180 }}>
+                            <Stack direction="row" spacing={0.3} sx={{ maxWidth: 210 }}>
                               {Array.from({ length: u.maxLevel }).map((_, i) => (
                                 <Box
                                   key={i}
                                   sx={{
                                     flex: 1,
                                     height: 4,
-                                    bgcolor: i < lv ? ACCENT : 'rgba(255,255,255,0.12)',
+                                    bgcolor: i < lv ? u.color : 'rgba(255,255,255,0.12)',
                                   }}
                                 />
                               ))}
@@ -2139,14 +3250,10 @@ export default function ZombieSurvivorGame() {
                             disabled={maxed || !canAfford}
                             onClick={() => handleMetaUpgrade(u.id)}
                             sx={{
-                              minWidth: 74,
-                              height: 30,
-                              borderRadius: 0.75,
+                              ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK),
+                              minWidth: 82,
+                              height: 32,
                               fontSize: '0.72rem',
-                              fontWeight: 800,
-                              color: maxed ? '#9CA3AF' : ACCENT_DARK,
-                              bgcolor: maxed ? 'rgba(255,255,255,0.06)' : ACCENT,
-                              '&.Mui-disabled': { bgcolor: 'rgba(255,255,255,0.05)', color: '#6B7280' },
                             }}
                           >
                             {maxed ? 'MAX' : `${cost}G`}
@@ -2154,6 +3261,361 @@ export default function ZombieSurvivorGame() {
                         </Stack>
                       );
                     })}
+                  </Stack>
+                ) : null}
+
+                {activePanel === 'chips' ? (
+                  <Stack spacing={0.9}>
+                        {/* Chip Gacha Roll Controls (Brawl Starr-Drop Buttons!) */}
+                        <Stack direction="row" spacing={0.9}>
+                          <Button
+                            fullWidth
+                            size="small"
+                            disabled={progress.gold < CHIP_DRAW_COST}
+                            onClick={() => handleDrawChips(1)}
+                            sx={{
+                              ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK),
+                              height: 40,
+                              fontSize: '0.78rem',
+                            }}
+                          >
+                            {isEn ? `★ Draw 1× (${CHIP_DRAW_COST}G)` : `★ 单抽盲盒 ${CHIP_DRAW_COST}G`}
+                          </Button>
+                          <Button
+                            fullWidth
+                            size="small"
+                            disabled={progress.gold < CHIP_DRAW5_COST}
+                            onClick={() => handleDrawChips(5)}
+                            sx={{
+                              ...brawlBtnSx('#E879F9', '#9333EA', '#581C87', '#FFFFFF'),
+                              height: 40,
+                              fontSize: '0.78rem',
+                            }}
+                          >
+                            {isEn ? `✦ 5× Mega (${CHIP_DRAW5_COST}G)` : `✦ 五连开箱 ${CHIP_DRAW5_COST}G`}
+                          </Button>
+                        </Stack>
+
+                        {chipBanner ? (
+                          <Box sx={{ px: 1, py: 0.6, borderRadius: 0.75, bgcolor: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.4)' }}>
+                            <Typography sx={{ fontSize: '0.7rem', fontWeight: 800, color: '#BAE6FD' }}>{chipBanner}</Typography>
+                          </Box>
+                        ) : null}
+
+                        {/* Active Chip Summary + 3-to-1 Merge Buttons */}
+                        <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', gap: 0.5, alignItems: 'center', justifyContent: 'space-between' }}>
+                          <Typography sx={{ fontSize: '0.66rem', color: '#94A3B8' }}>
+                            {isEn
+                              ? `Equipped: DMG+${Math.round(chipBonuses.damagePct * 100)}% CRIT+${Math.round(chipBonuses.critPct * 100)}% HP+${chipBonuses.hpFlat}`
+                              : `已生效：伤+${Math.round(chipBonuses.damagePct * 100)}% · 暴+${Math.round(chipBonuses.critPct * 100)}% · 充+${Math.round(chipBonuses.ultPct * 100)}% · 血+${chipBonuses.hpFlat}`}
+                          </Typography>
+                          <Stack direction="row" spacing={0.45} sx={{ flexWrap: 'wrap', gap: 0.45 }}>
+                            <Button
+                              size="small"
+                              disabled={progress.chips.length === 0}
+                              onClick={handleAutoEquipBestChips}
+                              sx={{
+                                minWidth: 0,
+                                px: 0.75,
+                                height: 22,
+                                fontSize: '0.62rem',
+                                fontWeight: 900,
+                                color: '#FEF08A',
+                                bgcolor: 'rgba(250, 204, 21, 0.2)',
+                                border: '1px solid rgba(250, 204, 21, 0.6)',
+                              }}
+                            >
+                              {isEn ? '★ Auto Equip' : '★ 最强装配'}
+                            </Button>
+                            <Button
+                              size="small"
+                              disabled={progress.chips.length < 3}
+                              onClick={handleAutoMergeAllChips}
+                              sx={{
+                                minWidth: 0,
+                                px: 0.75,
+                                height: 22,
+                                fontSize: '0.62rem',
+                                fontWeight: 900,
+                                color: '#E9D5FF',
+                                bgcolor: 'rgba(168, 85, 247, 0.24)',
+                                border: '1px solid rgba(192, 132, 252, 0.65)',
+                              }}
+                            >
+                              {isEn ? '⚡ Merge All' : '⚡ 一键全合'}
+                            </Button>
+                            {(['common', 'rare', 'epic'] as ChipRarity[]).map((rar) => {
+                              const equippedSet = new Set(progress.equippedChipIds);
+                              const cnt = progress.chips.filter((c) => c.rarity === rar && !equippedSet.has(c.id)).length;
+                              const meta = CHIP_RARITY_META[rar];
+                              return (
+                                <Button
+                                  key={rar}
+                                  size="small"
+                                  disabled={cnt < 3}
+                                  onClick={() => handleSynthesizeRarity(rar)}
+                                  sx={{
+                                    minWidth: 0,
+                                    px: 0.75,
+                                    height: 22,
+                                    fontSize: '0.62rem',
+                                    fontWeight: 800,
+                                    color: meta.color,
+                                    bgcolor: meta.bg,
+                                    border: `1px solid ${meta.color}66`,
+                                    '&.Mui-disabled': { opacity: 0.35, color: '#94A3B8', borderColor: 'rgba(255,255,255,0.1)' },
+                                  }}
+                                >
+                                  {meta.nameZh}3合1({cnt})
+                                </Button>
+                              );
+                            })}
+                          </Stack>
+                        </Stack>
+
+                        {progress.chips.length === 0 ? (
+                          <Box sx={{ p: 2, textAlign: 'center', borderRadius: 1, bgcolor: SURFACE_BG, border: BORDER_SUBTLE }}>
+                            <Typography sx={{ fontSize: '0.74rem', color: '#94A3B8' }}>
+                              {isEn
+                                ? 'No chips yet! Spend Gold above to roll Tactical Chips (equip up to 3).'
+                                : '暂无战术芯片！消耗金币抽取随机品质芯片（绿/蓝/紫/金），3 枚同品可 100% 合成升品，最多同时装配 3 枚！'}
+                            </Typography>
+                          </Box>
+                        ) : (
+                          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 0.65 }}>
+                            {[...progress.chips]
+                              .sort((a, b) => {
+                                const ae = progress.equippedChipIds.includes(a.id) ? 1 : 0;
+                                const be = progress.equippedChipIds.includes(b.id) ? 1 : 0;
+                                if (ae !== be) return be - ae;
+                                return CHIP_RARITY_META[b.rarity].mult - CHIP_RARITY_META[a.rarity].mult;
+                              })
+                              .map((c) => {
+                                const eq = progress.equippedChipIds.includes(c.id);
+                                const rMeta = CHIP_RARITY_META[c.rarity];
+                                const sMeta = CHIP_STAT_META[c.stat];
+                                return (
+                                  <Box
+                                    key={c.id}
+                                    onClick={() => handleToggleEquipChip(c.id)}
+                                    sx={{
+                                      p: 0.85,
+                                      borderRadius: 0.9,
+                                      cursor: 'pointer',
+                                      bgcolor: eq ? rMeta.bg : SURFACE_BG,
+                                      border: eq ? `1.5px solid ${rMeta.color}` : BORDER_SUBTLE,
+                                    }}
+                                  >
+                                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.2 }}>
+                                      <Stack direction="row" spacing={0.45} sx={{ alignItems: 'center' }}>
+                                        <ChipStatSvgIcon stat={c.stat} size={17} color={rMeta.color} />
+                                        <Typography sx={{ fontSize: '0.64rem', fontWeight: 900, color: rMeta.color }}>
+                                          {isEn ? rMeta.nameEn : rMeta.nameZh}
+                                        </Typography>
+                                      </Stack>
+                                      <Typography sx={{ fontSize: '0.6rem', fontWeight: 800, color: eq ? '#FDE68A' : '#64748B' }}>
+                                        {eq ? (isEn ? 'EQUIPPED' : '已装备') : isEn ? 'Equip' : '点击装备'}
+                                      </Typography>
+                                    </Stack>
+                                    <Typography sx={{ fontSize: '0.74rem', fontWeight: 800, color: '#F3F4F6' }}>
+                                      {isEn ? `${sMeta.nameEn} +${c.value}${sMeta.unit}` : sMeta.fmt(c.value)}
+                                    </Typography>
+                                  </Box>
+                                );
+                              })}
+                          </Box>
+                        )}
+                  </Stack>
+                ) : null}
+
+                {activePanel === 'prep' ? (
+                  <Stack spacing={1}>
+                    <Stack direction="row" spacing={0.4}>
+                      {(
+                        [
+                          { id: 'codex' as const, zh: `悬赏·图鉴${claimableBountyCount ? `(+${claimableBountyCount})` : ''}`, en: 'Codex' },
+                          { id: 'leaderboard' as const, zh: '🏆 排行', en: 'Rank' },
+                          { id: 'supplies' as const, zh: `补给${selectedSupplies.length ? `(${selectedSupplies.length})` : ''}`, en: 'Prep' },
+                          { id: 'contracts' as const, zh: `契约${selectedContracts.length ? `(${selectedContracts.length})` : ''}`, en: 'Risk' },
+                          { id: 'achievements' as const, zh: '成就', en: 'Medal' },
+                        ] as const
+                      ).map((tab) => (
+                        <Button
+                          key={tab.id}
+                          size="small"
+                          onClick={() => setPrepSubTab(tab.id)}
+                          sx={{
+                            flex: 1,
+                            minWidth: 0,
+                            px: 0.35,
+                            height: 28,
+                            fontSize: '0.62rem',
+                            fontWeight: 800,
+                            borderRadius: 0.75,
+                            color: prepSubTab === tab.id ? ACCENT_DARK : '#CBD5E1',
+                            bgcolor: prepSubTab === tab.id ? ACCENT : SURFACE_BG,
+                            border: prepSubTab === tab.id ? BORDER_ACTIVE : BORDER_SUBTLE,
+                          }}
+                        >
+                          {isEn ? tab.en : tab.zh}
+                        </Button>
+                      ))}
+                    </Stack>
+
+                    {prepSubTab === 'codex' ? (
+                      <CodexAndBountiesPanel
+                        isEn={isEn}
+                        bounties={todayBounties.items}
+                        onClaimBounty={handleClaimBounty}
+                      />
+                    ) : null}
+
+                    {prepSubTab === 'leaderboard' ? (
+                      <LeaderboardPanel isEn={isEn} currentUsername={sessionUser?.username} />
+                    ) : null}
+
+                    {prepSubTab === 'supplies' ? (
+                      <Stack spacing={0.75}>
+                        <Typography sx={{ fontSize: '0.68rem', color: '#94A3B8' }}>
+                          {isEn
+                            ? 'Optional consumables deducted when launching a match.'
+                            : `勾选后将在开局自动扣费生效（当前预计消耗：${preRunSupplyCost}G）`}
+                        </Typography>
+                        {PRE_RUN_SUPPLIES.map((s) => {
+                          const checked = selectedSupplies.includes(s.id);
+                          return (
+                            <Stack
+                              key={s.id}
+                              direction="row"
+                              onClick={() => handleToggleSupply(s.id)}
+                              sx={{
+                                p: 1.05,
+                                borderRadius: 1,
+                                cursor: 'pointer',
+                                bgcolor: checked ? 'rgba(229, 169, 60, 0.14)' : SURFACE_BG,
+                                border: checked ? BORDER_ACTIVE : BORDER_SUBTLE,
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 1,
+                              }}
+                            >
+                              <Box>
+                                <Typography sx={{ fontWeight: 800, fontSize: '0.8rem', color: s.color }}>
+                                  {checked ? '✓ ' : ''}{isEn ? s.nameEn : s.nameZh}
+                                </Typography>
+                                <Typography sx={{ fontSize: '0.68rem', color: '#CBD5E1', mt: 0.15 }}>
+                                  {isEn ? s.descEn : s.descZh}
+                                </Typography>
+                              </Box>
+                              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', fontWeight: 900, color: ACCENT, flexShrink: 0 }}>
+                                {s.cost}G
+                              </Typography>
+                            </Stack>
+                          );
+                        })}
+                      </Stack>
+                    ) : null}
+
+                    {prepSubTab === 'contracts' ? (
+                      <Stack spacing={0.75}>
+                        <Typography sx={{ fontSize: '0.68rem', color: '#FCA5A5' }}>
+                          {isEn
+                            ? `Stack risk modifiers for bonus Gold (Current: ${contractGoldMult.toFixed(2)}×)`
+                            : `高风险高回报契约（联机由房主统一配置 · 当前总金币倍率：${contractGoldMult.toFixed(2)}×）`}
+                        </Typography>
+                        {CHALLENGE_CONTRACTS.map((c) => {
+                          const checked = selectedContracts.includes(c.id);
+                          const locked = Boolean(room) && !isHost;
+                          return (
+                            <Stack
+                              key={c.id}
+                              direction="row"
+                              onClick={() => {
+                                if (!locked) handleToggleContract(c.id);
+                              }}
+                              sx={{
+                                p: 1.05,
+                                borderRadius: 1,
+                                cursor: locked ? 'not-allowed' : 'pointer',
+                                opacity: locked && !checked ? 0.5 : 1,
+                                bgcolor: checked ? 'rgba(239, 68, 68, 0.16)' : SURFACE_BG,
+                                border: checked ? '1px solid rgba(248, 113, 113, 0.7)' : BORDER_SUBTLE,
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 1,
+                              }}
+                            >
+                              <Box>
+                                <Typography sx={{ fontWeight: 800, fontSize: '0.8rem', color: c.color }}>
+                                  {checked ? '✓ ' : ''}{isEn ? c.nameEn : c.nameZh}
+                                </Typography>
+                                <Typography sx={{ fontSize: '0.68rem', color: '#CBD5E1', mt: 0.15 }}>
+                                  {isEn ? c.descEn : c.descZh}
+                                </Typography>
+                              </Box>
+                              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', fontWeight: 900, color: '#4ADE80', flexShrink: 0 }}>
+                                +{Math.round(c.goldBonus * 100)}%G
+                              </Typography>
+                            </Stack>
+                          );
+                        })}
+                      </Stack>
+                    ) : null}
+
+                    {prepSubTab === 'achievements' ? (
+                      <Stack spacing={0.75}>
+                        {ACHIEVEMENTS.map((a) => {
+                          const st = a.check(progress);
+                          const claimed = progress.claimedAchievements.includes(a.id);
+                          const pct = Math.min(100, (st.current / Math.max(1, st.target)) * 100);
+                          return (
+                            <Stack
+                              key={a.id}
+                              direction="row"
+                              sx={{
+                                p: 1.0,
+                                borderRadius: 1,
+                                bgcolor: st.done && !claimed ? 'rgba(229, 169, 60, 0.14)' : SURFACE_BG,
+                                border: st.done && !claimed ? BORDER_ACTIVE : BORDER_SUBTLE,
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 1,
+                              }}
+                            >
+                              <Box sx={{ flex: 1 }}>
+                                <Stack direction="row" spacing={0.7} sx={{ alignItems: 'center' }}>
+                                  <Typography sx={{ fontWeight: 800, fontSize: '0.78rem', color: st.done ? a.badgeColor : '#E2E8F0' }}>
+                                    {isEn ? a.titleEn : a.titleZh}
+                                  </Typography>
+                                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.64rem', color: '#94A3B8' }}>
+                                    {Math.min(st.current, st.target)}/{st.target}
+                                  </Typography>
+                                </Stack>
+                                <Typography sx={{ fontSize: '0.66rem', color: '#9CA3AF', mb: 0.4 }}>
+                                  {isEn ? a.descEn : a.descZh}
+                                </Typography>
+                                <Box sx={{ height: 4, maxWidth: 190, bgcolor: 'rgba(255,255,255,0.1)' }}>
+                                  <Box sx={{ height: '100%', width: `${pct}%`, bgcolor: a.badgeColor }} />
+                                </Box>
+                              </Box>
+                              <Button
+                                size="small"
+                                disabled={!st.done || claimed}
+                                onClick={() => handleClaimAchievement(a.id)}
+                                sx={{
+                                  ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK),
+                                  minWidth: 78,
+                                  height: 30,
+                                  fontSize: '0.7rem',
+                                }}
+                              >
+                                {claimed ? (isEn ? 'Claimed' : '已领取') : `+${a.rewardGold}G`}
+                              </Button>
+                            </Stack>
+                          );
+                        })}
+                      </Stack>
+                    ) : null}
                   </Stack>
                 ) : null}
 
@@ -2319,6 +3781,7 @@ export default function ZombieSurvivorGame() {
                 ) : null}
               </Box>
             </Box>
+            </Box>
           ) : null}
         </>
       ) : (
@@ -2376,32 +3839,51 @@ export default function ZombieSurvivorGame() {
             </Stack>
 
             {acquiredSkills.length > 0 ? (
-              <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <Stack direction="row" spacing={0.4} useFlexGap sx={{ flexWrap: 'wrap', pointerEvents: 'auto' }}>
                 {acquiredSkills.map(([sid, lv]) => {
                   const sk = RUN_SKILL_MAP[sid];
+                  const isMax = Boolean(sk.isEvolution) || lv >= sk.maxLevel;
                   return (
-                    <Box
+                    <Tooltip
                       key={sid}
-                      sx={{
-                        px: 0.75,
-                        py: 0.25,
-                        borderRadius: 0.75,
-                        bgcolor: HUD_BG,
-                        borderLeft: `2.5px solid ${sk.color}`,
-                      }}
+                      title={`${isEn ? sk.nameEn : sk.nameZh} (${sk.isEvolution ? '超武' : `Lv.${lv}/${sk.maxLevel}`}) · ${isEn ? sk.descEn(lv) : sk.descZh(lv)}`}
+                      placement="right"
                     >
-                      <Typography sx={{ fontSize: '0.62rem', fontWeight: 700, color: '#F3F4F6', lineHeight: 1.1 }}>
-                        {isEn ? sk.badgeEn : sk.nameZh.slice(0, 4)}
-                      </Typography>
-                      <Stack direction="row" spacing={0.25} sx={{ mt: 0.25 }}>
-                        {Array.from({ length: sk.maxLevel }).map((_, i) => (
-                          <Box
-                            key={i}
-                            sx={{ width: 4, height: 3, bgcolor: i < lv ? ACCENT : 'rgba(255,255,255,0.2)' }}
-                          />
-                        ))}
-                      </Stack>
-                    </Box>
+                      <Box
+                        sx={{
+                          position: 'relative',
+                          width: 26,
+                          height: 26,
+                          borderRadius: 0.9,
+                          bgcolor: sk.isEvolution ? 'rgba(146, 64, 14, 0.88)' : 'rgba(13, 24, 52, 0.82)',
+                          border: `2px solid ${isMax ? BRAWL_YELLOW : sk.color}`,
+                          boxShadow: `0 2px 0 ${BRAWL_INK}`,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <SkillSvgIcon id={sid} size={17} color={sk.isEvolution ? BRAWL_YELLOW : sk.color} />
+                        <Box
+                          sx={{
+                            position: 'absolute',
+                            right: -3,
+                            bottom: -3,
+                            px: 0.3,
+                            borderRadius: 0.5,
+                            bgcolor: isMax ? BRAWL_YELLOW : '#0F172A',
+                            border: `1px solid ${BRAWL_INK}`,
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: '0.48rem',
+                            fontWeight: 900,
+                            color: isMax ? BRAWL_INK : '#E2E8F0',
+                            lineHeight: 1.15,
+                          }}
+                        >
+                          {sk.isEvolution ? '★' : lv}
+                        </Box>
+                      </Box>
+                    </Tooltip>
                   );
                 })}
               </Stack>
@@ -2459,9 +3941,9 @@ export default function ZombieSurvivorGame() {
             ) : null}
           </Stack>
 
-          {/* Top-Center: Clean Clock + Wave/Difficulty + Boss HP Bar */}
+          {/* Top-Center: Brawl Stars Skewed Stage / Wave Banner + Boss HP Bar */}
           <Stack
-            spacing={0.5}
+            spacing={0.55}
             sx={{
               position: 'absolute',
               top: 10,
@@ -2474,40 +3956,87 @@ export default function ZombieSurvivorGame() {
           >
             <Box
               sx={{
-                px: 1.5,
-                py: 0.4,
-                borderRadius: 1,
-                bgcolor: HUD_BG,
-                border: BORDER_SUBTLE,
+                px: 1.8,
+                py: 0.45,
+                borderRadius: 1.5,
+                transform: 'skewX(-10deg)',
+                background: hud.portalReady
+                  ? 'linear-gradient(180deg, #0EA5E9 0%, #4F46E5 100%)'
+                  : 'linear-gradient(180deg, #1E3A8A 0%, #0F172A 100%)',
+                border: `2.5px solid ${hud.portalReady ? '#7DD3FC' : BRAWL_INK}`,
+                boxShadow: `inset 0 2px 0 rgba(255,255,255,0.28), 0 4px 0 ${BRAWL_INK}`,
                 textAlign: 'center',
               }}
             >
-              <Typography
-                sx={{
-                  fontFamily: 'var(--font-mono)',
-                  fontWeight: 900,
-                  fontSize: { xs: '0.96rem', sm: '1.12rem' },
-                  lineHeight: 1.1,
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                {formatTimer(hud.elapsedSec)}
-              </Typography>
-              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.64rem', color: hudDiff.color, fontWeight: 700 }}>
-                {isEn ? `W${hud.wave} · ${hudDiff.nameEn}` : `第 ${hud.wave} 波 · ${hudDiff.nameZh}`}
-              </Typography>
-              <Typography
-                sx={{
-                  display: { xs: 'block', sm: 'none' },
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '0.6rem',
-                  color: ACCENT,
-                  fontWeight: 800,
-                  mt: 0.1,
-                }}
-              >
-                {hud.kills}杀 · +{hud.goldEarned}G
-              </Typography>
+              <Box sx={{ transform: 'skewX(10deg)' }}>
+                {hud.gameMode === 'stage' ? (
+                  <>
+                    <Typography
+                      sx={{
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 900,
+                        fontSize: { xs: '0.88rem', sm: '1.04rem' },
+                        lineHeight: 1.15,
+                        color: '#FFFFFF',
+                        textShadow: BRAWL_TEXT_OUTLINE_SM,
+                      }}
+                    >
+                      {isEn ? `STAGE ${hud.stageCode}` : `第 ${hud.stageCode} 关 · ${hud.stageChapterName}`}
+                    </Typography>
+                    <Typography
+                      sx={{
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '0.66rem',
+                        color: hud.portalReady ? '#FEF08A' : '#BAE6FD',
+                        fontWeight: 900,
+                        textShadow: BRAWL_TEXT_OUTLINE_SM,
+                      }}
+                    >
+                      {hud.portalReady
+                        ? hud.isCoop
+                          ? `★ 传送门已开启 (${hud.portalInCount}/${hud.portalNeeded})${hud.portalCountdown > 0 ? ` · ${hud.portalCountdown}s` : ''}`
+                          : isEn
+                            ? '★ PORTAL OPEN · ENTER CENTER'
+                            : '★ 传送门已开启 · 前往中央'
+                        : isEn
+                          ? `Enemies ${hud.stageRemaining}/${hud.stageTotal} · ${formatTimer(hud.elapsedSec)}`
+                          : `剩余敌人 ${hud.stageRemaining}/${hud.stageTotal} · ${formatTimer(hud.elapsedSec)}`}
+                    </Typography>
+                  </>
+                ) : (
+                  <>
+                    <Typography
+                      sx={{
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 900,
+                        fontSize: { xs: '0.96rem', sm: '1.15rem' },
+                        lineHeight: 1.1,
+                        color: '#FFFFFF',
+                        textShadow: BRAWL_TEXT_OUTLINE_SM,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {formatTimer(hud.elapsedSec)}
+                    </Typography>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: BRAWL_YELLOW, fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                      {isEn ? `W${hud.wave} · ${hudDiff.nameEn}` : `第 ${hud.wave} 波 · ${hudDiff.nameZh}`}
+                      {hud.contracts.length > 0 ? ` · ${hud.contractGoldMult.toFixed(1)}×G` : ''}
+                    </Typography>
+                  </>
+                )}
+                <Typography
+                  sx={{
+                    display: { xs: 'block', sm: 'none' },
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.62rem',
+                    color: BRAWL_YELLOW,
+                    fontWeight: 900,
+                    mt: 0.1,
+                  }}
+                >
+                  {hud.kills}杀 · +{hud.goldEarned}G
+                </Typography>
+              </Box>
             </Box>
 
             {hud.bossMaxHp > 0 ? (
@@ -2543,76 +4072,356 @@ export default function ZombieSurvivorGame() {
             ) : null}
           </Stack>
 
-          {/* Top-Right: Kills + Gold + Compact Action Icons */}
+          {/* Top-Right: Kills/Gold + Black Market on Top Row, Vertical 4-Button Utility Rail Directly Below! */}
           <Stack
-            direction="row"
-            spacing={0.65}
+            spacing={0.7}
             sx={{
               position: 'absolute',
-              top: 12,
-              right: { xs: 10, sm: 16 },
-              zIndex: 11,
-              alignItems: 'center',
+              top: 10,
+              right: { xs: 10, sm: 14 },
+              zIndex: 12,
+              alignItems: 'flex-end',
+              pointerEvents: 'none',
             }}
           >
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{
-                display: { xs: 'none', sm: 'flex' },
-                height: 34,
-                px: 1.2,
-                borderRadius: 1,
-                bgcolor: HUD_BG,
-                border: BORDER_SUBTLE,
-                alignItems: 'center',
-                fontFamily: 'var(--font-mono)',
-                fontSize: '0.76rem',
-                fontWeight: 800,
-              }}
-            >
-              <span style={{ color: '#F3F4F6' }}>{hud.kills} 杀</span>
-              <span style={{ color: '#4B5563' }}>|</span>
-              <span style={{ color: ACCENT }}>+{hud.goldEarned}G</span>
+            {/* Top Row: Kills/Gold Pill + Black Market Button */}
+            <Stack direction="row" spacing={0.55} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+              <Stack
+                direction="row"
+                spacing={{ xs: 0.6, sm: 0.9 }}
+                sx={{
+                  height: { xs: 34, sm: 38 },
+                  px: { xs: 0.9, sm: 1.2 },
+                  borderRadius: 1.5,
+                  background: 'linear-gradient(180deg, #1E3A8A 0%, #0F172A 100%)',
+                  border: `2.5px solid ${BRAWL_INK}`,
+                  boxShadow: `inset 0 2px 0 rgba(255,255,255,0.2), 0 3px 0 ${BRAWL_INK}`,
+                  alignItems: 'center',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: { xs: '0.68rem', sm: '0.78rem' },
+                  fontWeight: 900,
+                  textShadow: BRAWL_TEXT_OUTLINE_SM,
+                }}
+              >
+                <span style={{ color: '#FFFFFF' }}>{hud.kills}杀</span>
+                <span style={{ color: '#64748B' }}>|</span>
+                <span style={{ color: BRAWL_YELLOW }}>+{hud.goldEarned}G</span>
+              </Stack>
+
+              {/* In-Run Brawl Field Black Market Sticker Button */}
+              {!hud.downed && phase === 'playing' ? (
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setBlackMarketOpen((v) => !v);
+                    playBrawlUiPop(1.1);
+                  }}
+                  sx={{
+                    ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK),
+                    height: { xs: 34, sm: 38 },
+                    px: { xs: 0.9, sm: 1.25 },
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    touchAction: 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.45,
+                    fontSize: { xs: '0.7rem', sm: '0.78rem' },
+                  }}
+                >
+                  <span>{isEn ? 'SHOP' : '黑市'}</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.64rem', color: '#78350F' }}>{progress.gold}G</span>
+                </Box>
+              ) : null}
             </Stack>
 
-            <Tooltip title={isEn ? 'BGM' : '背景音乐'}>
-              <IconButton
-                size="small"
-                onClick={() => updateSettings({ ...settings, bgmEnabled: !settings.bgmEnabled })}
-                aria-label={isEn ? 'BGM' : '背景音乐'}
-                sx={{ ...iconBtnSx, display: { xs: 'none', sm: 'inline-flex' }, color: settings.bgmEnabled ? ACCENT : '#6B7280' }}
+            {/* Right-Aligned Minimal 2-Button Vertical Rail (Unified Menu/Pause/Audio/Settings + Fullscreen!) */}
+            <Stack spacing={0.6} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+              <Tooltip title={isEn ? 'Menu / Pause / Audio' : '菜单 · 暂停 · 音效设置'} placement="left">
+                <IconButton
+                  size="small"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={openSettings}
+                  aria-label={isEn ? 'Menu & Settings' : '菜单与设置'}
+                  sx={iconBtnSx}
+                >
+                  <SettingsRoundedIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+
+              <Tooltip title={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen} placement="left">
+                <IconButton
+                  size="small"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => void toggleFullscreen()}
+                  aria-label={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}
+                  sx={iconBtnSx}
+                >
+                  {isFullscreen ? <FullscreenExitRoundedIcon fontSize="small" /> : <FullscreenRoundedIcon fontSize="small" />}
+                </IconButton>
+              </Tooltip>
+
+              {/* Quick Aim Priority Pill (Nearest / Boss-First / PC Mouse Manual) */}
+              <Tooltip
+                title={
+                  isEn
+                    ? 'Aim Priority: Nearest / Boss & Elites / Manual Mouse'
+                    : '切换瞄准模式：自动最近 / 优先Boss精英 / 鼠标手动'
+                }
+                placement="left"
               >
-                {settings.bgmEnabled ? <MusicNoteRoundedIcon fontSize="small" /> : <MusicOffRoundedIcon fontSize="small" />}
-              </IconButton>
-            </Tooltip>
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    cycleAimPriority();
+                  }}
+                  sx={{
+                    px: 0.65,
+                    py: 0.3,
+                    borderRadius: 1.2,
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    touchAction: 'none',
+                    background:
+                      settings.aimPriority === 'boss'
+                        ? 'linear-gradient(180deg, #EF4444 0%, #B91C1C 100%)'
+                        : settings.aimPriority === 'manual'
+                          ? 'linear-gradient(180deg, #A855F7 0%, #7C3AED 100%)'
+                          : 'linear-gradient(180deg, #334155 0%, #1E293B 100%)',
+                    border: `2px solid ${BRAWL_INK}`,
+                    boxShadow: `0 2px 0 ${BRAWL_INK}`,
+                    fontSize: '0.58rem',
+                    fontWeight: 900,
+                    color: '#FFFFFF',
+                    textShadow: BRAWL_TEXT_OUTLINE_SM,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {settings.aimPriority === 'boss'
+                    ? isEn ? 'BOSS' : '锁首领'
+                    : settings.aimPriority === 'manual'
+                      ? isEn ? 'AIM' : '手动'
+                      : isEn ? 'AUTO' : '最近'}
+                </Box>
+              </Tooltip>
+            </Stack>
 
-            <Tooltip title={isEn ? 'Settings' : '设置'}>
-              <IconButton size="small" onClick={openSettings} aria-label={isEn ? 'Settings' : '画面设置'} sx={iconBtnSx}>
-                <SettingsRoundedIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-
-            <Tooltip title={isEn ? 'Pause' : '暂停'}>
-              <IconButton size="small" onClick={saveAndPause} aria-label={isEn ? 'Pause' : '暂停'} sx={iconBtnSx}>
-                <PauseRoundedIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-
-            <Tooltip title={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}>
-              <IconButton
-                size="small"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => void toggleFullscreen()}
-                aria-label={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}
-                sx={iconBtnSx}
-              >
-                {isFullscreen ? <FullscreenExitRoundedIcon fontSize="small" /> : <FullscreenRoundedIcon fontSize="small" />}
-              </IconButton>
-            </Tooltip>
+            {/* Dynamic Kill-Streak Combo Meter + Perfect Dodge Flash Pill */}
+            {hud.comboCount >= 5 || hud.perfectDodgeActive ? (
+              <Stack spacing={0.45} sx={{ alignItems: 'flex-end', mt: 0.4, pointerEvents: 'none' }}>
+                {hud.perfectDodgeActive ? (
+                  <Box
+                    sx={{
+                      px: 1.0,
+                      py: 0.25,
+                      borderRadius: 1,
+                      transform: 'skewX(-10deg)',
+                      background: 'linear-gradient(180deg, #FFE14D 0%, #F59E0B 100%)',
+                      border: `2px solid ${BRAWL_INK}`,
+                      boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                    }}
+                  >
+                    <Typography sx={{ transform: 'skewX(10deg)', fontSize: '0.68rem', fontWeight: 900, color: BRAWL_INK }}>
+                      ⚡ 极限闪避 · 必暴！
+                    </Typography>
+                  </Box>
+                ) : null}
+                {hud.comboCount >= 5 ? (
+                  <Box
+                    sx={{
+                      px: 1.05,
+                      py: 0.35,
+                      borderRadius: 1.25,
+                      background:
+                        hud.comboCount >= 100
+                          ? 'linear-gradient(180deg, #F43F5E 0%, #9F1239 100%)'
+                          : hud.comboCount >= 50
+                            ? 'linear-gradient(180deg, #F97316 0%, #C2410C 100%)'
+                            : 'linear-gradient(180deg, #1E3A8A 0%, #0F172A 100%)',
+                      border: `2px solid ${BRAWL_INK}`,
+                      boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                      minWidth: 88,
+                      textAlign: 'right',
+                    }}
+                  >
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.84rem', fontWeight: 900, color: BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.05 }}>
+                      🔥 {hud.comboCount} 连杀
+                    </Typography>
+                    {hud.comboCount >= 20 ? (
+                      <Typography sx={{ fontSize: '0.54rem', fontWeight: 800, color: '#FEF08A', lineHeight: 1.2 }}>
+                        暴击/金币 +{hud.comboCount >= 200 ? 20 : hud.comboCount >= 100 ? 15 : hud.comboCount >= 50 ? 10 : 5}%
+                      </Typography>
+                    ) : null}
+                    <Box sx={{ mt: 0.25, height: 3.5, borderRadius: 99, bgcolor: 'rgba(0,0,0,0.45)', overflow: 'hidden' }}>
+                      <Box
+                        sx={{
+                          height: '100%',
+                          width: `${Math.min(100, (hud.comboTimer / Math.max(0.1, hud.comboMaxTimer)) * 100)}%`,
+                          bgcolor: BRAWL_YELLOW,
+                        }}
+                      />
+                    </Box>
+                  </Box>
+                ) : null}
+              </Stack>
+            ) : null}
           </Stack>
 
-          {/* Bottom-Left: Minimal HP Bar + Active Weapon Only */}
+          {/* Non-Blocking Floating Brawl Field Black Market Drawer WITH Click-Outside Backdrop & Per-Run Caps */}
+          {blackMarketOpen && phase === 'playing' && !hud.downed ? (
+            <>
+              <Box
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  setBlackMarketOpen(false);
+                }}
+                sx={{ position: 'absolute', inset: 0, zIndex: 20 }}
+              />
+              <Box
+                onPointerDown={(e) => e.stopPropagation()}
+                sx={{
+                  position: 'absolute',
+                  top: 56,
+                  right: { xs: 52, sm: 62 },
+                  width: { xs: 248, sm: 292 },
+                  zIndex: 21,
+                  p: 1.25,
+                  borderRadius: 2,
+                  background: BRAWL_PANEL_BG,
+                  border: `3px solid ${BRAWL_INK}`,
+                  boxShadow: `inset 0 3px 0 rgba(255,255,255,0.22), 0 6px 0 ${BRAWL_INK}, 0 12px 28px rgba(0,0,0,0.62)`,
+                  animation: 'brawlShopPop 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
+                  '@keyframes brawlShopPop': {
+                    '0%': { opacity: 0, transform: 'scale(0.88) translateY(-10px)' },
+                    '100%': { opacity: 1, transform: 'scale(1) translateY(0)' },
+                  },
+                }}
+              >
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.75 }}>
+                  <Typography sx={{ fontSize: '0.78rem', fontWeight: 900, color: ACCENT, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    {isEn ? `FIELD SHOP (${progress.gold}G)` : `战地黑市补给 (${progress.gold}G)`}
+                  </Typography>
+                  <IconButton size="small" onClick={() => setBlackMarketOpen(false)} sx={{ color: '#9CA3AF', p: 0.2 }}>
+                    <CloseRoundedIcon sx={{ fontSize: 16 }} />
+                  </IconButton>
+                </Stack>
+                <Stack spacing={0.55}>
+                  {BLACK_MARKET_ITEMS.map((item) => {
+                    const bought = hud.blackMarketCounts[item.id] ?? 0;
+                    const cd = hud.blackMarketCds[item.id] ?? 0;
+                    const soldOut = bought >= item.maxPerRun;
+                    const liveCost = getBlackMarketItemCost(item, bought);
+                    const canBuy = !soldOut && cd <= 0 && progress.gold >= liveCost;
+                    return (
+                      <Stack
+                        key={item.id}
+                        direction="row"
+                        onClick={() => {
+                          if (canBuy) handleBuyBlackMarket(item.id);
+                        }}
+                        sx={{
+                          p: 0.75,
+                          borderRadius: 1,
+                          bgcolor: SURFACE_BG,
+                          border: BORDER_SUBTLE,
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 0.75,
+                          cursor: canBuy ? 'pointer' : 'not-allowed',
+                          opacity: canBuy ? 1 : 0.48,
+                          '&:hover': canBuy ? { borderColor: item.color } : undefined,
+                        }}
+                      >
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
+                          <BlackMarketSvgIcon id={item.id} size={22} color={item.color} />
+                          <Box sx={{ minWidth: 0 }}>
+                            <Stack direction="row" spacing={0.55} sx={{ alignItems: 'center' }}>
+                              <Typography sx={{ fontSize: '0.72rem', fontWeight: 900, color: item.color }} noWrap>
+                                {isEn ? item.nameEn : item.nameZh}
+                              </Typography>
+                              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.58rem', color: '#94A3B8', fontWeight: 800 }}>
+                                {soldOut ? '已售罄' : `余${item.maxPerRun - bought}/${item.maxPerRun}`}
+                              </Typography>
+                            </Stack>
+                            <Typography sx={{ fontSize: '0.6rem', color: '#CBD5E1', lineHeight: 1.25 }}>
+                              {isEn ? item.descEn : item.descZh}
+                            </Typography>
+                          </Box>
+                        </Stack>
+                        <Typography
+                          sx={{
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: '0.7rem',
+                            fontWeight: 900,
+                            color: soldOut ? '#64748B' : cd > 0 ? '#38BDF8' : ACCENT,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {soldOut ? 'MAX' : cd > 0 ? `${cd}s` : `${liveCost}G`}
+                        </Typography>
+                      </Stack>
+                    );
+                  })}
+                </Stack>
+              </Box>
+            </>
+          ) : null}
+
+          {/* Co-op Brawl Tactical Quick Pins Sticker Strip (Overhead 3D Speech Bubbles!) */}
+          {hud.isCoop && phase === 'playing' ? (
+            <Stack
+              direction="row"
+              spacing={0.45}
+              sx={{
+                position: 'absolute',
+                left: { xs: 10, sm: 16 },
+                bottom: { xs: 76, sm: 80 },
+                zIndex: 13,
+              }}
+            >
+              {COOP_PINS.map((pin) => (
+                <Tooltip key={pin.id} title={isEn ? pin.bubbleEn : pin.bubbleZh}>
+                  <Box
+                    role="button"
+                    tabIndex={0}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      engineRef.current?.sendCoopPin(pin.id);
+                    }}
+                    sx={{
+                      px: 0.7,
+                      py: 0.35,
+                      borderRadius: 1.25,
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                      touchAction: 'none',
+                      bgcolor: 'rgba(13, 24, 52, 0.9)',
+                      border: `2px solid ${pin.color}`,
+                      boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 0.35,
+                      '&:active': { transform: 'translateY(2px) scale(0.94)' },
+                    }}
+                  >
+                    <CoopPinSvgIcon id={pin.id} size={15} />
+                    <Typography sx={{ fontSize: '0.6rem', fontWeight: 900, color: '#FFFFFF' }}>
+                      {isEn ? pin.labelEn : pin.labelZh}
+                    </Typography>
+                  </Box>
+                </Tooltip>
+              ))}
+            </Stack>
+          ) : null}
+
+          {/* Bottom-Left: Brawl Stars Chunky HP Bar Card */}
           <Box
             sx={{
               position: 'absolute',
@@ -2620,17 +4429,18 @@ export default function ZombieSurvivorGame() {
               bottom: { xs: 12, sm: 14 },
               zIndex: 11,
               pointerEvents: 'none',
-              width: { xs: 164, sm: 224 },
-              px: { xs: 1, sm: 1.15 },
-              py: 0.7,
-              borderRadius: 1,
-              bgcolor: HUD_BG,
-              border: BORDER_SUBTLE,
+              width: { xs: 176, sm: 238 },
+              px: { xs: 1.1, sm: 1.3 },
+              py: 0.8,
+              borderRadius: 1.75,
+              background: 'linear-gradient(180deg, #1E3A8A 0%, #0F172A 100%)',
+              border: `2.5px solid ${BRAWL_INK}`,
+              boxShadow: `inset 0 2px 0 rgba(255,255,255,0.22), 0 4px 0 ${BRAWL_INK}`,
             }}
           >
-            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.45 }}>
-              <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
-                <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', fontWeight: 800, color: hud.downed ? ACCENT : '#F3F4F6' }}>
+            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.76rem', fontWeight: 900, color: hud.downed ? BRAWL_YELLOW : '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                   {hud.downed ? (isEn ? 'DOWNED' : '倒地待救') : `HP ${hud.hp}/${hud.maxHp}`}
                 </Typography>
                 {hud.shieldActive ? (
@@ -2638,29 +4448,51 @@ export default function ZombieSurvivorGame() {
                     sx={{
                       px: 0.55,
                       py: 0.1,
-                      borderRadius: 0.5,
-                      bgcolor: 'rgba(56, 189, 248, 0.22)',
-                      border: '1px solid rgba(56, 189, 248, 0.65)',
-                      fontSize: '0.58rem',
-                      fontWeight: 800,
-                      color: '#7DD3FC',
-                      lineHeight: 1.2,
+                      borderRadius: 0.75,
+                      bgcolor: '#22D3EE',
+                      border: `1.5px solid ${BRAWL_INK}`,
+                      fontSize: '0.56rem',
+                      fontWeight: 900,
+                      color: BRAWL_INK,
+                      lineHeight: 1.15,
                     }}
                   >
                     {isEn ? 'SHIELD' : '护盾'}
                   </Box>
                 ) : null}
+                {hud.revivesLeft > 0 ? (
+                  <Box
+                    sx={{
+                      px: 0.55,
+                      py: 0.1,
+                      borderRadius: 0.75,
+                      bgcolor: '#F43F5E',
+                      border: `1.5px solid ${BRAWL_INK}`,
+                      fontSize: '0.56rem',
+                      fontWeight: 900,
+                      color: '#FFFFFF',
+                      lineHeight: 1.15,
+                    }}
+                  >
+                    复活×{hud.revivesLeft}
+                  </Box>
+                ) : null}
               </Stack>
-              <Typography sx={{ fontSize: '0.68rem', color: '#9CA3AF', fontWeight: 600 }}>
+              <Typography sx={{ fontSize: '0.68rem', color: '#BAE6FD', fontWeight: 800 }}>
                 {isEn ? activeWeapon.nameEn : activeWeapon.nameZh}
               </Typography>
             </Stack>
-            <Box sx={{ height: 5, bgcolor: 'rgba(255,255,255,0.14)' }}>
+            <Box sx={{ height: 9, borderRadius: 99, bgcolor: BRAWL_INK, p: '1.5px', overflow: 'hidden' }}>
               <Box
                 sx={{
                   height: '100%',
+                  borderRadius: 99,
                   width: `${hpPct}%`,
-                  bgcolor: hud.downed ? ACCENT : hpPct > 35 ? '#22C55E' : '#DC2626',
+                  background: hud.downed
+                    ? 'linear-gradient(90deg, #F59E0B 0%, #FFD028 100%)'
+                    : hpPct > 35
+                      ? 'linear-gradient(90deg, #16A34A 0%, #4ADE80 100%)'
+                      : 'linear-gradient(90deg, #B91C1C 0%, #FB7185 100%)',
                   transition: 'width 0.12s ease',
                 }}
               />
@@ -2814,12 +4646,19 @@ export default function ZombieSurvivorGame() {
                 right: { xs: 14, sm: 18 },
                 bottom: { xs: 14, sm: 16 },
                 zIndex: 14,
-                width: { xs: 64, sm: 80 },
-                height: { xs: 64, sm: 54 },
-                borderRadius: { xs: '50%', sm: 1 },
+                width: { xs: 66, sm: 84 },
+                height: { xs: 66, sm: 58 },
+                borderRadius: { xs: '50%', sm: 1.75 },
                 overflow: 'hidden',
-                bgcolor: HUD_BG,
-                border: hud.dashCd <= 0 ? `2px solid ${ACCENT}` : BORDER_SUBTLE,
+                background:
+                  hud.dashCd <= 0
+                    ? `linear-gradient(180deg, ${BRAWL_CYAN} 0%, #0284C7 100%)`
+                    : 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
+                border: `3px solid ${BRAWL_INK}`,
+                boxShadow:
+                  hud.dashCd <= 0
+                    ? `inset 0 3px 0 rgba(255,255,255,0.45), 0 4px 0 ${BRAWL_CYAN_LIP}, 0 6px 14px rgba(34,211,238,0.4)`
+                    : `0 3px 0 ${BRAWL_INK}`,
                 cursor: hud.dashCd <= 0 ? 'pointer' : 'default',
                 userSelect: 'none',
                 touchAction: 'none',
@@ -2827,8 +4666,8 @@ export default function ZombieSurvivorGame() {
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transition: 'border-color 0.12s ease, transform 0.08s ease',
-                '&:active': hud.dashCd <= 0 ? { transform: 'scale(0.93)' } : undefined,
+                transition: 'transform 0.08s ease',
+                '&:active': hud.dashCd <= 0 ? { transform: 'translateY(3px) scale(0.94)' } : undefined,
               }}
             >
               {hud.dashCd > 0 ? (
@@ -2849,8 +4688,9 @@ export default function ZombieSurvivorGame() {
                   position: 'relative',
                   zIndex: 1,
                   fontWeight: 900,
-                  fontSize: { xs: '0.8rem', sm: '0.76rem' },
-                  color: hud.dashCd <= 0 ? ACCENT : '#9CA3AF',
+                  fontSize: { xs: '0.84rem', sm: '0.84rem' },
+                  color: hud.dashCd <= 0 ? '#FFFFFF' : '#94A3B8',
+                  textShadow: hud.dashCd <= 0 ? BRAWL_TEXT_OUTLINE_SM : 'none',
                   lineHeight: 1.15,
                 }}
               >
@@ -2863,7 +4703,8 @@ export default function ZombieSurvivorGame() {
                   display: { xs: 'none', sm: 'block' },
                   fontFamily: 'var(--font-mono)',
                   fontSize: '0.58rem',
-                  color: '#9CA3AF',
+                  fontWeight: 800,
+                  color: hud.dashCd <= 0 ? '#E0F2FE' : '#64748B',
                 }}
               >
                 SPACE
@@ -2967,62 +4808,120 @@ export default function ZombieSurvivorGame() {
       )}
 
       {/* =====================================================================
-          UNIFIED NON-BLOCKING FLOATING SKILL DOCK (SOLO & CO-OP · MOBILE & PC)
+          ULTRA-SLIM SEMI-TRANSPARENT FLOATING SKILL STRIP (MINIMAL OBSTRUCTION!)
       ===================================================================== */}
       {phase === 'playing' && levelChoices.length > 0 ? (
         <Box
           sx={{
             position: 'absolute',
-            top: { xs: 54, sm: 58 },
+            top: hud.bossMaxHp > 0 ? { xs: 106, sm: 104 } : { xs: 60, sm: 56 },
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 20,
-            width: { xs: 'calc(100% - 16px)', sm: 'auto' },
-            maxWidth: 620,
+            width: { xs: 'calc(100% - 14px)', sm: 'auto' },
+            maxWidth: 480,
             pointerEvents: 'none',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 0.6,
+            gap: 0.35,
+            transition: 'top 0.18s ease',
           }}
         >
-          {/* Compact header pill with 1-tap collapse/expand */}
-          <Stack
-            direction="row"
-            spacing={0.8}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              e.preventDefault();
-              setSkillBarCollapsed((v) => !v);
-            }}
-            sx={{
-              pointerEvents: 'auto',
-              touchAction: 'none',
-              cursor: 'pointer',
-              px: 1.25,
-              py: 0.4,
-              borderRadius: 99,
-              bgcolor: 'rgba(18, 22, 30, 0.9)',
-              border: BORDER_ACTIVE,
-              alignItems: 'center',
-              boxShadow: '0 4px 16px rgba(0,0,0,0.45)',
-            }}
-          >
-            <Typography sx={{ fontSize: { xs: '0.68rem', sm: '0.74rem' }, fontWeight: 900, color: ACCENT }}>
-              {isEn ? `LV.${hud.level} UPGRADE` : `升级 LV.${hud.level}`}
-            </Typography>
-            <Typography sx={{ fontSize: { xs: '0.62rem', sm: '0.66rem' }, color: '#D1D5DB', fontWeight: 600 }}>
-              {skillBarCollapsed
-                ? isEn
-                  ? 'Tap to pick'
-                  : '点此展开选技能'
-                : isEn
-                  ? 'Move while picking · Auto-kite on idle'
-                  : '边走边选 · 松手自动避怪'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.64rem', fontWeight: 800, color: '#9CA3AF' }}>
-              {skillBarCollapsed ? '▼' : '▲'}
-            </Typography>
+          {/* Slimmer control pill row */}
+          <Stack direction="row" spacing={0.45} sx={{ alignItems: 'center', pointerEvents: 'none' }}>
+            <Stack
+              direction="row"
+              spacing={0.45}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setSkillBarCollapsed((v) => !v);
+              }}
+              sx={{
+                pointerEvents: 'auto',
+                touchAction: 'none',
+                cursor: 'pointer',
+                px: 0.85,
+                py: 0.14,
+                borderRadius: 99,
+                bgcolor: 'rgba(13, 24, 52, 0.78)',
+                backdropFilter: 'blur(4px)',
+                border: `2px solid ${BRAWL_YELLOW}`,
+                alignItems: 'center',
+                boxShadow: `0 2px 0 ${BRAWL_INK}`,
+              }}
+            >
+              <Typography sx={{ fontSize: '0.62rem', fontWeight: 900, color: ACCENT }}>
+                LV.{hud.level}
+              </Typography>
+              <Typography sx={{ fontSize: '0.58rem', fontWeight: 900, color: '#BAE6FD' }}>
+                {skillBarCollapsed ? (isEn ? 'PICK ▼' : '选技能 ▼') : '▲'}
+              </Typography>
+            </Stack>
+
+            {!skillBarCollapsed ? (
+              <>
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    setSkillDetailOpen((v) => !v);
+                    playBrawlUiPop(1.05);
+                  }}
+                  sx={{
+                    pointerEvents: 'auto',
+                    touchAction: 'none',
+                    cursor: 'pointer',
+                    px: 0.78,
+                    py: 0.14,
+                    borderRadius: 99,
+                    bgcolor: skillDetailOpen ? 'rgba(56, 189, 248, 0.28)' : 'rgba(13, 24, 52, 0.76)',
+                    backdropFilter: 'blur(4px)',
+                    border: `2px solid ${skillDetailOpen ? '#38BDF8' : 'rgba(148, 163, 184, 0.65)'}`,
+                    boxShadow: `0 2px 0 ${BRAWL_INK}`,
+                    fontSize: '0.58rem',
+                    fontWeight: 900,
+                    color: skillDetailOpen ? '#E0F2FE' : '#CBD5E1',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {skillDetailOpen ? (isEn ? 'Slim' : '精简') : isEn ? 'ⓘ Info' : 'ⓘ 详情'}
+                </Box>
+
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    handleRerollSkills();
+                  }}
+                  sx={{
+                    pointerEvents: 'auto',
+                    touchAction: 'none',
+                    cursor: progress.gold >= hud.rerollCost ? 'pointer' : 'not-allowed',
+                    opacity: progress.gold >= hud.rerollCost ? 1 : 0.45,
+                    px: 0.8,
+                    py: 0.14,
+                    borderRadius: 99,
+                    bgcolor: 'rgba(13, 24, 52, 0.76)',
+                    backdropFilter: 'blur(4px)',
+                    border: `2px solid ${BRAWL_YELLOW}`,
+                    boxShadow: `0 2px 0 ${BRAWL_INK}`,
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.58rem',
+                    fontWeight: 900,
+                    color: '#FDE68A',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {isEn ? `↻ ${hud.rerollCost}G` : `重随 ${hud.rerollCost}G`}
+                </Box>
+              </>
+            ) : null}
           </Stack>
 
           {!skillBarCollapsed ? (
@@ -3030,7 +4929,7 @@ export default function ZombieSurvivorGame() {
               sx={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: { xs: 0.6, sm: 0.85 },
+                gap: { xs: 0.45, sm: 0.6 },
                 width: '100%',
                 pointerEvents: 'none',
               }}
@@ -3039,91 +4938,183 @@ export default function ZombieSurvivorGame() {
                 const cur = hud.skills[sk.id] ?? 0;
                 const nextLv = cur + 1;
                 const isEvo = Boolean(sk.isEvolution);
+                const evoHint = !isEvo ? getSkillEvolutionHint(sk.id, hud.skills) : null;
+                const fullTip = `${isEn ? sk.nameEn : sk.nameZh} · ${isEn ? sk.descEn(nextLv) : sk.descZh(nextLv)}${
+                  evoHint
+                    ? ` (${isEn ? `Evo w/ ${evoHint.partner.nameEn}` : `进化搭配：+${evoHint.partner.nameZh} → ${evoHint.evo.nameZh}`})`
+                    : ''
+                }`;
                 return (
-                  <Box
-                    key={sk.id}
-                    role="button"
-                    tabIndex={0}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      chooseSkill(sk.id);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') chooseSkill(sk.id);
-                    }}
-                    sx={{
-                      pointerEvents: 'auto',
-                      touchAction: 'none',
-                      userSelect: 'none',
-                      p: { xs: 0.85, sm: 1.15 },
-                      borderRadius: 1,
-                      bgcolor: isEvo ? 'rgba(34, 28, 16, 0.92)' : 'rgba(15, 20, 28, 0.88)',
-                      border: isEvo ? BORDER_ACTIVE : BORDER_SUBTLE,
-                      borderTop: `3px solid ${isEvo ? ACCENT : sk.color}`,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 0.35,
-                      boxShadow: '0 6px 18px rgba(0,0,0,0.42)',
-                      transition: 'transform 0.08s ease, border-color 0.12s ease',
-                      '&:hover': { borderColor: ACCENT },
-                      '&:active': { transform: 'scale(0.95)' },
-                    }}
-                  >
-                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.3 }}>
-                      <Typography
-                        noWrap
-                        sx={{ fontSize: { xs: '0.58rem', sm: '0.64rem' }, fontWeight: 800, color: isEvo ? ACCENT : sk.color }}
-                      >
-                        {isEvo ? (isEn ? '★ EVO' : '★ 超武') : isEn ? sk.badgeEn : sk.badgeZh}
-                      </Typography>
-                      <Typography
-                        sx={{
-                          fontFamily: 'var(--font-mono)',
-                          fontSize: '0.58rem',
-                          fontWeight: 800,
-                          color: ACCENT,
-                          flexShrink: 0,
-                        }}
-                      >
-                        {isEvo ? 'MAX' : cur === 0 ? 'NEW' : `L${nextLv}`}
-                      </Typography>
-                    </Stack>
-
-                    <Typography
-                      noWrap
-                      sx={{ fontWeight: 900, fontSize: { xs: '0.76rem', sm: '0.84rem' }, color: isEvo ? '#FDE68A' : '#F3F4F6' }}
-                    >
-                      {isEn ? sk.nameEn : sk.nameZh}
-                    </Typography>
-
-                    <Typography
+                  <Tooltip key={sk.id} title={fullTip} placement="bottom" enterDelay={260}>
+                    <Box
+                      role="button"
+                      tabIndex={0}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        chooseSkill(sk.id);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') chooseSkill(sk.id);
+                      }}
                       sx={{
-                        fontSize: { xs: '0.62rem', sm: '0.68rem' },
-                        color: '#CBD5E1',
-                        lineHeight: 1.3,
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
+                        pointerEvents: 'auto',
+                        touchAction: 'none',
+                        userSelect: 'none',
+                        px: { xs: 0.65, sm: 0.8 },
+                        py: { xs: 0.5, sm: 0.6 },
+                        borderRadius: 1.35,
+                        background: isEvo
+                          ? 'linear-gradient(180deg, rgba(146,64,14,0.88) 0%, rgba(41,17,5,0.84) 100%)'
+                          : 'linear-gradient(180deg, rgba(22,42,92,0.74) 0%, rgba(12,20,40,0.72) 100%)',
+                        backdropFilter: 'blur(5px)',
+                        border: `2px solid ${isEvo ? BRAWL_YELLOW : evoHint?.hasPartner ? '#FACC15' : BRAWL_INK}`,
+                        borderTop: `3px solid ${isEvo ? BRAWL_YELLOW : sk.color}`,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 0.2,
+                        boxShadow: isEvo
+                          ? `0 3px 0 ${BRAWL_INK}, 0 0 18px rgba(255, 208, 40, 0.5)`
+                          : `0 3px 0 ${BRAWL_INK}`,
+                        animation: `brawlSkillPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.04}s both`,
+                        '@keyframes brawlSkillPop': {
+                          '0%': { opacity: 0, transform: 'translateY(-10px) scale(0.9)' },
+                          '100%': { opacity: 1, transform: 'translateY(0) scale(1)' },
+                        },
+                        transition: 'transform 0.08s ease, background 0.12s ease',
+                        '&:hover': {
+                          background: isEvo
+                            ? 'linear-gradient(180deg, rgba(180,83,9,0.94) 0%, rgba(69,26,3,0.92) 100%)'
+                            : 'linear-gradient(180deg, rgba(30,58,138,0.88) 0%, rgba(15,23,42,0.86) 100%)',
+                          borderColor: BRAWL_YELLOW,
+                        },
+                        '&:active': { transform: 'translateY(2px) scale(0.96)' },
                       }}
                     >
-                      {isEn ? sk.descEn(nextLv) : sk.descZh(nextLv)}
-                    </Typography>
+                      {/* Row 1: Compact Icon + Skill Name + Level/Hotkey + Tiny Banish X */}
+                      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.35 }}>
+                        <Stack direction="row" spacing={0.4} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
+                          <SkillSvgIcon id={sk.id} size={16} color={isEvo ? BRAWL_YELLOW : sk.color} />
+                          <Typography
+                            noWrap
+                            sx={{
+                              fontWeight: 900,
+                              fontSize: { xs: '0.68rem', sm: '0.74rem' },
+                              color: isEvo ? '#FDE68A' : '#FFFFFF',
+                              textShadow: BRAWL_TEXT_OUTLINE_SM,
+                            }}
+                          >
+                            {isEn ? sk.nameEn : sk.nameZh}
+                          </Typography>
+                        </Stack>
 
-                    <Typography
-                      sx={{
-                        display: { xs: 'none', sm: 'block' },
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.6rem',
-                        color: '#6B7280',
-                        mt: 'auto',
-                      }}
-                    >
-                      [{idx + 1}]
-                    </Typography>
-                  </Box>
+                        <Stack direction="row" spacing={0.3} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                          <Typography
+                            sx={{
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: '0.56rem',
+                              fontWeight: 900,
+                              color: isEvo || evoHint?.hasPartner ? BRAWL_YELLOW : '#7DD3FC',
+                            }}
+                          >
+                            {isEvo ? '★超武' : cur === 0 ? 'NEW' : `L${nextLv}`}
+                          </Typography>
+                          {!isEvo && hud.banishesLeft > 0 ? (
+                            <Box
+                              role="button"
+                              title={isEn ? `Banish (${hud.banishesLeft} left)` : `本局禁用（剩${hud.banishesLeft}次）`}
+                              onPointerDown={(e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                handleBanishSkill(sk.id);
+                              }}
+                              sx={{
+                                width: 15,
+                                height: 15,
+                                borderRadius: '50%',
+                                bgcolor: 'rgba(239, 68, 68, 0.25)',
+                                border: '1px solid rgba(248, 113, 113, 0.6)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: '0.6rem',
+                                fontWeight: 900,
+                                color: '#FCA5A5',
+                                lineHeight: 1,
+                                '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.55)', color: '#FFFFFF' },
+                              }}
+                            >
+                              ×
+                            </Box>
+                          ) : null}
+                        </Stack>
+                      </Stack>
+
+                      {/* Row 2: Ultra-clear short stat in Slim mode, OR full multi-line description + evo recipe when 'ⓘ 详情' is toggled! */}
+                      {skillDetailOpen ? (
+                        <Stack spacing={0.3} sx={{ mt: 0.15 }}>
+                          <Typography
+                            sx={{
+                              fontSize: { xs: '0.6rem', sm: '0.64rem' },
+                              color: '#E2E8F0',
+                              lineHeight: 1.32,
+                            }}
+                          >
+                            {isEn ? sk.descEn(nextLv) : sk.descZh(nextLv)}
+                          </Typography>
+                          {evoHint ? (
+                            <Typography
+                              sx={{
+                                fontSize: '0.56rem',
+                                fontWeight: 900,
+                                color: evoHint.hasPartner ? '#FEF08A' : '#94A3B8',
+                                lineHeight: 1.25,
+                              }}
+                            >
+                              {evoHint.hasPartner
+                                ? isEn
+                                  ? `★ EVO Ready: +${evoHint.partner.nameEn} → ${evoHint.evo.nameEn}`
+                                  : `★ 超武配方：+${evoHint.partner.nameZh} → ${evoHint.evo.nameZh}`
+                                : isEn
+                                  ? `Pairs w/ ${evoHint.partner.nameEn} → ${evoHint.evo.nameEn}`
+                                  : `可搭配：+${evoHint.partner.nameZh} → ${evoHint.evo.nameZh}`}
+                            </Typography>
+                          ) : null}
+                        </Stack>
+                      ) : (
+                        <Stack direction="row" spacing={0.35} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                          <Typography
+                            noWrap
+                            sx={{
+                              fontSize: { xs: '0.58rem', sm: '0.62rem' },
+                              color: evoHint?.hasPartner ? '#FEF08A' : '#CBD5E1',
+                              fontWeight: evoHint?.hasPartner ? 800 : 600,
+                              flex: 1,
+                              minWidth: 0,
+                            }}
+                          >
+                            {evoHint?.hasPartner
+                              ? isEn
+                                ? `★ ${getSkillShortSummary(sk.id, nextLv, isEn)}`
+                                : `★进化·${getSkillShortSummary(sk.id, nextLv, isEn)}`
+                              : getSkillShortSummary(sk.id, nextLv, isEn)}
+                          </Typography>
+                          <Typography
+                            sx={{
+                              display: { xs: 'none', sm: 'block' },
+                              fontFamily: 'var(--font-mono)',
+                              fontSize: '0.54rem',
+                              color: '#94A3B8',
+                              flexShrink: 0,
+                            }}
+                          >
+                            [{idx + 1}]
+                          </Typography>
+                        </Stack>
+                      )}
+                    </Box>
+                  </Tooltip>
                 );
               })}
             </Box>
@@ -3150,45 +5141,51 @@ export default function ZombieSurvivorGame() {
           <Box
             sx={{
               width: '100%',
-              maxWidth: 320,
-              p: 2.5,
-              borderRadius: 1.5,
-              bgcolor: PANEL_BG,
-              border: BORDER_SUBTLE,
+              maxWidth: 336,
+              p: 2.6,
+              borderRadius: 2.25,
+              background: BRAWL_PANEL_BG,
+              border: `3px solid ${BRAWL_INK}`,
+              boxShadow: `inset 0 3px 0 rgba(255,255,255,0.24), 0 8px 0 ${BRAWL_INK}, 0 14px 36px rgba(0,0,0,0.7)`,
               textAlign: 'center',
             }}
           >
-            <Typography sx={{ fontWeight: 900, fontSize: '1.1rem', mb: 0.4 }}>
+            <Typography sx={{ fontWeight: 900, fontSize: '1.25rem', color: BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE, mb: 0.4 }}>
               {isEn ? 'PAUSED' : '游戏暂停'}
             </Typography>
-            <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: '#9CA3AF', mb: 2 }}>
-              {formatTimer(hud.elapsedSec)} · {isEn ? `W${hud.wave}` : `第 ${hud.wave} 波`} · {hud.kills} {isEn ? 'Kills' : '杀'}
+            <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', fontWeight: 800, color: '#BAE6FD', mb: 2 }}>
+              {formatTimer(hud.elapsedSec)} · {hud.gameMode === 'stage' ? `第 ${hud.stageCode} 关` : isEn ? `W${hud.wave}` : `第 ${hud.wave} 波`} · {hud.kills} {isEn ? 'Kills' : '杀'}
             </Typography>
 
-            <Stack spacing={0.9}>
+            <Stack spacing={1}>
               <Button
-                variant="contained"
                 onClick={() => {
                   engineRef.current?.setPaused(false);
                   setPhase('playing');
+                  playBrawlUiPop(1.1);
                 }}
-                sx={{ fontWeight: 800, color: ACCENT_DARK, bgcolor: ACCENT, boxShadow: 'none', '&:hover': { bgcolor: '#F0B84D', boxShadow: 'none' } }}
+                sx={{ ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK), height: 42, fontSize: '0.88rem' }}
               >
-                {isEn ? 'Resume' : '继续游戏'}
+                {isEn ? 'Resume' : '继续战斗'}
               </Button>
-              <Button variant="outlined" onClick={openSettings} sx={{ color: '#E5E7EB', borderColor: 'rgba(255,255,255,0.2)' }}>
+              <Button
+                onClick={openSettings}
+                sx={{ ...brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF'), height: 38, fontSize: '0.82rem' }}
+              >
                 {isEn ? 'Settings' : '画面与音效'}
               </Button>
               {!hud.isCoop ? (
                 <Button
-                  variant="outlined"
-                  onClick={() => launchCombat({ difficulty })}
-                  sx={{ color: '#E5E7EB', borderColor: 'rgba(255,255,255,0.2)' }}
+                  onClick={() => launchCombat({ difficulty, gameMode, contracts: selectedContracts })}
+                  sx={{ ...brawlBtnSx('#A855F7', '#7C3AED', '#4C1D95', '#FFFFFF'), height: 38, fontSize: '0.82rem' }}
                 >
                   {isEn ? 'Restart' : '重新开始'}
                 </Button>
               ) : null}
-              <Button variant="outlined" color="warning" onClick={() => returnToBase(true)}>
+              <Button
+                onClick={() => returnToBase(true)}
+                sx={{ ...brawlBtnSx('#FB7185', '#E11D48', BRAWL_MAGENTA_LIP, '#FFFFFF'), height: 38, fontSize: '0.82rem' }}
+              >
                 {hud.isCoop ? (isEn ? 'Leave Match' : '退出联机对局') : isEn ? 'Save & Exit' : '保存并返回'}
               </Button>
             </Stack>
@@ -3214,30 +5211,82 @@ export default function ZombieSurvivorGame() {
         >
           <Box
             sx={{
+              position: 'relative',
               width: '100%',
-              maxWidth: 400,
+              maxWidth: 420,
               p: 2.75,
-              borderRadius: 1.5,
-              bgcolor: PANEL_BG,
-              border: BORDER_SUBTLE,
+              borderRadius: 2.5,
+              background: BRAWL_PANEL_BG,
+              border: `3px solid ${runSummary.victory ? BRAWL_YELLOW : BRAWL_INK}`,
+              boxShadow: runSummary.victory
+                ? `inset 0 3px 0 rgba(255,255,255,0.3), 0 8px 0 ${BRAWL_INK}, 0 0 42px rgba(255, 208, 40, 0.55)`
+                : `inset 0 3px 0 rgba(255,255,255,0.22), 0 8px 0 ${BRAWL_INK}, 0 14px 36px rgba(0,0,0,0.72)`,
               textAlign: 'center',
+              animation: 'brawlSummaryPop 0.35s cubic-bezier(0.22, 1, 0.36, 1)',
+              '@keyframes brawlSummaryPop': {
+                '0%': { opacity: 0, transform: 'scale(0.8) translateY(20px)' },
+                '100%': { opacity: 1, transform: 'scale(1) translateY(0)' },
+              },
             }}
           >
-            <Typography sx={{ fontWeight: 900, fontSize: '1.25rem', color: '#F87171', mb: 0.35 }}>
-              {isEn ? 'RUN OVER' : '战斗结束'}
-            </Typography>
+            <Box
+              sx={{
+                display: 'inline-block',
+                px: 2.4,
+                py: 0.5,
+                mb: 0.75,
+                borderRadius: 1.5,
+                transform: 'skewX(-10deg)',
+                background: runSummary.victory
+                  ? 'linear-gradient(180deg, #FFE14D 0%, #F59E0B 100%)'
+                  : 'linear-gradient(180deg, #FB7185 0%, #DC2626 100%)',
+                border: `2.5px solid ${BRAWL_INK}`,
+                boxShadow: `0 4px 0 ${BRAWL_INK}`,
+              }}
+            >
+              <Typography
+                sx={{
+                  transform: 'skewX(10deg)',
+                  fontWeight: 900,
+                  fontSize: '1.28rem',
+                  color: '#FFFFFF',
+                  textShadow: BRAWL_TEXT_OUTLINE,
+                }}
+              >
+                {runSummary.victory
+                  ? isEn ? '★ VICTORY! ★' : '★ 闯关制霸 · 胜利！★'
+                  : isEn ? 'DEFEAT' : '战斗结束'}
+              </Typography>
+            </Box>
             <Typography sx={{ fontSize: '0.74rem', color: '#9CA3AF', mb: 1.75 }}>
               {isEn ? DIFFICULTY_MAP[runSummary.difficulty].nameEn : DIFFICULTY_MAP[runSummary.difficulty].nameZh}
+              {runSummary.gameMode === 'stage'
+                ? ` · ${runSummary.victory ? '3-3 通关' : `推进至第 ${runSummary.stageCleared}/${TOTAL_STAGE_FLOORS} 关`}`
+                : ''}
               {runSummary.isCoop ? (isEn ? ' · Co-op' : ' · 联机') : ''}
+              {runSummary.contracts.length > 0 ? ` · ${runSummary.contracts.length}契约` : ''}
               {runSummary.isNewBest ? (isEn ? ' · NEW BEST' : ' · 新纪录') : ''}
             </Typography>
 
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 0.85, mb: 1.5 }}>
               {[
                 { label: isEn ? 'Time' : '存活', val: formatTimer(runSummary.elapsedSec), col: '#F3F4F6' },
-                { label: isEn ? 'Kills' : '击杀', val: `${runSummary.kills}`, col: '#F3F4F6' },
-                { label: isEn ? 'Wave' : '波次', val: `W${runSummary.wave}`, col: '#D1D5DB' },
-                { label: isEn ? 'Gold' : '金币', val: `+${runSummary.goldEarned + runSummary.bonusGold}G`, col: ACCENT },
+                { label: isEn ? 'Kills' : '击杀', val: `${Math.round(runSummary.kills * summaryAnimPct)}`, col: '#F3F4F6' },
+                {
+                  label: runSummary.gameMode === 'stage' ? (isEn ? 'Stage' : '关卡') : isEn ? 'Wave' : '波次',
+                  val:
+                    runSummary.gameMode === 'stage'
+                      ? runSummary.victory
+                        ? '3-3 ★'
+                        : `${formatStageCode(stageIndexToCoord(Math.max(1, runSummary.stageCleared)).chapter, stageIndexToCoord(Math.max(1, runSummary.stageCleared)).floor)}`
+                      : `W${runSummary.wave}`,
+                  col: runSummary.victory ? '#FACC15' : '#D1D5DB',
+                },
+                {
+                  label: isEn ? 'Gold' : '金币',
+                  val: `+${Math.round((runSummary.goldEarned + runSummary.bonusGold) * summaryAnimPct)}G`,
+                  col: ACCENT,
+                },
               ].map((s) => (
                 <Box key={s.label} sx={{ p: 1, borderRadius: 1, bgcolor: SURFACE_BG, border: BORDER_SUBTLE }}>
                   <Typography sx={{ fontSize: '0.68rem', color: '#9CA3AF' }}>{s.label}</Typography>
@@ -3247,6 +5296,15 @@ export default function ZombieSurvivorGame() {
                 </Box>
               ))}
             </Box>
+
+            {/* Post-Run DPS Damage Breakdown, Stage Stars, Combo & Perfect Dodge Telemetry! */}
+            <DebriefDpsPanel
+              isEn={isEn}
+              breakdown={runSummary.damageBreakdown}
+              perfectDodges={runSummary.perfectDodges}
+              bestCombo={runSummary.bestCombo}
+              stageStarsEarned={runSummary.stageStarsEarned}
+            />
 
             {runSummary.isCoop && runSummary.squad.length > 1 ? (
               <Stack spacing={0.5} sx={{ mb: 1.5, textAlign: 'left' }}>
@@ -3261,12 +5319,18 @@ export default function ZombieSurvivorGame() {
                         py: 0.6,
                         borderRadius: 0.75,
                         bgcolor: SURFACE_BG,
+                        border: idx === 0 ? `1.5px solid ${BRAWL_YELLOW}` : BORDER_SUBTLE,
                         justifyContent: 'space-between',
                         fontSize: '0.74rem',
                       }}
                     >
                       <span>
-                        #{idx + 1} {m.name}
+                        #{idx + 1} {m.name}{' '}
+                        {idx === 0 ? (
+                          <span style={{ color: '#FACC15', fontWeight: 900, fontSize: '0.66rem' }}>👑 击杀王</span>
+                        ) : !m.downed ? (
+                          <span style={{ color: '#4ADE80', fontWeight: 800, fontSize: '0.64rem' }}>🛡 铁血老兵</span>
+                        ) : null}
                       </span>
                       <span style={{ fontFamily: 'var(--font-mono)', color: ACCENT }}>
                         Lv.{m.level} · {m.kills} 杀
@@ -3276,25 +5340,23 @@ export default function ZombieSurvivorGame() {
               </Stack>
             ) : null}
 
-            <Stack direction="row" spacing={1}>
+            <Stack direction="row" spacing={1.1}>
               {!runSummary.isCoop ? (
                 <Button
                   fullWidth
-                  variant="contained"
                   startIcon={<ReplayRoundedIcon fontSize="small" />}
-                  onClick={() => launchCombat({ difficulty })}
-                  sx={{ fontWeight: 800, color: ACCENT_DARK, bgcolor: ACCENT, boxShadow: 'none', '&:hover': { bgcolor: '#F0B84D', boxShadow: 'none' } }}
+                  onClick={() => launchCombat({ difficulty: runSummary.difficulty, gameMode: runSummary.gameMode, contracts: runSummary.contracts })}
+                  sx={{ ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK), height: 42, fontSize: '0.86rem' }}
                 >
-                  {isEn ? 'Retry' : '再来一局'}
+                  {isEn ? 'PLAY AGAIN' : '再来一局'}
                 </Button>
               ) : null}
               <Button
                 fullWidth
-                variant="outlined"
                 onClick={() => returnToBase(false)}
-                sx={{ color: '#E5E7EB', borderColor: 'rgba(255,255,255,0.25)', fontWeight: 700 }}
+                sx={{ ...brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF'), height: 42, fontSize: '0.86rem' }}
               >
-                {isEn ? 'Lobby' : '返回大厅'}
+                {isEn ? 'LOBBY' : '返回大厅'}
               </Button>
             </Stack>
           </Box>
@@ -3302,7 +5364,19 @@ export default function ZombieSurvivorGame() {
       ) : null}
 
       {/* =====================================================================
-          CLEAN GRAPHICS & AUDIO SETTINGS MODAL
+          BRAWL STARS CELEBRATION BURST & STARR-DROP GACHA REVEAL OVERLAYS
+      ===================================================================== */}
+      <BrawlCelebrationOverlay event={celebration} />
+      <BrawlGachaRevealModal
+        state={gachaReveal}
+        isEn={isEn}
+        gold={progress.gold}
+        onClose={() => setGachaReveal(null)}
+        onRedraw={(count) => handleDrawChips(count)}
+      />
+
+      {/* =====================================================================
+          UNIFIED BRAWL MENU, PAUSE, AUDIO & GRAPHICS SETTINGS MODAL (LOBBY & COMBAT)
       ===================================================================== */}
       {settingsOpen ? (
         <Box
@@ -3311,7 +5385,8 @@ export default function ZombieSurvivorGame() {
             position: 'absolute',
             inset: 0,
             zIndex: 30,
-            bgcolor: 'rgba(8, 10, 14, 0.6)',
+            bgcolor: 'rgba(6, 10, 22, 0.64)',
+            backdropFilter: 'blur(3px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -3322,25 +5397,112 @@ export default function ZombieSurvivorGame() {
             onClick={(e) => e.stopPropagation()}
             sx={{
               width: '100%',
-              maxWidth: 450,
-              maxHeight: '90%',
+              maxWidth: 460,
+              maxHeight: '88%',
               overflowY: 'auto',
               p: 2.25,
-              borderRadius: 1.5,
-              bgcolor: PANEL_BG,
-              border: BORDER_SUBTLE,
+              borderRadius: 2.25,
+              background: BRAWL_PANEL_BG,
+              border: `3px solid ${BRAWL_INK}`,
+              boxShadow: `inset 0 3px 0 rgba(255,255,255,0.22), 0 8px 0 ${BRAWL_INK}, 0 16px 38px rgba(0,0,0,0.7)`,
             }}
           >
-            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.75 }}>
-              <Typography sx={{ fontWeight: 800, fontSize: '0.96rem' }}>
-                {isEn ? 'Settings' : '画面与音效设置'}
+            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
+              <Typography sx={{ fontWeight: 900, fontSize: '1rem', color: BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                {phase === 'playing' || phase === 'paused'
+                  ? isEn ? 'GAME MENU & SETTINGS' : '暂停菜单与设置'
+                  : isEn ? 'AUDIO & GRAPHICS SETTINGS' : '音效与画面设置'}
               </Typography>
-              <IconButton size="small" onClick={closeSettings} sx={{ color: '#9CA3AF' }}>
+              <IconButton size="small" onClick={closeSettings} sx={{ color: '#CBD5E1' }}>
                 <CloseRoundedIcon fontSize="small" />
               </IconButton>
             </Stack>
 
             <Stack spacing={1.4}>
+              {/* Combat Pause / Resume / Restart / Exit Quick Controls */}
+              {phase === 'playing' || phase === 'paused' ? (
+                <Box
+                  sx={{
+                    p: 1.15,
+                    borderRadius: 1.5,
+                    bgcolor: 'rgba(11, 18, 33, 0.55)',
+                    border: `2px solid ${BRAWL_INK}`,
+                  }}
+                >
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', fontWeight: 800, color: '#BAE6FD', mb: 0.85, textAlign: 'center' }}>
+                    {formatTimer(hud.elapsedSec)} · {hud.gameMode === 'stage' ? `第 ${hud.stageCode} 关` : `第 ${hud.wave} 波`} · {hud.kills} 杀
+                    {hud.isCoop ? ' · 联机中不暂停战局' : ' · 已暂停'}
+                  </Typography>
+                  <Stack spacing={0.75}>
+                    <Button
+                      fullWidth
+                      onClick={() => {
+                        closeSettings();
+                        if (phase === 'paused') {
+                          engineRef.current?.setPaused(false);
+                          setPhase('playing');
+                        }
+                      }}
+                      sx={{ ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK), height: 38, fontSize: '0.84rem' }}
+                    >
+                      {isEn ? 'Resume Battle' : '继续战斗'}
+                    </Button>
+                    <Stack direction="row" spacing={0.75}>
+                      {!hud.isCoop ? (
+                        <Button
+                          fullWidth
+                          onClick={() => launchCombat({ difficulty, gameMode, contracts: selectedContracts })}
+                          sx={{ ...brawlBtnSx('#A855F7', '#7C3AED', '#4C1D95', '#FFFFFF'), height: 34, fontSize: '0.76rem' }}
+                        >
+                          {isEn ? 'Restart' : '重新开始'}
+                        </Button>
+                      ) : null}
+                      <Button
+                        fullWidth
+                        onClick={() => returnToBase(true)}
+                        sx={{ ...brawlBtnSx('#FB7185', '#E11D48', BRAWL_MAGENTA_LIP, '#FFFFFF'), height: 34, fontSize: '0.76rem' }}
+                      >
+                        {hud.isCoop ? (isEn ? 'Leave Co-op' : '退出联机') : isEn ? 'Save & Lobby' : '保存并返回大厅'}
+                      </Button>
+                    </Stack>
+                  </Stack>
+                </Box>
+              ) : null}
+
+              {/* Unified Quick Audio Toggles (BGM + SFX) */}
+              <Stack direction="row" spacing={0.8}>
+                <Button
+                  fullWidth
+                  startIcon={settings.bgmEnabled ? <MusicNoteRoundedIcon fontSize="small" /> : <MusicOffRoundedIcon fontSize="small" />}
+                  onClick={() => updateSettings({ ...settings, bgmEnabled: !settings.bgmEnabled })}
+                  sx={{
+                    ...(settings.bgmEnabled
+                      ? brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF')
+                      : brawlBtnSx('#475569', '#334155', '#0F172A', '#CBD5E1')),
+                    height: 36,
+                    fontSize: '0.74rem',
+                  }}
+                >
+                  {isEn ? (settings.bgmEnabled ? 'BGM ON' : 'BGM OFF') : settings.bgmEnabled ? '音乐：开' : '音乐：关'}
+                </Button>
+                <Button
+                  fullWidth
+                  startIcon={soundEnabled ? <VolumeUpRoundedIcon fontSize="small" /> : <VolumeOffRoundedIcon fontSize="small" />}
+                  onClick={() => {
+                    setSoundEnabled(!soundEnabled);
+                    playBrawlUiPop(1.05);
+                  }}
+                  sx={{
+                    ...(soundEnabled
+                      ? brawlBtnSx('#4ADE80', '#16A34A', BRAWL_GREEN_LIP, '#FFFFFF')
+                      : brawlBtnSx('#475569', '#334155', '#0F172A', '#CBD5E1')),
+                    height: 36,
+                    fontSize: '0.74rem',
+                  }}
+                >
+                  {isEn ? (soundEnabled ? 'SFX ON' : 'SFX OFF') : soundEnabled ? '音效：开' : '音效：关'}
+                </Button>
+              </Stack>
               {/* Quality Preset */}
               <Box>
                 <Typography sx={{ fontSize: '0.72rem', color: '#9CA3AF', mb: 0.6 }}>
@@ -3558,6 +5720,61 @@ export default function ZombieSurvivorGame() {
                     checked={settings.damageNumbers}
                     onChange={(_e, c) => updateSettings({ ...settings, damageNumbers: c })}
                   />
+                </Stack>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography sx={{ fontSize: '0.72rem', color: '#E5E7EB' }}>{isEn ? 'Haptics' : '触觉震动'}</Typography>
+                  <Switch
+                    size="small"
+                    checked={settings.hapticsEnabled}
+                    onChange={(_e, c) => updateSettings({ ...settings, hapticsEnabled: c })}
+                  />
+                </Stack>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography sx={{ fontSize: '0.72rem', color: '#E5E7EB' }}>{isEn ? 'Aim Mode' : '瞄准策略'}</Typography>
+                  <Button
+                    size="small"
+                    onClick={cycleAimPriority}
+                    sx={{
+                      minWidth: 62,
+                      height: 24,
+                      px: 0.8,
+                      fontSize: '0.66rem',
+                      fontWeight: 900,
+                      color: ACCENT_DARK,
+                      bgcolor: ACCENT,
+                    }}
+                  >
+                    {settings.aimPriority === 'boss'
+                      ? isEn ? 'Boss' : '锁首领'
+                      : settings.aimPriority === 'manual'
+                        ? isEn ? 'Manual' : '鼠标手动'
+                        : isEn ? 'Nearest' : '自动最近'}
+                  </Button>
+                </Stack>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography sx={{ fontSize: '0.72rem', color: '#E5E7EB' }}>{isEn ? 'Joystick' : '摇杆模式'}</Typography>
+                  <Button
+                    size="small"
+                    onClick={() =>
+                      updateSettings({
+                        ...settings,
+                        joystickMode: settings.joystickMode === 'fixed' ? 'dynamic' : 'fixed',
+                      })
+                    }
+                    sx={{
+                      minWidth: 62,
+                      height: 24,
+                      px: 0.8,
+                      fontSize: '0.66rem',
+                      fontWeight: 900,
+                      color: '#FFFFFF',
+                      bgcolor: settings.joystickMode === 'fixed' ? '#0284C7' : '#334155',
+                    }}
+                  >
+                    {settings.joystickMode === 'fixed'
+                      ? isEn ? 'Fixed' : '固定左下'
+                      : isEn ? 'Dynamic' : '动态跟随'}
+                  </Button>
                 </Stack>
               </Box>
 

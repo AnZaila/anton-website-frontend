@@ -69,6 +69,13 @@ type BlastCore3D = {
   maxLife: number;
 };
 
+type DashGhost3D = {
+  group: THREE.Group;
+  mat: THREE.MeshBasicMaterial;
+  life: number;
+  maxLife: number;
+};
+
 export type FirePool3D = {
   x: number;
   z: number;
@@ -110,7 +117,10 @@ const geoDecal = new THREE.PlaneGeometry(1.55, 1.55);
 const geoRing = new THREE.RingGeometry(0.76, 1.0, 24);
 const geoFirePool = new THREE.PlaneGeometry(2.1, 2.1);
 const geoSkyBeam = new THREE.CylinderGeometry(1, 1, 24, 14, 1, true);
+const geoLaserTube = new THREE.CylinderGeometry(0.11, 0.11, 1, 6, 1, true);
 const geoBlastCore = new THREE.SphereGeometry(1, 14, 12);
+const geoGhostBody = new THREE.BoxGeometry(0.62, 0.72, 0.36);
+const geoGhostHead = new THREE.BoxGeometry(0.46, 0.46, 0.46);
 const colFlameHot = new THREE.Color('#FFFBEB');
 const colFlameMid = new THREE.Color('#F97316');
 const colFlameCool = new THREE.Color('#B91C1C');
@@ -237,6 +247,8 @@ export class VFXSystem3D {
   private smokePuffPool: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial }[] = [];
   private blastCores: BlastCore3D[] = [];
   private blastCorePool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+  private dashGhosts: DashGhost3D[] = [];
+  private dashGhostPool: { group: THREE.Group; mat: THREE.MeshBasicMaterial }[] = [];
   private decals: THREE.Mesh[] = [];
   private decalCursor = 0;
   private pickupPools: Record<PickupKind3D, THREE.Group[]> = {
@@ -429,6 +441,75 @@ export class VFXSystem3D {
     this.shockwaves.push({ mesh, mat, startR: 0.35, endR, life: duration, maxLife: duration });
   }
 
+  /** Pooled translucent 3D survivor silhouette trail left behind during Tactical Dash! */
+  public spawnDashGhost(x: number, z: number, yaw: number, colorHex = '#38BDF8', duration = 0.28) {
+    if (this.dashGhosts.length > 14) return;
+    let entry = this.dashGhostPool.pop();
+    if (!entry) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const group = new THREE.Group();
+      const torso = new THREE.Mesh(geoGhostBody, mat);
+      torso.position.y = 0.85;
+      const head = new THREE.Mesh(geoGhostHead, mat);
+      head.position.y = 1.46;
+      group.add(torso, head);
+      this.scene.add(group);
+      entry = { group, mat };
+    } else {
+      entry.mat.color.set(colorHex);
+      entry.mat.opacity = 0.55;
+      entry.group.visible = true;
+    }
+    entry.group.position.set(x, 0, z);
+    entry.group.rotation.y = yaw;
+    entry.group.scale.setScalar(1);
+    this.dashGhosts.push({ group: entry.group, mat: entry.mat, life: duration, maxLife: duration });
+  }
+
+  /** Punchy directional gunfire muzzle sparks + bright gunsmoke gas puff! */
+  public spawnMuzzleBlast(x: number, y: number, z: number, dirX: number, dirZ: number, colorHex: string, heavy = false) {
+    this.spawnDirectionalBurst(x, y, z, dirX, dirZ, colorHex, heavy ? 7 : 3, heavy ? 13 : 9, heavy ? 0.95 : 0.65);
+    this.spawnVolumetricPuff({
+      x: x + dirX * 0.2,
+      y,
+      z: z + dirZ * 0.2,
+      vx: dirX * (heavy ? 5.5 : 3.2),
+      vy: 0.45,
+      vz: dirZ * (heavy ? 5.5 : 3.2),
+      drag: 4.0,
+      riseAccel: 1.0,
+      startScale: heavy ? 0.48 : 0.26,
+      endScale: heavy ? 1.55 : 0.85,
+      duration: heavy ? 0.24 : 0.15,
+      isSmoke: false,
+      colorHex,
+      opacity: heavy ? 0.85 : 0.62,
+      colorShiftFlame: false,
+    });
+    if (heavy) {
+      this.spawnVolumetricPuff({
+        x: x + dirX * 0.35,
+        y: y + 0.05,
+        z: z + dirZ * 0.35,
+        vx: dirX * 2.5,
+        vy: 0.9,
+        vz: dirZ * 2.5,
+        startScale: 0.38,
+        endScale: 1.5,
+        duration: 0.38,
+        isSmoke: true,
+        colorHex: '#475569',
+        opacity: 0.45,
+      });
+    }
+  }
+
   public spawnBeam(
     x1: number,
     y1: number,
@@ -440,30 +521,80 @@ export class VFXSystem3D {
     jagged = true,
     duration = 0.22,
   ) {
-    if (this.beams.length > 24) return;
-    const pts: THREE.Vector3[] = [];
-    const segs = jagged ? 7 : 2;
-    for (let i = 0; i <= segs; i += 1) {
-      const t = i / segs;
-      const jitter = jagged && i > 0 && i < segs ? 0.42 : 0;
-      pts.push(
-        new THREE.Vector3(
-          x1 + (x2 - x1) * t + (Math.random() - 0.5) * jitter,
-          y1 + (y2 - y1) * t + (Math.random() - 0.5) * jitter * 0.6,
-          z1 + (z2 - z1) * t + (Math.random() - 0.5) * jitter,
-        ),
-      );
+    if (this.beams.length > 36) return;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dy, dz);
+
+    // 1. Volumetric 3D Plasma Cylinder Core (WebGL LineBasicMaterial is 1px — cylinder gives TRUE thick glowing laser!)
+    if (len > 0.25 && this.skyBeams.length < 28) {
+      const midX = (x1 + x2) * 0.5;
+      const midY = (y1 + y2) * 0.5;
+      const midZ = (z1 + z2) * 0.5;
+      const dir = new THREE.Vector3(dx, dy, dz).normalize();
+      const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: jagged ? 0.52 : 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const outerTube = new THREE.Mesh(geoLaserTube, outerMat);
+      outerTube.position.set(midX, midY, midZ);
+      outerTube.quaternion.copy(quat);
+      const rad = jagged ? 1.15 : 1.85;
+      outerTube.scale.set(rad, len, rad);
+      this.scene.add(outerTube);
+      this.skyBeams.push({ mesh: outerTube, mat: outerMat, baseR: rad, life: duration, maxLife: duration });
+
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.94,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const coreTube = new THREE.Mesh(geoLaserTube, coreMat);
+      coreTube.position.set(midX, midY, midZ);
+      coreTube.quaternion.copy(quat);
+      const coreR = jagged ? 0.36 : 0.65;
+      coreTube.scale.set(coreR, len, coreR);
+      this.scene.add(coreTube);
+      this.skyBeams.push({ mesh: coreTube, mat: coreMat, baseR: coreR, life: duration * 0.85, maxLife: duration * 0.85 });
     }
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    const mat = new THREE.LineBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 1,
-      blending: THREE.AdditiveBlending,
-    });
-    const line = new THREE.Line(geo, mat);
-    this.scene.add(line);
-    this.beams.push({ line, mat, life: duration, maxLife: duration });
+
+    // 2. Jagged High-Voltage Electric Arc Strands
+    const strands = jagged ? 2 : 1;
+    for (let s = 0; s < strands; s += 1) {
+      const pts: THREE.Vector3[] = [];
+      const segs = jagged ? 8 : 2;
+      for (let i = 0; i <= segs; i += 1) {
+        const t = i / segs;
+        const jitter = jagged && i > 0 && i < segs ? (s === 0 ? 0.48 : 0.72) : 0;
+        pts.push(
+          new THREE.Vector3(
+            x1 + dx * t + (Math.random() - 0.5) * jitter,
+            y1 + dy * t + (Math.random() - 0.5) * jitter * 0.65,
+            z1 + dz * t + (Math.random() - 0.5) * jitter,
+          ),
+        );
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({
+        color: s === 0 ? '#FFFFFF' : colorHex,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+      });
+      const line = new THREE.Line(geo, mat);
+      this.scene.add(line);
+      this.beams.push({ line, mat, life: duration, maxLife: duration });
+    }
   }
 
   /** Pooled billowing volumetric flame/smoke sprite puff (zero WebGL leaks!). */
@@ -661,22 +792,38 @@ export class VFXSystem3D {
       });
     }
 
-    // 4. Dual Expanding Ground Pressure Shockwaves + Shrapnel + Crater + Blast Light
-    this.spawnShockwave(x, z, radius * 0.75, '#FEF08A', 0.22);
-    this.spawnShockwave(x, z, radius * 1.12, primaryColor, 0.42);
-    this.spawnBurst(x, 0.9, z, primaryColor, 20, 12.5, 1.35);
-    this.spawnBurst(x, 0.7, z, '#FEF08A', 12, 10, 1.05);
-    this.spawnDecal(x, z, radius * 0.52, '#09090B');
-    this.flashBlastLight(x, 2.5, z, primaryColor, 12.5);
+    // 4. Triple Expanding Ground Pressure Shockwaves + Vertical Fire Pillar + Dense Hot Shrapnel + Crater!
+    this.spawnShockwave(x, z, radius * 0.55, '#FFFFFF', 0.16);
+    this.spawnShockwave(x, z, radius * 0.92, '#FEF08A', 0.28);
+    this.spawnShockwave(x, z, radius * 1.28, primaryColor, 0.48);
+    this.spawnVolumetricPuff({
+      x,
+      y: 0.7,
+      z,
+      vy: 6.2 * rScale,
+      drag: 1.8,
+      riseAccel: 2.5,
+      startScale: 1.0 * rScale,
+      endScale: 3.4 * rScale,
+      duration: 0.46,
+      isSmoke: false,
+      colorHex: '#FFFBEB',
+      opacity: 0.96,
+      colorShiftFlame: true,
+    });
+    this.spawnBurst(x, 0.95, z, primaryColor, 26, 14.5, 1.4);
+    this.spawnBurst(x, 0.75, z, '#FEF08A', 16, 11.5, 1.1);
+    this.spawnDecal(x, z, radius * 0.56, '#09090B');
+    this.flashBlastLight(x, 2.8, z, primaryColor, 15.0);
   }
 
-  /** Dramatic Dual-Layer Sky-to-Ground Orbital Laser Pillar + Upward Plasma Plume! */
+  /** Dramatic Dual-Layer Sky-to-Ground Orbital Laser Pillar + Upward Plasma Plume + Ground Scorch! */
   public spawnSkyBeam(x: number, z: number, radius: number, colorHex: string, duration = 0.56) {
-    if (this.skyBeams.length >= 10) return;
+    if (this.skyBeams.length >= 28) return;
     const matOuter = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -689,35 +836,39 @@ export class VFXSystem3D {
 
     // Blinding white-cyan inner laser core
     const matInner = new THREE.MeshBasicMaterial({
-      color: '#F0F9FF',
+      color: '#FFFFFF',
       transparent: true,
-      opacity: 0.96,
+      opacity: 0.98,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     const inner = new THREE.Mesh(geoSkyBeam, matInner);
     inner.position.set(x, 12, z);
-    inner.scale.set(radius * 0.38, 1, radius * 0.38);
+    inner.scale.set(radius * 0.42, 1, radius * 0.42);
     this.scene.add(inner);
-    this.skyBeams.push({ mesh: inner, mat: matInner, baseR: radius * 0.38, life: duration * 0.85, maxLife: duration * 0.85 });
+    this.skyBeams.push({ mesh: inner, mat: matInner, baseR: radius * 0.42, life: duration * 0.88, maxLife: duration * 0.88 });
 
-    // Ground plasma shockwaves & rising volumetric glow puffs
-    this.spawnShockwave(x, z, radius * 1.4, '#F0F9FF', 0.25);
-    this.spawnShockwave(x, z, radius * 2.5, colorHex, 0.45);
-    this.spawnBurst(x, 0.8, z, colorHex, 18, 11, 1.15);
-    for (let i = 0; i < 6; i += 1) {
-      const a = (i / 6) * Math.PI * 2;
+    // Triple ground plasma shockwaves, scorch decal & upward rising plasma sparks!
+    this.spawnShockwave(x, z, radius * 1.15, '#FFFFFF', 0.2);
+    this.spawnShockwave(x, z, radius * 1.85, colorHex, 0.36);
+    this.spawnShockwave(x, z, radius * 2.75, '#FDE047', 0.52);
+    this.spawnDecal(x, z, radius * 0.85, '#09090B');
+    this.spawnBurst(x, 0.9, z, colorHex, 24, 13, 1.25);
+    this.spawnBurst(x, 1.1, z, '#FFFFFF', 12, 11, 0.95);
+    this.flashBlastLight(x, 3.0, z, colorHex, 14);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
       this.spawnVolumetricPuff({
-        x: x + Math.cos(a) * radius * 0.45,
+        x: x + Math.cos(a) * radius * 0.48,
         y: 0.5,
-        z: z + Math.sin(a) * radius * 0.45,
-        vx: Math.cos(a) * 3.5,
-        vy: 4.5,
-        vz: Math.sin(a) * 3.5,
-        startScale: 0.9,
-        endScale: 2.6,
-        duration: 0.48,
+        z: z + Math.sin(a) * radius * 0.48,
+        vx: Math.cos(a) * 4.2,
+        vy: 5.5,
+        vz: Math.sin(a) * 4.2,
+        startScale: 1.0,
+        endScale: 2.9,
+        duration: 0.52,
         isSmoke: false,
         colorHex,
         opacity: 0.78,
@@ -1081,7 +1232,8 @@ export class VFXSystem3D {
       }
       const t = sb.life / sb.maxLife;
       const curR = sb.baseR * (0.25 + t * 0.9);
-      sb.mesh.scale.set(curR, 1, curR);
+      sb.mesh.scale.x = curR;
+      sb.mesh.scale.z = curR;
       sb.mat.opacity = t * 0.9;
     }
 
@@ -1140,6 +1292,25 @@ export class VFXSystem3D {
       const p = 1 - bc.life / bc.maxLife;
       bc.mesh.scale.setScalar(0.35 + (bc.endScale - 0.35) * (1 - Math.pow(1 - p, 3)));
       bc.mat.opacity = (1 - p) * 0.95;
+    }
+
+    // Translucent 3D Dash Ghost Afterimages
+    for (let i = this.dashGhosts.length - 1; i >= 0; i -= 1) {
+      const dg = this.dashGhosts[i];
+      dg.life -= dt;
+      if (dg.life <= 0) {
+        dg.group.visible = false;
+        if (this.dashGhostPool.length < 16) this.dashGhostPool.push({ group: dg.group, mat: dg.mat });
+        else {
+          this.scene.remove(dg.group);
+          dg.mat.dispose();
+        }
+        this.dashGhosts.splice(i, 1);
+        continue;
+      }
+      const ratio = dg.life / dg.maxLife;
+      dg.mat.opacity = ratio * 0.52;
+      dg.group.scale.set(1 + (1 - ratio) * 0.16, 1, 1 + (1 - ratio) * 0.16);
     }
 
     // Arcing Thrown Skill Bottles (Molotov & Cryo Canister)
@@ -1301,6 +1472,15 @@ export class VFXSystem3D {
       }
     }
     this.blastCores = [];
+    for (const dg of this.dashGhosts) {
+      dg.group.visible = false;
+      if (this.dashGhostPool.length < 16) this.dashGhostPool.push({ group: dg.group, mat: dg.mat });
+      else {
+        this.scene.remove(dg.group);
+        dg.mat.dispose();
+      }
+    }
+    this.dashGhosts = [];
     for (const fp of this.firePools) this.scene.remove(fp.group);
     this.firePools = [];
     for (const fr of this.frostPools) this.scene.remove(fr.group);

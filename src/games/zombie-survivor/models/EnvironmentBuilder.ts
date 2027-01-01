@@ -40,8 +40,11 @@ export type GrassZone = {
   d: number;
 };
 
+export type ExplosiveBarrelKind = 'fuel' | 'emp' | 'cryo';
+
 export type ExplosiveBarrel3D = {
   id: number;
+  kind: ExplosiveBarrelKind;
   x: number;
   z: number;
   r: number;
@@ -1105,9 +1108,25 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     obstacles.push({ x: tx, z: tz, hx: 0.34, hz: 0.34, kind: 'prop' });
   }
 
-  // 11. 16 Interactive Shootable Explosive Red Fuel Barrels!
+  // 11. 16 Interactive Shootable Tactical Street Props (Fuel Barrels / EMP Transformers / Cryo Tanks!)
   const barrelMat = new THREE.MeshStandardMaterial({ map: getBarrelTexture(), roughness: 0.38, metalness: 0.5 });
   const barrelCapMat = new THREE.MeshStandardMaterial({ color: '#991B1B', metalness: 0.6, roughness: 0.35 });
+  const empBodyMat = new THREE.MeshStandardMaterial({ color: '#1E3A8A', metalness: 0.72, roughness: 0.3 });
+  const empCoilMat = new THREE.MeshStandardMaterial({
+    color: '#38BDF8',
+    emissive: '#38BDF8',
+    emissiveIntensity: 1.5,
+    roughness: 0.2,
+  });
+  const empWarnMat = new THREE.MeshBasicMaterial({ color: '#FACC15' });
+  const cryoBodyMat = new THREE.MeshStandardMaterial({ color: '#E0F2FE', metalness: 0.55, roughness: 0.22 });
+  const cryoBandMat = new THREE.MeshStandardMaterial({
+    color: '#38BDF8',
+    emissive: '#0284C7',
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+  });
+
   const barrelSpots: [number, number][] = [
     [-8.5, -14],
     [10, -11.5],
@@ -1127,19 +1146,51 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     [46, 46],
   ];
   barrelSpots.forEach(([bx, bz], idx) => {
+    const kind: ExplosiveBarrelKind = idx % 3 === 1 ? 'emp' : idx % 3 === 2 ? 'cryo' : 'fuel';
     const bg = new THREE.Group();
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 1.38, 16), [barrelMat, barrelCapMat, barrelCapMat]);
-    cyl.position.y = 0.69;
-    cyl.castShadow = true;
-    cyl.receiveShadow = true;
-    bg.add(cyl);
+    if (kind === 'emp') {
+      // High-Voltage EMP Transformer Box with twin glowing insulators
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.24, 0.88), empBodyMat);
+      box.position.y = 0.62;
+      box.castShadow = true;
+      box.receiveShadow = true;
+      bg.add(box);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.14, 0.9), empWarnMat);
+      stripe.position.y = 0.86;
+      bg.add(stripe);
+      for (const sx of [-0.26, 0.26]) {
+        const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.42, 8), empCoilMat);
+        coil.position.set(sx, 1.42, 0);
+        bg.add(coil);
+      }
+    } else if (kind === 'cryo') {
+      // Industrial Pressurized Liquid-Nitrogen Cryo Tank
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 1.46, 14), cryoBodyMat);
+      tank.position.y = 0.73;
+      tank.castShadow = true;
+      tank.receiveShadow = true;
+      bg.add(tank);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.28, 14), cryoBandMat);
+      ring.position.y = 0.95;
+      bg.add(ring);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), cryoBandMat);
+      dome.position.y = 1.45;
+      bg.add(dome);
+    } else {
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 1.38, 16), [barrelMat, barrelCapMat, barrelCapMat]);
+      cyl.position.y = 0.69;
+      cyl.castShadow = true;
+      cyl.receiveShadow = true;
+      bg.add(cyl);
+    }
     bg.position.set(bx, 0, bz);
     group.add(bg);
     barrels.push({
       id: idx + 1,
+      kind,
       x: bx,
       z: bz,
-      r: 0.62,
+      r: 0.65,
       hp: 30,
       maxHp: 30,
       alive: true,
@@ -1149,4 +1200,361 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
   });
 
   return { group, obstacles, grassZones, barrels, blinkers, lampPools, lampBulbs };
+}
+
+export type StagePortal3D = {
+  root: THREE.Group;
+  vortex: THREE.Mesh;
+  outerRing: THREE.Mesh;
+  groundZone: THREE.Mesh;
+  beam: THREE.Mesh;
+};
+
+/**
+ * Soul Knight–inspired glowing 3D Intermission Warp Portal that activates in the
+ * central plaza when a Stage floor is cleared (supports Solo & Co-op squad entry!).
+ */
+export function buildStagePortal3D(): StagePortal3D {
+  const root = new THREE.Group();
+
+  // Wide interactive ground entry circle (radius ~3.4m)
+  const groundZone = new THREE.Mesh(
+    new THREE.RingGeometry(2.8, 3.45, 36),
+    new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  groundZone.rotation.x = -Math.PI / 2;
+  groundZone.position.y = 0.08;
+  root.add(groundZone);
+
+  const floorGlow = new THREE.Mesh(
+    new THREE.CircleGeometry(2.8, 32),
+    new THREE.MeshBasicMaterial({
+      color: '#6366F1',
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  floorGlow.rotation.x = -Math.PI / 2;
+  floorGlow.position.y = 0.06;
+  root.add(floorGlow);
+
+  // Heavy metallic Stargate pedestal + standing arch ring
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.72, roughness: 0.34 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.5, 0.32, 16), stoneMat);
+  base.position.y = 0.16;
+  base.receiveShadow = true;
+  root.add(base);
+
+  const outerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.75, 0.18, 12, 28),
+    new THREE.MeshStandardMaterial({
+      color: '#38BDF8',
+      metalness: 0.65,
+      roughness: 0.2,
+      emissive: '#38BDF8',
+      emissiveIntensity: 1.5,
+    }),
+  );
+  outerRing.position.y = 2.15;
+  root.add(outerRing);
+
+  // Swirling violet-cyan warp disc inside the ring
+  const vortex = new THREE.Mesh(
+    new THREE.CircleGeometry(1.6, 24),
+    new THREE.MeshBasicMaterial({
+      color: '#818CF8',
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  vortex.position.y = 2.15;
+  root.add(vortex);
+
+  // Tall translucent sky-beacon pillar visible across the entire 3D arena
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 1.55, 22, 16, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  beam.position.y = 11;
+  root.add(beam);
+
+  root.visible = false;
+  return { root, vortex, outerRing, groundZone, beam };
+}
+
+export type StageBiomeSets3D = {
+  root: THREE.Group;
+  ch1Neon: THREE.Group;
+  ch2Forge: THREE.Group;
+  ch3Cryo: THREE.Group;
+  animatedParts: THREE.Object3D[];
+};
+
+/**
+ * Distinct 3D Architectural Biome Overlays for the 3 Stage Mode Chapters so every chapter
+ * physically transforms the arena (NOT just lighting/fog!):
+ * - Ch1 (Neon Ruins): Glowing cyber holo-pylons & neon street beacons
+ * - Ch2 (Crimson Forge): Molten lava fissures, magma pools & towering volcanic obsidian spires
+ * - Ch3 (Cryo Citadel): Shimmering glacial ice sheets, towering faceted ice crystal clusters & frost runes
+ */
+export function buildStageBiomeSets3D(): StageBiomeSets3D {
+  const root = new THREE.Group();
+  const animatedParts: THREE.Object3D[] = [];
+
+  // CHAPTER 1: NEON RUINS — Glowing holographic cyber street pylons & neon lane strips
+  const ch1Neon = new THREE.Group();
+  const neonCyanMat = new THREE.MeshBasicMaterial({
+    color: '#38BDF8',
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const neonPinkMat = new THREE.MeshBasicMaterial({
+    color: '#F472B6',
+    transparent: true,
+    opacity: 0.65,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const pylonBaseMat = new THREE.MeshStandardMaterial({ color: '#0F172A', metalness: 0.8, roughness: 0.25 });
+  const ch1Spots: [number, number][] = [
+    [-11, -11],
+    [11, -11],
+    [-11, 11],
+    [11, 11],
+    [-26, -12],
+    [26, 12],
+    [-12, 26],
+    [12, -26],
+  ];
+  ch1Spots.forEach(([x, z], i) => {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.6, 0.9), pylonBaseMat);
+    base.position.y = 1.8;
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.4, 0.18), i % 2 === 0 ? neonCyanMat : neonPinkMat);
+    strip.position.y = 2.0;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.05, 6, 16), i % 2 === 0 ? neonCyanMat : neonPinkMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 3.8;
+    g.add(base, strip, ring);
+    g.position.set(x, 0, z);
+    ch1Neon.add(g);
+    animatedParts.push(ring);
+  });
+  ch1Neon.visible = false;
+  root.add(ch1Neon);
+
+  // CHAPTER 2: CRIMSON FORGE — Molten lava cracks, magma pools & volcanic obsidian smelter spires!
+  const ch2Forge = new THREE.Group();
+  const lavaPoolMat = new THREE.MeshBasicMaterial({
+    color: '#F97316',
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const lavaCoreMat = new THREE.MeshBasicMaterial({
+    color: '#FEF08A',
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const obsidianMat = new THREE.MeshStandardMaterial({
+    color: '#1C1917',
+    roughness: 0.78,
+    metalness: 0.35,
+    emissive: '#7C2D12',
+    emissiveIntensity: 0.45,
+  });
+  // Glowing lava ground fissures running along avenues
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    const fissure = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 18), lavaPoolMat);
+    fissure.rotation.x = -Math.PI / 2;
+    fissure.rotation.z = a;
+    fissure.position.set(Math.cos(a) * 18, 0.06, Math.sin(a) * 18);
+    ch2Forge.add(fissure);
+    const core = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 16), lavaCoreMat);
+    core.rotation.x = -Math.PI / 2;
+    core.rotation.z = a;
+    core.position.set(Math.cos(a) * 18, 0.07, Math.sin(a) * 18);
+    ch2Forge.add(core);
+  }
+  // 8 Towering Volcanic Obsidian Spires with glowing magma vents!
+  const spireSpots: [number, number][] = [
+    [-14, -14],
+    [14, -14],
+    [-14, 14],
+    [14, 14],
+    [-30, 0],
+    [30, 0],
+    [0, -30],
+    [0, 30],
+  ];
+  spireSpots.forEach(([x, z], idx) => {
+    const sg = new THREE.Group();
+    const h = 4.6 + (idx % 3) * 1.4;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.45, h, 6), obsidianMat);
+    spire.position.y = h / 2;
+    spire.castShadow = true;
+    const vent = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.14, 6, 14), lavaPoolMat);
+    vent.rotation.x = Math.PI / 2;
+    vent.position.y = 0.2;
+    const embers = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), lavaCoreMat);
+    embers.position.y = h + 0.55;
+    sg.add(spire, vent, embers);
+    sg.position.set(x, 0, z);
+    ch2Forge.add(sg);
+    animatedParts.push(embers);
+  });
+  ch2Forge.visible = false;
+  root.add(ch2Forge);
+
+  // CHAPTER 3: CRYO CITADEL — Glacial ice floor sheets, towering ice crystals & runic frost circles!
+  const ch3Cryo = new THREE.Group();
+  const iceSheetMat = new THREE.MeshBasicMaterial({
+    color: '#38BDF8',
+    transparent: true,
+    opacity: 0.2,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const iceCrystalMat = new THREE.MeshStandardMaterial({
+    color: '#7DD3FC',
+    roughness: 0.12,
+    metalness: 0.35,
+    emissive: '#38BDF8',
+    emissiveIntensity: 0.85,
+    transparent: true,
+    opacity: 0.86,
+  });
+  const frostRuneMat = new THREE.MeshBasicMaterial({
+    color: '#A5F3FC',
+    transparent: true,
+    opacity: 0.65,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  // Shimmering glacial ice floor patches
+  const iceFloor = new THREE.Mesh(new THREE.CircleGeometry(36, 36), iceSheetMat);
+  iceFloor.rotation.x = -Math.PI / 2;
+  iceFloor.position.y = 0.045;
+  ch3Cryo.add(iceFloor);
+  // 10 Towering Faceted Ice Crystal Clusters + Glowing Frost Rune Rings!
+  const cryoSpots: [number, number][] = [
+    [-13, -13],
+    [13, -13],
+    [-13, 13],
+    [13, 13],
+    [-28, -9],
+    [28, 9],
+    [-9, 28],
+    [9, -28],
+    [-24, 24],
+    [24, -24],
+  ];
+  cryoSpots.forEach(([x, z], idx) => {
+    const cg = new THREE.Group();
+    for (let k = 0; k < 3; k += 1) {
+      const h = (k === 0 ? 4.4 : 2.6) + (idx % 2) * 0.8;
+      const crystal = new THREE.Mesh(new THREE.ConeGeometry(k === 0 ? 0.72 : 0.48, h, 5), iceCrystalMat);
+      crystal.position.set(k === 0 ? 0 : (k === 1 ? 0.68 : -0.62), h / 2, k === 0 ? 0 : (k === 1 ? 0.45 : -0.35));
+      crystal.rotation.z = k === 0 ? 0 : (k === 1 ? -0.28 : 0.25);
+      cg.add(crystal);
+    }
+    const rune = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.65, 6), frostRuneMat);
+    rune.rotation.x = -Math.PI / 2;
+    rune.position.y = 0.07;
+    cg.add(rune);
+    cg.position.set(x, 0, z);
+    ch3Cryo.add(cg);
+    animatedParts.push(rune);
+  });
+  ch3Cryo.visible = false;
+  root.add(ch3Cryo);
+
+  return { root, ch1Neon, ch2Forge, ch3Cryo, animatedParts };
+}
+
+export type StageShrine3D = {
+  root: THREE.Group;
+  crystal: THREE.Mesh;
+  ring: THREE.Mesh;
+};
+
+/** Soul Knight–style glowing 3D Tactical Encounter Altar / Mystery Merchant pedestal! */
+export function buildStageShrine3D(): StageShrine3D {
+  const root = new THREE.Group();
+  const baseMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.7, roughness: 0.3 });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: '#FACC15',
+    emissive: '#D97706',
+    emissiveIntensity: 0.85,
+    metalness: 0.8,
+    roughness: 0.2,
+  });
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: '#FDE047',
+    emissive: '#A855F7',
+    emissiveIntensity: 1.9,
+    roughness: 0.14,
+    metalness: 0.3,
+  });
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#FACC15',
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.35, 0.75, 8), baseMat);
+  plinth.position.y = 0.38;
+  plinth.castShadow = true;
+  root.add(plinth);
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 8, 24), trimMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 0.76;
+  root.add(collar);
+
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), crystalMat);
+  crystal.position.y = 1.95;
+  root.add(crystal);
+
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 2.95, 32), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.07;
+  root.add(ring);
+
+  root.visible = false;
+  return { root, crystal, ring };
 }

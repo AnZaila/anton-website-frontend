@@ -266,22 +266,34 @@ function toCloudPayload(data: ArcadeData) {
   };
 }
 
-function scheduleCloudSync() {
+function flushCloudSync() {
   if (!activeUserId || !getToken()) return;
+  if (syncTimer !== null) {
+    window.clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+  const state = useArcadeStore.getState();
+  void api
+    .put('/arcade/records', toCloudPayload(state))
+    .then(() => {
+      useArcadeStore.setState({ cloudSynced: true });
+    })
+    .catch(() => {
+      /* non-blocking */
+    });
+}
+
+function scheduleCloudSync(immediate = false) {
+  if (!activeUserId || !getToken()) return;
+  if (immediate) {
+    flushCloudSync();
+    return;
+  }
   if (syncTimer !== null) window.clearTimeout(syncTimer);
   syncTimer = window.setTimeout(() => {
     syncTimer = null;
-    if (!activeUserId || !getToken()) return;
-    const state = useArcadeStore.getState();
-    void api
-      .put('/arcade/records', toCloudPayload(state))
-      .then(() => {
-        useArcadeStore.setState({ cloudSynced: true });
-      })
-      .catch(() => {
-        /* non-blocking */
-      });
-  }, 1200);
+    flushCloudSync();
+  }, 450);
 }
 
 function addPlayLog(
@@ -397,7 +409,7 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     });
     saveLocal(next);
     set(next);
-    scheduleCloudSync();
+    scheduleCloudSync(true);
     return isRecord;
   },
   recordMemoryMoves: (level, moves) => {
@@ -418,7 +430,7 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     });
     saveLocal(next);
     set(next);
-    scheduleCloudSync();
+    scheduleCloudSync(true);
     return isRecord;
   },
   recordReactionMs: (ms) => {
@@ -434,7 +446,7 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     });
     saveLocal(next);
     set(next);
-    scheduleCloudSync();
+    scheduleCloudSync(true);
     return isRecord;
   },
   recordGomokuWin: () => {
@@ -505,7 +517,7 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     });
     saveLocal(next);
     set(next);
-    scheduleCloudSync();
+    scheduleCloudSync(true);
     return isRecord;
   },
   recordArrowLevel: (level) => {
@@ -526,7 +538,7 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     });
     saveLocal(next);
     set(next);
-    scheduleCloudSync();
+    scheduleCloudSync(true);
     return isRecord;
   },
   saveZombieProgress: (nextProgress) => {
@@ -538,7 +550,7 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     });
     saveLocal(next);
     set(next);
-    scheduleCloudSync();
+    scheduleCloudSync(true);
   },
   recordZombieRun: (elapsedSec, kills, wave, goldGain, tag) => {
     const state = get();
@@ -570,7 +582,7 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
     });
     saveLocal(next);
     set(next);
-    scheduleCloudSync();
+    scheduleCloudSync(true);
     return isRecord;
   },
   recordDawnBayLap: (seconds) => {
