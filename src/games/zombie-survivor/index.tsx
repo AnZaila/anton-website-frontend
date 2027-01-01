@@ -4590,17 +4590,40 @@ export default function ZombieSurvivorGame() {
                 {hud.perfectDodgeActive ? (
                   <Box
                     sx={{
-                      px: 1.0,
-                      py: 0.25,
-                      borderRadius: 1,
+                      px: { xs: 1.35, sm: 1.65 },
+                      py: { xs: 0.45, sm: 0.55 },
+                      borderRadius: 1.35,
                       transform: 'skewX(-10deg)',
                       background: 'linear-gradient(180deg, #FFE14D 0%, #F59E0B 100%)',
-                      border: `2px solid ${BRAWL_INK}`,
-                      boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                      border: `2.5px solid ${BRAWL_INK}`,
+                      boxShadow: `0 4px 0 ${BRAWL_INK}, 0 0 20px rgba(250, 204, 21, 0.78)`,
                     }}
                   >
-                    <Typography sx={{ transform: 'skewX(10deg)', fontSize: '0.68rem', fontWeight: 900, color: BRAWL_INK }}>
-                      ⚡ 极限闪避 · 必暴！
+                    <Typography
+                      sx={{
+                        transform: 'skewX(10deg)',
+                        fontSize: { xs: '0.84rem', sm: '0.96rem' },
+                        fontWeight: 900,
+                        color: BRAWL_INK,
+                        lineHeight: 1.15,
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        gap: 0.45,
+                      }}
+                    >
+                      <Box
+                        component="span"
+                        sx={{
+                          fontSize: { xs: '1.14rem', sm: '1.38rem' },
+                          fontWeight: 900,
+                          letterSpacing: '0.04em',
+                          color: '#FFFFFF',
+                          textShadow: BRAWL_TEXT_OUTLINE,
+                        }}
+                      >
+                        ⚡ 极限闪避
+                      </Box>
+                      <span>· 必暴！</span>
                     </Typography>
                   </Box>
                 ) : null}
@@ -6189,6 +6212,46 @@ export default function ZombieSurvivorGame() {
                     size="small"
                     checked={settings.damageNumbers}
                     onChange={(_e, c) => updateSettings({ ...settings, damageNumbers: c })}
+                  />
+                </Stack>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography sx={{ fontSize: '0.72rem', color: '#E5E7EB' }}>{isEn ? 'Hit Indicator' : '受击提示'}</Typography>
+                  <Switch
+                    size="small"
+                    checked={settings.hitIndicator}
+                    onChange={(_e, c) => updateSettings({ ...settings, hitIndicator: c })}
+                  />
+                </Stack>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography sx={{ fontSize: '0.72rem', color: '#E5E7EB' }}>{isEn ? 'Auto-Evade' : '自动避怪'}</Typography>
+                  <Switch
+                    size="small"
+                    checked={settings.autoAvoid}
+                    onChange={(_e, c) => updateSettings({ ...settings, autoAvoid: c })}
+                  />
+                </Stack>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography sx={{ fontSize: '0.72rem', color: '#E5E7EB' }}>{isEn ? 'Status Vignette' : '状态暗角'}</Typography>
+                  <Switch
+                    size="small"
+                    checked={settings.statusVignette}
+                    onChange={(_e, c) => updateSettings({ ...settings, statusVignette: c })}
+                  />
+                </Stack>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography sx={{ fontSize: '0.72rem', color: '#E5E7EB' }}>{isEn ? 'Auto Ultimate' : '自动大招'}</Typography>
+                  <Switch
+                    size="small"
+                    checked={settings.autoUlt}
+                    onChange={(_e, c) => updateSettings({ ...settings, autoUlt: c })}
+                  />
+                </Stack>
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography sx={{ fontSize: '0.72rem', color: '#E5E7EB' }}>{isEn ? 'Radar Minimap' : '战术地图'}</Typography>
+                  <Switch
+                    size="small"
+                    checked={settings.showMinimap}
+                    onChange={(_e, c) => updateSettings({ ...settings, showMinimap: c })}
                   />
                 </Stack>
                 <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>

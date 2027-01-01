@@ -2967,6 +2967,11 @@ export type ZombieGraphicsSettings = {
   vfxDensity: VfxDensity;
   screenShake: boolean;
   damageNumbers: boolean;
+  hitIndicator: boolean;
+  statusVignette: boolean;
+  autoAvoid: boolean;
+  autoUlt: boolean;
+  showMinimap: boolean;
   bgmEnabled: boolean;
   hapticsEnabled: boolean;
   aimPriority: AimPriority;
@@ -2984,6 +2989,11 @@ export function presetToSettings(
     lightingMood: prev?.lightingMood ?? ('night' as LightingMood),
     screenShake: prev?.screenShake ?? true,
     damageNumbers: prev?.damageNumbers ?? true,
+    hitIndicator: prev?.hitIndicator ?? true,
+    statusVignette: prev?.statusVignette ?? true,
+    autoAvoid: prev?.autoAvoid ?? true,
+    autoUlt: prev?.autoUlt ?? false,
+    showMinimap: prev?.showMinimap ?? true,
     bgmEnabled: prev?.bgmEnabled ?? true,
     hapticsEnabled: prev?.hapticsEnabled ?? true,
     aimPriority: prev?.aimPriority ?? ('nearest' as AimPriority),
@@ -3014,6 +3024,11 @@ export function loadZombieSettings(): ZombieGraphicsSettings {
         vfxDensity: parsed.vfxDensity === 'low' || parsed.vfxDensity === 'medium' || parsed.vfxDensity === 'high' ? parsed.vfxDensity : 'high',
         screenShake: typeof parsed.screenShake === 'boolean' ? parsed.screenShake : true,
         damageNumbers: typeof parsed.damageNumbers === 'boolean' ? parsed.damageNumbers : true,
+        hitIndicator: typeof parsed.hitIndicator === 'boolean' ? parsed.hitIndicator : true,
+        statusVignette: typeof parsed.statusVignette === 'boolean' ? parsed.statusVignette : true,
+        autoAvoid: typeof parsed.autoAvoid === 'boolean' ? parsed.autoAvoid : true,
+        autoUlt: typeof parsed.autoUlt === 'boolean' ? parsed.autoUlt : false,
+        showMinimap: typeof parsed.showMinimap === 'boolean' ? parsed.showMinimap : true,
         bgmEnabled: typeof parsed.bgmEnabled === 'boolean' ? parsed.bgmEnabled : true,
         hapticsEnabled: typeof parsed.hapticsEnabled === 'boolean' ? parsed.hapticsEnabled : true,
         aimPriority: parsed.aimPriority === 'nearest' || parsed.aimPriority === 'boss' || parsed.aimPriority === 'manual' ? parsed.aimPriority : 'nearest',
@@ -3032,6 +3047,11 @@ export function loadZombieSettings(): ZombieGraphicsSettings {
         vfxDensity: parsed.vfxDensity === 'low' || parsed.vfxDensity === 'medium' || parsed.vfxDensity === 'high' ? parsed.vfxDensity : 'high',
         screenShake: typeof parsed.screenShake === 'boolean' ? parsed.screenShake : true,
         damageNumbers: typeof parsed.damageNumbers === 'boolean' ? parsed.damageNumbers : true,
+        hitIndicator: true,
+        statusVignette: true,
+        autoAvoid: true,
+        autoUlt: false,
+        showMinimap: true,
         bgmEnabled: typeof parsed.bgmEnabled === 'boolean' ? parsed.bgmEnabled : true,
         hapticsEnabled: true,
         aimPriority: 'nearest',

@@ -277,6 +277,7 @@ type FloatDmg = {
   text: string;
   color: string;
   crit: boolean;
+  scale?: number;
   life: number;
   maxLife: number;
 };
@@ -1790,13 +1791,14 @@ export class ZombieGameEngine3D {
       this.vfx.spawnBurst(this.px, 1.0, this.pz, '#FEF08A', 16, 8.8, 1.0);
       this.floatDmgs.push({
         x: this.px,
-        y: 2.55,
+        y: 2.75,
         z: this.pz,
         text: '⚡ 极限闪避!',
         color: '#FACC15',
         crit: true,
-        life: 0.95,
-        maxLife: 0.95,
+        scale: 1.9,
+        life: 1.25,
+        maxLife: 1.25,
       });
       playPerfectDodgeSound();
       triggerHaptic([18, 25, 32], this.settings.hapticsEnabled);
@@ -2151,7 +2153,7 @@ export class ZombieGameEngine3D {
     if (this.downed || this.invuln > 0) return;
     if (this.gameMode === 'training' && this.trainingGodMode) return;
     const chipBonuses = computeEquippedChipBonuses(this.meta);
-    if (sourceX !== undefined && sourceZ !== undefined) {
+    if (this.settings.hitIndicator && sourceX !== undefined && sourceZ !== undefined) {
       const ang = Math.atan2(sourceZ - this.pz, sourceX - this.px);
       if (this.hitArcs.length < 8) {
         this.hitArcs.push({ angle: ang, life: 0.62, maxLife: 0.62 });
@@ -5417,9 +5419,9 @@ export class ZombieGameEngine3D {
       this.walkPhase += dt * 13.5;
       this.moving = true;
       this.standStillTimer = 0;
-    } else if (this.choosingSkill && !this.downed) {
-      // Unified Smart Auto-Kite (Solo & Co-op, Mobile & PC): if player lifts hands briefly
-      // while picking an upgrade, automatically evade nearby zombies instead of standing still!
+    } else if (this.settings.autoAvoid && !this.downed) {
+      // Unified Smart Auto-Avoid (toggleable in Settings): automatically kites away from nearby
+      // zombies and incoming enemy projectiles whenever manual movement input is released!
       let ax = 0;
       let az = 0;
       for (const z of this.zombies) {
@@ -5433,6 +5435,16 @@ export class ZombieGameEngine3D {
           az += (dz / d) * weight;
         }
       }
+      for (const ep of this.enemyBullets) {
+        const dx = this.px - ep.x;
+        const dz = this.pz - ep.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.05 && d < 6.5) {
+          const weight = ((6.5 - d) / 6.5) ** 2 * 1.9;
+          ax += (dx / d) * weight;
+          az += (dz / d) * weight;
+        }
+      }
       // Gentle boundary push so auto-kite steers along open lanes instead of hugging walls
       const edgeLimit = ARENA_HALF - 7;
       if (this.px > edgeLimit) ax -= (this.px - edgeLimit) * 0.45;
@@ -5442,18 +5454,31 @@ export class ZombieGameEngine3D {
 
       const aLen = Math.hypot(ax, az);
       if (aLen > 0.08) {
-        const autoSpd = 8.4 * speedMult * 0.8;
+        const autoSpd = 8.4 * speedMult * hazardSlowMult * 0.85;
         const [nx, nz] = this.pushOutOfObstacles(this.px + (ax / aLen) * autoSpd * dt, this.pz + (az / aLen) * autoSpd * dt, 0.65);
         this.px = nx;
         this.pz = nz;
         this.walkPhase += dt * 11.5;
         this.moving = true;
+        this.standStillTimer = 0;
       } else {
         this.moving = false;
+        this.standStillTimer += dt;
       }
     } else {
       this.moving = false;
       this.standStillTimer += dt;
+    }
+
+    // Optional Auto-Ultimate Assist (toggleable in Settings)
+    if (
+      !this.downed &&
+      this.settings.autoUlt &&
+      this.ultCharge >= 100 &&
+      !this.choosingSkill &&
+      this.zombies.some((z) => z.hp > 0 && Math.hypot(z.x - this.px, z.z - this.pz) < 16)
+    ) {
+      this.triggerUltimate();
     }
 
     // Stage Mode Tactical Shrine Encounter + Chapter Biome Environmental Hazards!
@@ -7981,7 +8006,7 @@ export class ZombieGameEngine3D {
       ctx.fillStyle = this.downed ? '#E5A93C' : ratio > 0.35 ? '#22C55E' : '#EF4444';
       ctx.fillRect(bx, by, bw * ratio, bh);
       // Short overhead player status tag when Corroded / Chilled
-      if (!this.downed && (this.playerAcidTimer > 0 || this.playerChillTimer > 0)) {
+      if (this.settings.statusVignette && !this.downed && (this.playerAcidTimer > 0 || this.playerChillTimer > 0)) {
         const isAcid = this.playerAcidTimer >= this.playerChillTimer;
         ctx.font = '900 10px sans-serif';
         ctx.textAlign = 'center';
@@ -8228,48 +8253,62 @@ export class ZombieGameEngine3D {
       ctx.restore();
     }
 
-    // 5. Crisp Floating Damage Numbers
-    if (this.settings.damageNumbers) {
-      for (const f of this.floatDmgs) {
-        const [sx, sy, vis] = project(f.x, f.y, f.z);
-        if (!vis) continue;
-        const alpha = Math.min(1, (f.life / f.maxLife) * 2.2);
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.font = f.crit
-          ? `900 ${isNarrowView ? 15 : 18}px var(--font-mono), sans-serif`
-          : `700 ${isNarrowView ? 11 : 13}px var(--font-mono), sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.strokeStyle = 'rgba(0,0,0,0.88)';
-        ctx.lineWidth = 3.5;
-        ctx.strokeText(f.text, sx, sy);
-        ctx.fillStyle = f.color;
-        ctx.fillText(f.text, sx, sy);
-        ctx.restore();
+    // 5. Crisp Floating Damage Numbers & Giant Hero Callouts (e.g. ⚡ 极限闪避!)
+    for (const f of this.floatDmgs) {
+      const isCallout = (f.scale ?? 1) > 1.05;
+      if (!this.settings.damageNumbers && !isCallout) continue;
+      const [sx, sy, vis] = project(f.x, f.y, f.z);
+      if (!vis) continue;
+      const progress = 1 - f.life / Math.max(0.01, f.maxLife);
+      const alpha = Math.min(1, (f.life / f.maxLife) * 2.2);
+      const pop = isCallout ? (progress < 0.14 ? 0.72 + (progress / 0.14) * 0.42 : 1.0 + Math.max(0, 0.14 - (progress - 0.14) * 0.45)) : 1;
+      const basePx = isCallout
+        ? Math.round((isNarrowView ? 17 : 21) * (f.scale ?? 1) * pop)
+        : f.crit
+          ? isNarrowView ? 15 : 18
+          : isNarrowView ? 11 : 13;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = f.crit || isCallout
+        ? `900 ${basePx}px var(--font-mono), "Microsoft YaHei", sans-serif`
+        : `700 ${basePx}px var(--font-mono), sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (isCallout) {
+        ctx.shadowColor = f.color;
+        ctx.shadowBlur = 14;
+      }
+      ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+      ctx.lineWidth = isCallout ? 5.5 : 3.5;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(f.text, sx, sy);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, sx, sy);
+      ctx.restore();
+    }
+
+    // 6. Low-HP / Hurt Red Vignette (toggleable via 受击提示!)
+    if (this.settings.hitIndicator) {
+      const spectatingAlly = this.downed && this.resolveSpectatePeer() !== null;
+      const lowHp = !this.downed && this.hp / Math.max(1, this.maxHp) < 0.32 ? 0.24 + 0.12 * Math.sin(this.time * 8) : 0;
+      const hurtAmt = Math.min(0.45, this.hurtFlash * 0.9 + lowHp + (this.downed && !spectatingAlly ? 0.22 : 0));
+      if (hurtAmt > 0.04) {
+        const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.72);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, `rgba(210, 35, 35, ${hurtAmt})`);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
       }
     }
 
-    // 6. Low-HP / Hurt Red Vignette (keep view clear while actively spectating a teammate!)
-    const spectatingAlly = this.downed && this.resolveSpectatePeer() !== null;
-    const lowHp = !this.downed && this.hp / Math.max(1, this.maxHp) < 0.32 ? 0.24 + 0.12 * Math.sin(this.time * 8) : 0;
-    const hurtAmt = Math.min(0.45, this.hurtFlash * 0.9 + lowHp + (this.downed && !spectatingAlly ? 0.22 : 0));
-    if (hurtAmt > 0.04) {
-      const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.72);
-      vig.addColorStop(0, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, `rgba(210, 35, 35, ${hurtAmt})`);
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, w, h);
-    }
-
-    // 6b. Screen-edge Green Acid / Blue Frost Status Vignette!
-    if (!this.downed && this.playerAcidTimer > 0) {
+    // 6b. Screen-edge Green Acid / Blue Frost Status Vignette (toggleable via 状态暗角!)
+    if (this.settings.statusVignette && !this.downed && this.playerAcidTimer > 0) {
       const aVig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.max(w, h) * 0.72);
       aVig.addColorStop(0, 'rgba(0,0,0,0)');
       aVig.addColorStop(1, `rgba(132, 204, 22, ${Math.min(0.32, this.playerAcidTimer * 0.25)})`);
       ctx.fillStyle = aVig;
       ctx.fillRect(0, 0, w, h);
-    } else if (!this.downed && this.playerChillTimer > 0) {
+    } else if (this.settings.statusVignette && !this.downed && this.playerChillTimer > 0) {
       const fVig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.max(w, h) * 0.72);
       fVig.addColorStop(0, 'rgba(0,0,0,0)');
       fVig.addColorStop(1, `rgba(56, 189, 248, ${Math.min(0.32, this.playerChillTimer * 0.22)})`);
@@ -8277,8 +8316,8 @@ export class ZombieGameEngine3D {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // 6c. Directional Red Hit-Indicator Arcs pointing toward attacker!
-    if (this.hitArcs.length > 0 && !this.downed) {
+    // 6c. Directional Red Hit-Indicator Arcs pointing toward attacker (toggleable via 受击提示!)
+    if (this.settings.hitIndicator && this.hitArcs.length > 0 && !this.downed) {
       const arcR = Math.min(w, h) * 0.22;
       for (const ha of this.hitArcs) {
         const alpha = Math.min(1, (ha.life / ha.maxLife) * 1.35);
@@ -8357,8 +8396,8 @@ export class ZombieGameEngine3D {
       ctx.restore();
     }
 
-    // 9. Top-Left Circular Tactical Radar Minimap (圆形小地图 — responsive on mobile phones!)
-    {
+    // 9. Top-Left Circular Tactical Radar Minimap (圆形小地图 — toggleable in Settings!)
+    if (this.settings.showMinimap) {
       const veryNarrow = w < 520;
       const narrow = w < 640;
       const rad = veryNarrow ? 34 : narrow ? 40 : 52;
