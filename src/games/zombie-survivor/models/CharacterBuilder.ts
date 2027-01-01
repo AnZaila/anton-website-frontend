@@ -14,6 +14,7 @@ export type SurvivorRig3D = {
   rightArm: THREE.Group;
   weaponMount: THREE.Group;
   weaponModel: Weapon3DModel;
+  offhandMount?: THREE.Group;
   offhandModel?: Weapon3DModel;
   shieldDome: THREE.Mesh;
   auraId: AuraId;
@@ -300,13 +301,14 @@ export function buildSurvivor3D(
   lMesh.castShadow = true;
   leftArm.add(lMesh);
 
+  let offhandMount: THREE.Group | undefined;
   let offhandModel: Weapon3DModel | undefined;
   if (weaponId === 'dual_smg') {
-    const offMount = new THREE.Group();
-    offMount.position.set(0.08, -0.08, 0.34);
+    offhandMount = new THREE.Group();
+    offhandMount.position.set(0.08, -0.08, 0.34);
     offhandModel = buildWeapon3D('dual_smg', masterwork);
-    offMount.add(offhandModel.group);
-    leftArm.add(offMount);
+    offhandMount.add(offhandModel.group);
+    leftArm.add(offhandMount);
   }
   body.add(leftArm);
 
@@ -511,6 +513,7 @@ export function buildSurvivor3D(
     rightArm,
     weaponMount,
     weaponModel,
+    offhandMount,
     offhandModel,
     shieldDome,
     auraId,
@@ -546,9 +549,12 @@ export function updateSurvivorRig3D(
   rig.rightLeg.rotation.x = -stride;
   rig.leftArm.rotation.x = rig.offhandModel ? -opts.recoil * 0.18 : -stride * 0.25;
 
-  // Crisp recoil kickback along -Z
+  // Crisp recoil kickback along -Z (both hands when dual-wielding!)
   rig.weaponMount.position.z = 0.34 - opts.recoil * 0.22;
   rig.rightArm.rotation.x = -opts.recoil * 0.2;
+  if (rig.offhandMount) {
+    rig.offhandMount.position.z = 0.34 - opts.recoil * 0.22;
+  }
 
   // Muzzle flash visibility & random spin (plus off-hand SMG flash!)
   rig.weaponModel.muzzleFlash.visible = opts.muzzleFlash > 0.02;

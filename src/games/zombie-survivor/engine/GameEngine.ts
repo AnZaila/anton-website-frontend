@@ -869,6 +869,7 @@ export class ZombieGameEngine3D {
 
   private tmpProj = new THREE.Vector3();
   private tmpMuzzle = new THREE.Vector3();
+  private tmpOffMuzzle = new THREE.Vector3();
 
   constructor(
     glCanvas: HTMLCanvasElement,
@@ -1258,14 +1259,15 @@ export class ZombieGameEngine3D {
     }
   }
 
-  /** Live 3D Armory Weapon Showcase: fires a full 2.0-second continuous 3D demo volley in the Lobby! */
+  /** Live 3D Armory Weapon Showcase: fires a full 2.0-second continuous 3D demo volley INTO the scene! */
   public previewWeaponFire(weaponId: WeaponId) {
     if (this.mode !== 'lobby') return;
     const spec = WEAPON_MAP[weaponId];
     if (!spec) return;
     this.syncLobbyLoadout(this.meta.selectedOutfit, weaponId, false);
     this.lobbyAutoSpin = false;
-    this.lobbyYaw = 0.25;
+    // Aim into the screen (-Z, away from camera) so bullets/beams shoot down the street, not into the viewer!
+    this.lobbyYaw = Math.PI;
     this.lobbyDemoWeapon = weaponId;
     this.lobbyDemoTimer = 2.0;
     this.lobbyDemoFireCd = 0;
@@ -1284,14 +1286,22 @@ export class ZombieGameEngine3D {
   private emitLobbyDemoShot(weaponId: WeaponId) {
     const spec = WEAPON_MAP[weaponId];
     if (!spec) return;
+    let hasOffhand = false;
     if (this.playerRig) {
       this.playerRig.root.rotation.y = this.lobbyYaw;
       this.playerRig.root.updateMatrixWorld(true);
       this.playerRig.weaponModel.muzzle.getWorldPosition(this.tmpMuzzle);
+      if (this.playerRig.offhandModel) {
+        this.playerRig.offhandModel.muzzle.getWorldPosition(this.tmpOffMuzzle);
+        hasOffhand = true;
+      }
     }
     const mx = this.tmpMuzzle.x;
     const my = this.tmpMuzzle.y || 1.05;
     const mz = this.tmpMuzzle.z;
+    const omx = hasOffhand ? this.tmpOffMuzzle.x : mx;
+    const omy = hasOffhand ? this.tmpOffMuzzle.y || 1.05 : my;
+    const omz = hasOffhand ? this.tmpOffMuzzle.z : mz;
     const ux = Math.sin(this.lobbyYaw);
     const uz = Math.cos(this.lobbyYaw);
     this.recoil = 1;
@@ -1318,12 +1328,26 @@ export class ZombieGameEngine3D {
       this.vfx.spawnCinematicExplosion(mx + ux * 5.2, mz + uz * 5.2, 2.8, spec.color);
     } else {
       this.vfx.spawnMuzzleBlast(mx, my, mz, ux, uz, spec.color, spec.id === 'shotgun');
-      this.vfx.spawnShellCasing(0, 1.1, 0, ux, uz);
+      if (hasOffhand) {
+        this.vfx.spawnMuzzleBlast(omx, omy, omz, ux, uz, spec.color, false);
+      }
+      this.vfx.spawnShellCasing(mx, my, mz, ux, uz);
+      if (hasOffhand) {
+        this.vfx.spawnShellCasing(omx, omy, omz, ux, uz);
+      }
       const cnt = Math.min(5, Math.max(1, spec.pellets));
       for (let i = 0; i < cnt; i += 1) {
-        const fan = cnt > 1 ? (i - (cnt - 1) / 2) * 0.08 : (Math.random() - 0.5) * spec.spread;
+        const useLeft = hasOffhand && i % 2 === 1;
+        const sx = useLeft ? omx : mx;
+        const sy = useLeft ? omy : my;
+        const sz = useLeft ? omz : mz;
+        const fan = hasOffhand
+          ? (Math.random() - 0.5) * 0.08
+          : cnt > 1
+            ? (i - (cnt - 1) / 2) * 0.08
+            : (Math.random() - 0.5) * spec.spread;
         const a = this.lobbyYaw + fan;
-        this.vfx.spawnBeam(mx, my, mz, mx + Math.sin(a) * 7.8, my, mz + Math.cos(a) * 7.8, spec.color, false, 0.12);
+        this.vfx.spawnBeam(sx, sy, sz, sx + Math.sin(a) * 8.6, sy, sz + Math.cos(a) * 8.6, spec.color, false, 0.12);
       }
     }
   }
@@ -2917,31 +2941,58 @@ export class ZombieGameEngine3D {
     if (pkt.t === 'p_shot') {
       if (fromId === this.coop.selfId) return;
       const peer = this.remotePeers.get(fromId);
+      let peerHasOffhand = false;
+      let prx = pkt.x;
+      let pry = pkt.y;
+      let prz = pkt.z;
+      let plx = pkt.x;
+      let ply = pkt.y;
+      let plz = pkt.z;
       if (peer) {
         peer.muzzleFlash = 1;
         peer.recoil = 1;
+        peer.rig.root.updateMatrixWorld(true);
+        peer.rig.weaponModel.muzzle.getWorldPosition(this.tmpMuzzle);
+        prx = this.tmpMuzzle.x;
+        pry = this.tmpMuzzle.y;
+        prz = this.tmpMuzzle.z;
+        if (peer.rig.offhandModel) {
+          peer.rig.offhandModel.muzzle.getWorldPosition(this.tmpOffMuzzle);
+          plx = this.tmpOffMuzzle.x;
+          ply = this.tmpOffMuzzle.y;
+          plz = this.tmpOffMuzzle.z;
+          peerHasOffhand = true;
+        }
       }
       const spec = WEAPON_MAP[pkt.weapon] ?? WEAPON_MAP.rifle;
       playWeaponShot(spec.id, 0.32);
       const ux = Math.sin(pkt.yaw);
       const uz = Math.cos(pkt.yaw);
       if (spec.isBeam) {
-        this.vfx.spawnBeam(pkt.x, pkt.y, pkt.z, pkt.x + ux * spec.range, pkt.y, pkt.z + uz * spec.range, spec.color, true, 0.18);
+        this.vfx.spawnBeam(prx, pry, prz, prx + ux * spec.range, pry, prz + uz * spec.range, spec.color, true, 0.18);
       } else if (spec.isFlame) {
-        const fLen = Math.max(1.8, this.raycastObstacleDist(pkt.x, pkt.z, ux, uz, spec.range));
-        this.vfx.spawnFlameJet(pkt.x, pkt.y, pkt.z, ux, uz, fLen);
+        const fLen = Math.max(1.8, this.raycastObstacleDist(prx, prz, ux, uz, spec.range));
+        this.vfx.spawnFlameJet(prx, pry, prz, ux, uz, fLen);
       } else {
+        this.vfx.spawnMuzzleBlast(prx, pry, prz, ux, uz, spec.color, false);
+        if (peerHasOffhand) {
+          this.vfx.spawnMuzzleBlast(plx, ply, plz, ux, uz, spec.color, false);
+        }
         const count = Math.min(3, spec.pellets);
         for (let i = 0; i < count; i += 1) {
-          const fan = count > 1 ? (i - (count - 1) / 2) * 0.16 : 0;
+          const useLeft = peerHasOffhand && i % 2 === 1;
+          const bx = useLeft ? plx : prx;
+          const by = useLeft ? ply : pry;
+          const bz = useLeft ? plz : prz;
+          const fan = peerHasOffhand ? (Math.random() - 0.5) * 0.08 : count > 1 ? (i - (count - 1) / 2) * 0.16 : 0;
           const a = pkt.yaw + fan;
           const isOrb = spec.splashRadius > 0;
           const bMesh = this.acquireBulletMesh(spec.color, isOrb);
-          bMesh.position.set(pkt.x, pkt.y, pkt.z);
+          bMesh.position.set(bx, by, bz);
           bMesh.rotation.set(Math.PI / 2, 0, -a);
           this.bullets.push({
-            x: pkt.x,
-            z: pkt.z,
+            x: bx,
+            z: bz,
             vx: Math.sin(a) * spec.bulletSpeed,
             vz: Math.cos(a) * spec.bulletSpeed,
             damage: 0,
@@ -5245,6 +5296,13 @@ export class ZombieGameEngine3D {
       const mx0 = this.tmpMuzzle.x;
       const my0 = this.tmpMuzzle.y;
       const mz0 = this.tmpMuzzle.z;
+      const hasOffhand = Boolean(this.playerRig.offhandModel);
+      if (this.playerRig.offhandModel) {
+        this.playerRig.offhandModel.muzzle.getWorldPosition(this.tmpOffMuzzle);
+      }
+      const omx0 = hasOffhand ? this.tmpOffMuzzle.x : mx0;
+      const omy0 = hasOffhand ? this.tmpOffMuzzle.y : my0;
+      const omz0 = hasOffhand ? this.tmpOffMuzzle.z : mz0;
 
       const aimX = Math.sin(this.yaw);
       const aimZ = Math.cos(this.yaw);
@@ -5267,9 +5325,15 @@ export class ZombieGameEngine3D {
       this.vfx.flashMuzzleLight(mx0, my0 + 0.3, mz0, tracerColor, isHeavyGun ? 10.5 : weaponSpec.isFlame ? 8.2 : 6.8);
       if (!weaponSpec.isFlame) {
         this.vfx.spawnMuzzleBlast(mx0, my0, mz0, aimX, aimZ, tracerColor, isHeavyGun);
+        if (hasOffhand) {
+          this.vfx.spawnMuzzleBlast(omx0, omy0, omz0, aimX, aimZ, tracerColor, false);
+        }
       }
       if (!weaponSpec.isBeam && !weaponSpec.isFlame && weaponSpec.id !== 'plasma' && !weaponSpec.isVoid && !weaponSpec.isArc) {
-        this.vfx.spawnShellCasing(this.px, 1.15, this.pz, aimX, aimZ);
+        this.vfx.spawnShellCasing(mx0, my0, mz0, aimX, aimZ);
+        if (hasOffhand) {
+          this.vfx.spawnShellCasing(omx0, omy0, omz0, aimX, aimZ);
+        }
       }
       playWeaponShot(this.weapon);
 
@@ -5396,27 +5460,32 @@ export class ZombieGameEngine3D {
           }
         }
       } else {
-        const rightSideX = -aimZ;
-        const rightSideZ = aimX;
         const rifleExplosiveProc = weaponSpec.id === 'rifle' && weaponLv >= 3 && this.rifleShotCounter % 4 === 0;
         const splashMult =
           (weaponSpec.id === 'plasma' && weaponLv >= 3 ? 1.35 : 1) *
           (weaponSpec.id === 'swarm_missile' && weaponLv >= 3 ? 1.25 : 1);
         const effSplash = rifleExplosiveProc ? 2.4 : weaponSpec.splashRadius * splashMult;
         for (let i = 0; i < totalPellets; i += 1) {
+          const useOffhand = hasOffhand && i % 2 === 1;
+          const handCount = hasOffhand ? (useOffhand ? Math.floor(totalPellets / 2) : Math.ceil(totalPellets / 2)) : totalPellets;
+          const handIdx = hasOffhand ? Math.floor(i / 2) : i;
           const fan =
-            totalPellets > 1
-              ? (i - (totalPellets - 1) / 2) * (weaponSpec.spread / Math.max(1, totalPellets - 1) + 0.035)
-              : (Math.random() - 0.5) * weaponSpec.spread;
+            hasOffhand
+              ? handCount > 1
+                ? (handIdx - (handCount - 1) / 2) * 0.08 + (Math.random() - 0.5) * 0.04
+                : (Math.random() - 0.5) * 0.07
+              : totalPellets > 1
+                ? (i - (totalPellets - 1) / 2) * (weaponSpec.spread / Math.max(1, totalPellets - 1) + 0.035)
+                : (Math.random() - 0.5) * weaponSpec.spread;
           const a = this.yaw + fan;
           const ux = Math.sin(a);
           const uz = Math.cos(a);
           const isOrb = effSplash > 0 || Boolean(weaponSpec.isArc) || Boolean(weaponSpec.isVoid);
-          const dualOff = weaponSpec.id === 'dual_smg' ? (i % 2 === 0 ? 0.24 : -0.24) : 0;
-          const sx0 = mx0 + rightSideX * dualOff;
-          const sz0 = mz0 + rightSideZ * dualOff;
+          const sx0 = useOffhand ? omx0 : mx0;
+          const sy0 = useOffhand ? omy0 : my0;
+          const sz0 = useOffhand ? omz0 : mz0;
           const bMesh = this.acquireBulletMesh(rifleExplosiveProc ? '#FB923C' : tracerColor, isOrb);
-          bMesh.position.set(sx0, my0, sz0);
+          bMesh.position.set(sx0, sy0, sz0);
           bMesh.rotation.set(Math.PI / 2, 0, -a);
           if (weaponSpec.isVoid) bMesh.scale.setScalar(1.9);
           else bMesh.scale.setScalar(1.0);
@@ -7058,17 +7127,19 @@ export class ZombieGameEngine3D {
       ctx.restore();
     };
 
-    // 1. Under-Foot Player HP Bar
+    // 1. Overhead Player HP Bar (positioned cleanly above the survivor's head)
     const isNarrowView = w < 520;
-    const [psx, psy, pvis] = project(this.px, -0.1, this.pz + 0.85);
+    const [psx, psy, pvis] = project(this.px, 2.25, this.pz);
     if (pvis) {
-      const bw = isNarrowView ? 38 : 48;
-      const bh = isNarrowView ? 5 : 6;
-      ctx.fillStyle = 'rgba(12, 15, 20, 0.85)';
-      ctx.fillRect(psx - bw / 2 - 1, psy - 1, bw + 2, bh + 2);
+      const bw = isNarrowView ? 40 : 50;
+      const bh = isNarrowView ? 5.5 : 6.5;
+      const bx = psx - bw / 2;
+      const by = psy - bh / 2;
+      ctx.fillStyle = 'rgba(9, 13, 24, 0.9)';
+      ctx.fillRect(bx - 1.5, by - 1.5, bw + 3, bh + 3);
       const ratio = Math.max(0, Math.min(1, this.hp / Math.max(1, this.maxHp)));
       ctx.fillStyle = this.downed ? '#E5A93C' : ratio > 0.35 ? '#22C55E' : '#EF4444';
-      ctx.fillRect(psx - bw / 2, psy, bw * ratio, bh);
+      ctx.fillRect(bx, by, bw * ratio, bh);
     }
 
     // 2. Co-op Teammate Overhead Nameplates, HP Bars & Revive Progress!
@@ -7645,9 +7716,9 @@ export class ZombieGameEngine3D {
       if (this.lobbyDemoTimer > 0 && this.lobbyDemoWeapon) {
         this.lobbyDemoTimer = Math.max(0, this.lobbyDemoTimer - dt);
         this.lobbyDemoFireCd -= dt;
-        // Gentle sweeping aim across the lobby showcase during the 2.0s live fire demo!
+        // Gentle sweeping aim INTO the screen (-Z, away from camera) during the 2.0s live fire demo!
         const sweepP = 1 - this.lobbyDemoTimer / 2.0;
-        this.lobbyYaw = 0.22 + Math.sin(sweepP * Math.PI * 2) * 0.34;
+        this.lobbyYaw = Math.PI + Math.sin(sweepP * Math.PI * 2) * 0.38;
         if (this.lobbyDemoFireCd <= 0) {
           const spec = WEAPON_MAP[this.lobbyDemoWeapon];
           this.emitLobbyDemoShot(this.lobbyDemoWeapon);
@@ -7657,6 +7728,7 @@ export class ZombieGameEngine3D {
         if (this.lobbyDemoTimer <= 0) {
           this.lobbyDemoWeapon = null;
           this.syncLobbyLoadout(this.meta.selectedOutfit, this.meta.selectedWeapon, false);
+          this.lobbyYaw = 0.22;
           this.lobbyAutoSpin = true;
         }
       } else if (this.lobbyAutoSpin) {
