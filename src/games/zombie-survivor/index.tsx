@@ -516,10 +516,15 @@ export default function ZombieSurvivorGame() {
   const [freeView, setFreeView] = useState(false);
   const canAutoBattle = Boolean(sessionUser?.zombieAutoAssist);
   const [autoBattleEnabled, setAutoBattleEnabled] = useState(false);
+  const [autoBattleAllowShop, setAutoBattleAllowShop] = useState(false);
+  const [autoBattleConfirmOpen, setAutoBattleConfirmOpen] = useState(false);
+  const wasPlayingBeforeAutoConfirmRef = useRef(false);
   const autoBattleRef = useRef(false);
   autoBattleRef.current = canAutoBattle && autoBattleEnabled;
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [levelChoices, setLevelChoices] = useState<RunSkillSpec[]>([]);
+  const levelChoicesRef = useRef<RunSkillSpec[]>([]);
+  levelChoicesRef.current = levelChoices;
   const [skillBarCollapsed, setSkillBarCollapsed] = useState(false);
   const [skillDetailOpen, setSkillDetailOpen] = useState(false);
   const [runSummary, setRunSummary] = useState<{
@@ -1362,18 +1367,59 @@ export default function ZombieSurvivorGame() {
   useEffect(() => {
     if (!canAutoBattle && autoBattleEnabled) {
       setAutoBattleEnabled(false);
+      setAutoBattleAllowShop(false);
     }
     engineRef.current?.setAutoBattle(canAutoBattle && autoBattleEnabled);
   }, [canAutoBattle, autoBattleEnabled]);
 
-  // Autonomous AI Skill Drafting: when Autopilot is ON, automatically pick the highest-value skill
-  // (Evolutions > Evolution Partners > Low-HP Survival > S-tier AoE/DPS) after a brief readable delay!
+  const requestToggleAutoBattle = useCallback(() => {
+    if (!canAutoBattle) return;
+    playBrawlUiPop(1.18);
+    if (autoBattleEnabled) {
+      setAutoBattleEnabled(false);
+      setAutoBattleAllowShop(false);
+      return;
+    }
+    if (phaseRef.current === 'playing' && !roomRef.current) {
+      wasPlayingBeforeAutoConfirmRef.current = true;
+      engineRef.current?.setPaused(true);
+    } else {
+      wasPlayingBeforeAutoConfirmRef.current = false;
+    }
+    setAutoBattleConfirmOpen(true);
+  }, [canAutoBattle, autoBattleEnabled]);
+
+  const confirmEnableAutoBattle = useCallback((allowShop: boolean) => {
+    setAutoBattleAllowShop(allowShop);
+    setAutoBattleEnabled(true);
+    setAutoBattleConfirmOpen(false);
+    if (wasPlayingBeforeAutoConfirmRef.current && phaseRef.current === 'playing') {
+      engineRef.current?.setPaused(false);
+    }
+    wasPlayingBeforeAutoConfirmRef.current = false;
+    playBrawlUiPop(1.25);
+  }, []);
+
+  const cancelAutoBattleConfirm = useCallback(() => {
+    setAutoBattleConfirmOpen(false);
+    if (wasPlayingBeforeAutoConfirmRef.current && phaseRef.current === 'playing') {
+      engineRef.current?.setPaused(false);
+    }
+    wasPlayingBeforeAutoConfirmRef.current = false;
+    playArcadeSound('click');
+  }, []);
+
+  // Autonomous AI Skill Drafting: depends ONLY on levelChoices reference (never on fast-changing hud.skills/hud.hp!),
+  // so the 420ms timer is NEVER cancelled by HUD ticks and ALWAYS drafts the optimal skill — even on consecutive identical drafts!
   useEffect(() => {
     if (!canAutoBattle || !autoBattleEnabled || phase !== 'playing' || hud.downed || levelChoices.length === 0) {
       return;
     }
     const timer = window.setTimeout(() => {
-      const hpRatio = hud.hp / Math.max(1, hud.maxHp);
+      const choices = levelChoicesRef.current;
+      if (!choices.length) return;
+      const curHud = hudRef.current;
+      const hpRatio = curHud.hp / Math.max(1, curHud.maxHp);
       const tierBonus: Partial<Record<RunSkillId, number>> = {
         sawblade: 92,
         tesla: 88,
@@ -1394,11 +1440,11 @@ export default function ZombieSurvivorGame() {
         oc_rof: 70,
         oc_crit: 68,
       };
-      let best = levelChoices[0];
+      let best = choices[0];
       let bestScore = -Infinity;
-      for (const sk of levelChoices) {
-        const cur = hud.skills[sk.id] ?? 0;
-        const evoHint = !sk.isEvolution ? getSkillEvolutionHint(sk.id, hud.skills) : null;
+      for (const sk of choices) {
+        const cur = curHud.skills[sk.id] ?? 0;
+        const evoHint = !sk.isEvolution ? getSkillEvolutionHint(sk.id, curHud.skills) : null;
         let sc = tierBonus[sk.id] ?? 50;
         if (sk.isEvolution) sc += 1000;
         if (evoHint?.hasPartner) sc += 420;
@@ -1410,9 +1456,80 @@ export default function ZombieSurvivorGame() {
         }
       }
       if (best) chooseSkill(best.id);
-    }, 520);
+    }, 420);
     return () => window.clearTimeout(timer);
-  }, [canAutoBattle, autoBattleEnabled, phase, hud.downed, hud.hp, hud.maxHp, hud.skills, levelChoices, chooseSkill]);
+  }, [canAutoBattle, autoBattleEnabled, phase, hud.downed, levelChoices, chooseSkill]);
+
+  // Autonomous AI Black Market Purchasing (ONLY runs if user explicitly consented to Black Market spending!)
+  useEffect(() => {
+    if (
+      !canAutoBattle ||
+      !autoBattleEnabled ||
+      !autoBattleAllowShop ||
+      phase !== 'playing' ||
+      hud.downed ||
+      autoBattleConfirmOpen ||
+      settingsOpen
+    ) {
+      return;
+    }
+    let lastBuyAt = 0;
+    const iv = window.setInterval(() => {
+      const now = Date.now();
+      if (now - lastBuyAt < 4000) return;
+      const curHud = hudRef.current;
+      if (curHud.downed || curHud.gameMode === 'training') return;
+      const latestProg = useArcadeStore.getState().zombieProgress;
+      const hpRatio = curHud.hp / Math.max(1, curHud.maxHp);
+      const hasBoss = curHud.bossMaxHp > 0;
+
+      const tryBuy = (itemId: BlackMarketItemId): boolean => {
+        const item = BLACK_MARKET_ITEMS.find((i) => i.id === itemId);
+        if (!item) return false;
+        const bought = curHud.blackMarketCounts[itemId] ?? 0;
+        const cd = curHud.blackMarketCds[itemId] ?? 0;
+        const cost = getBlackMarketItemCost(item, bought);
+        if (bought >= item.maxPerRun || cd > 0 || latestProg.gold < cost) return false;
+        const ok = engineRef.current?.applyBlackMarketItem(itemId);
+        if (!ok) return false;
+        saveZombieProgress({ ...latestProg, gold: latestProg.gold - cost });
+        flashGoldDelta(-cost);
+        playUpgradeFanfare(false);
+        triggerCelebration(
+          isEn ? `AI SHOP: ${item.nameEn}` : `🤖 AI 购入黑市 · ${item.nameZh}`,
+          isEn ? `-${cost}G · ${item.descEn}` : `-${cost}G · ${item.descZh}`,
+          item.color,
+          false,
+        );
+        lastBuyAt = now;
+        return true;
+      };
+
+      // Priority 1: Emergency Heal when HP < 45%
+      if (hpRatio < 0.45 && tryBuy('heal')) return;
+      // Priority 2: Aegis Shield Surge when unshielded and under pressure
+      if (!curHud.shieldActive && (hpRatio < 0.58 || (hasBoss && hpRatio < 0.76)) && tryBuy('shield_surge')) return;
+      // Priority 3: Extra Revive Injector once wave >= 3 or Boss is up
+      if (curHud.revivesLeft <= 0 && (curHud.wave >= 3 || hasBoss) && tryBuy('revive_kit')) return;
+      // Priority 4: Heavy Sentry Turret Airdrop on Bosses or Wave 4+
+      if ((hasBoss || curHud.wave >= 4) && tryBuy('turret_drop')) return;
+      // Priority 5: Instant Ult Cell when ult < 45% during Boss or Wave 5+
+      if (curHud.ultCharge < 45 && (hasBoss || curHud.wave >= 5) && tryBuy('full_ult')) return;
+    }, 1200);
+    return () => window.clearInterval(iv);
+  }, [
+    canAutoBattle,
+    autoBattleEnabled,
+    autoBattleAllowShop,
+    phase,
+    hud.downed,
+    autoBattleConfirmOpen,
+    settingsOpen,
+    isEn,
+    saveZombieProgress,
+    flashGoldDelta,
+    triggerCelebration,
+  ]);
 
   const saveAndPause = useCallback(() => {
     const engine = engineRef.current;
@@ -3728,10 +3845,7 @@ export default function ZombieSurvivorGame() {
                       <Box
                         role="button"
                         tabIndex={0}
-                        onClick={() => {
-                          setAutoBattleEnabled((v) => !v);
-                          playBrawlUiPop(1.18);
-                        }}
+                        onClick={requestToggleAutoBattle}
                         sx={{
                           px: 0.8,
                           py: 0.26,
@@ -5331,7 +5445,14 @@ export default function ZombieSurvivorGame() {
                   whiteSpace: 'nowrap',
                 }}
               >
-                🤖 {isEn ? 'AI AUTOPILOT ACTIVE · KITE / FARM / SKILLS / DODGE' : 'AI 全自动托管中 · 自动打怪 / 刷经验 / 选技 / 闪避'}
+                🤖{' '}
+                {isEn
+                  ? autoBattleAllowShop
+                    ? 'AI AUTOPILOT · SKILLS / DODGE / AUTO SHOP'
+                    : 'AI AUTOPILOT · SKILLS / DODGE (NO SHOP)'
+                  : autoBattleAllowShop
+                    ? 'AI 全自动托管中 · 自动选技 / 闪避 / 已授权黑市'
+                    : 'AI 全自动托管中 · 自动选技 / 闪避（不买黑市）'}
               </Box>
             ) : null}
             {hud.weatherKind === 'storm' || hud.blackoutTimer > 0 || hud.bombEventTimer > 0 ? (
@@ -5677,8 +5798,7 @@ export default function ZombieSurvivorGame() {
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       e.preventDefault();
-                      setAutoBattleEnabled((v) => !v);
-                      playBrawlUiPop(1.18);
+                      requestToggleAutoBattle();
                     }}
                     sx={{
                       pointerEvents: 'auto',
@@ -5851,8 +5971,7 @@ export default function ZombieSurvivorGame() {
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           e.preventDefault();
-                          setAutoBattleEnabled((v) => !v);
-                          playBrawlUiPop(1.18);
+                          requestToggleAutoBattle();
                         }}
                         sx={{
                           px: 0.65,
@@ -7212,6 +7331,95 @@ export default function ZombieSurvivorGame() {
         onClose={() => setGachaReveal(null)}
         onRedraw={(count) => handleDrawChips(count)}
       />
+
+      {/* =====================================================================
+          AI AUTOPILOT BLACK MARKET CONSENT DIALOG (ASK BEFORE ENABLING!)
+      ===================================================================== */}
+      {autoBattleConfirmOpen && canAutoBattle ? (
+        <Box
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={cancelAutoBattleConfirm}
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 34,
+            pointerEvents: 'auto',
+            bgcolor: 'rgba(6, 10, 22, 0.72)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            p: 2,
+          }}
+        >
+          <Box
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            sx={{
+              width: '100%',
+              maxWidth: 380,
+              p: 2.35,
+              borderRadius: 2.25,
+              background: BRAWL_PANEL_BG,
+              border: `3px solid ${BRAWL_YELLOW}`,
+              boxShadow: `inset 0 3px 0 rgba(255,255,255,0.24), 0 8px 0 ${BRAWL_INK}, 0 16px 38px rgba(0,0,0,0.75)`,
+              textAlign: 'center',
+            }}
+          >
+            <Typography sx={{ fontWeight: 900, fontSize: '1.12rem', color: '#38BDF8', textShadow: BRAWL_TEXT_OUTLINE, mb: 0.75 }}>
+              🤖 {isEn ? 'ENABLE AI AUTOPILOT' : '开启 AI 全自动打怪托管'}
+            </Typography>
+            <Typography sx={{ fontSize: '0.76rem', color: '#E2E8F0', lineHeight: 1.55, mb: 1.15 }}>
+              {isEn
+                ? 'AI will automatically kite enemies, dodge attacks, farm XP, draft upgrades & cast ultimates until defeat.'
+                : '开启后 AI 将全程自动走位、刷经验、智能选技能、释放超技与极限闪避，直到阵亡。'}
+            </Typography>
+            <Box
+              sx={{
+                p: 1.1,
+                mb: 1.65,
+                borderRadius: 1.4,
+                bgcolor: 'rgba(15, 23, 42, 0.72)',
+                border: `1.5px solid rgba(250, 204, 21, 0.55)`,
+                textAlign: 'left',
+              }}
+            >
+              <Typography sx={{ fontSize: '0.74rem', fontWeight: 900, color: BRAWL_YELLOW, mb: 0.35 }}>
+                💰 {isEn ? `Allow Auto Field Black Market? (${progress.gold}G)` : `是否授权 AI 自动购买战地黑市？（当前 ${progress.gold}G）`}
+              </Typography>
+              <Typography sx={{ fontSize: '0.68rem', color: '#CBD5E1', lineHeight: 1.45 }}>
+                {isEn
+                  ? 'If allowed, AI will spend your Gold on Combat Medkits, Aegis Shields, Revive Kits, Turret Drops & Ult Cells when needed.'
+                  : '同意后，AI 会在残血、Boss 战或高压波次时自动消耗账号金币购买【急救包 / 神盾脉冲 / 复活针 / 空降炮阵 / 核能电池】；不同意则绝不消耗任何黑市金币。'}
+              </Typography>
+            </Box>
+
+            <Stack spacing={0.9}>
+              <Button
+                fullWidth
+                onClick={() => confirmEnableAutoBattle(true)}
+                sx={{ ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK), height: 40, fontSize: '0.82rem' }}
+              >
+                ✅ {isEn ? 'Allow Auto-Shop & Start AI' : '同意买黑市并开启托管'}
+              </Button>
+              <Button
+                fullWidth
+                onClick={() => confirmEnableAutoBattle(false)}
+                sx={{ ...brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF'), height: 38, fontSize: '0.8rem' }}
+              >
+                🛡 {isEn ? 'No Black Market · Start AI Only' : '不同意买黑市 · 仅开启托管'}
+              </Button>
+              <Button
+                fullWidth
+                onClick={cancelAutoBattleConfirm}
+                sx={{ ...brawlBtnSx('#475569', '#334155', '#0F172A', '#E2E8F0'), height: 34, fontSize: '0.76rem' }}
+              >
+                {isEn ? 'Cancel' : '取消'}
+              </Button>
+            </Stack>
+          </Box>
+        </Box>
+      ) : null}
 
       {/* =====================================================================
           UNIFIED BRAWL MENU, PAUSE, AUDIO & GRAPHICS SETTINGS MODAL (LOBBY & COMBAT)
