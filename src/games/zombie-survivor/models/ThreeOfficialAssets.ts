@@ -160,11 +160,14 @@ export function loadForestHouseLandmarks(
         shadow.position.y = 0.025;
         holder.add(shadow, clone);
 
-        // Solid cabin + fence core AABB (slightly inset from overhanging redwood foliage so players walk right up!)
-        const swap = Math.abs(Math.sin(p.rotY)) > 0.7;
-        const hx = (swap ? scaledD : scaledW) * 0.34;
-        const hz = (swap ? scaledW : scaledD) * 0.34;
-        results.push({ group: holder, x: p.x, z: p.z, hx, hz });
+        // Solid cabin world-space AABB after rotation so players can NEVER walk inside cottage walls!
+        holder.updateMatrixWorld(true);
+        const worldBox = new THREE.Box3().setFromObject(clone);
+        const worldCenter = worldBox.getCenter(new THREE.Vector3());
+        const worldSize = worldBox.getSize(new THREE.Vector3());
+        const hx = Math.max(1.8, worldSize.x * 0.44);
+        const hz = Math.max(1.8, worldSize.z * 0.44);
+        results.push({ group: holder, x: worldCenter.x, z: worldCenter.z, hx, hz });
       }
 
       onLoaded?.(results);

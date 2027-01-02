@@ -62,7 +62,7 @@ export type BuildingOccluder3D = {
   hx: number;
   hz: number;
   h: number;
-  materials: THREE.MeshStandardMaterial[];
+  materials: THREE.Material[];
   faded: boolean;
 };
 
@@ -93,6 +93,7 @@ export type SubwayTrain3D = {
   warnTimer: number;
   cd: number;
   warnStrip: THREE.Mesh;
+  signalLights?: THREE.MeshBasicMaterial[];
 };
 
 export type CityArena3D = {
@@ -780,17 +781,20 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     bldg.position.set(b.x, 0.05, b.z);
     bldg.rotation.y = b.rotY;
     group.add(bldg);
-    const swap = Math.abs(Math.sin(b.rotY)) > 0.7;
-    const hx = (swap ? b.d : b.w) / 2 + 0.1;
-    const hz = (swap ? b.w : b.d) / 2 + 0.1;
-    obstacles.push({ x: b.x, z: b.z, hx, hz, kind: 'building' });
-    const mats: THREE.MeshStandardMaterial[] = [];
+    bldg.updateMatrixWorld(true);
+    const bBox = new THREE.Box3().setFromObject(bldg);
+    const bCenter = bBox.getCenter(new THREE.Vector3());
+    const bSize = bBox.getSize(new THREE.Vector3());
+    const hx = bSize.x * 0.5;
+    const hz = bSize.z * 0.5;
+    obstacles.push({ x: bCenter.x, z: bCenter.z, hx, hz, kind: 'building' });
+    const mats: THREE.Material[] = [];
     bldg.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.Material) {
         if (!mats.includes(obj.material)) mats.push(obj.material);
       }
     });
-    buildingOccluders.push({ x: b.x, z: b.z, hx, hz, h: b.h, materials: mats, faded: false });
+    buildingOccluders.push({ x: bCenter.x, z: bCenter.z, hx, hz, h: b.h, materials: mats, faded: false });
   }
 
   // 4 Roadside Bus Shelters along the main crossroad
@@ -1409,77 +1413,367 @@ export function buildArena3D(arenaHalf: number, mapId: MapId = 'city'): CityAren
   let subwayTrain: SubwayTrain3D | undefined;
 
   if (isSubway) {
-    // SUBWAY HUB: Dual East-West recessed rail corridor at z = -12 and z = +12 + yellow platform safety edges + tiled support pillars!
-    const railBedMat = new THREE.MeshStandardMaterial({ color: '#0B1120', roughness: 0.95 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.9, roughness: 0.22 });
-    const warnYellowMat = new THREE.MeshBasicMaterial({ color: '#FACC15' });
-    const pillarMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.55, metalness: 0.25 });
-    const neonStripMat = new THREE.MeshBasicMaterial({ color: '#A855F7' });
+    // =========================================================================
+    // SUBWAY HUB (HIGH-DETAIL UNDERGROUND METRO TERMINAL)
+    // Dual recessed ballast rail corridors with sleepers & twin steel rails,
+    // yellow tactile platform safety strips, tiled columns with LINE-04 signage,
+    // overhead catenary trusses & fluorescent ceiling bars, platform benches,
+    // ticket turnstiles, vending machines, tunnel portals with signal lights,
+    // AND a richly detailed 3-car streamlined 3D Metro Train!
+    // =========================================================================
+    const railBedMat = new THREE.MeshStandardMaterial({ color: '#090E1A', roughness: 0.96, metalness: 0.08 });
+    const sleeperMat = new THREE.MeshStandardMaterial({ color: '#3F2E21', roughness: 0.92, metalness: 0.05 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.92, roughness: 0.18 });
+    const warnYellowMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.65, metalness: 0.1 });
+    const tactileBumpMat = new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.55 });
+    const pillarTileMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.42, metalness: 0.22 });
+    const pillarBaseMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.6, metalness: 0.45 });
+    const neonPurpleMat = new THREE.MeshStandardMaterial({ color: '#C084FC', emissive: '#A855F7', emissiveIntensity: 1.8 });
+    const neonCyanMat = new THREE.MeshStandardMaterial({ color: '#7DD3FC', emissive: '#38BDF8', emissiveIntensity: 1.6 });
+    const fluorMat = new THREE.MeshBasicMaterial({ color: '#E0F2FE' });
+    const trussMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.78, roughness: 0.35 });
+    const signalLights: THREE.MeshBasicMaterial[] = [];
 
+    // Central raised concourse tiles + North & South station platforms
+    const platformMat = new THREE.MeshStandardMaterial({ map: getSidewalkTexture(), color: '#64748B', roughness: 0.58, metalness: 0.16 });
+    for (const [pz, pd] of [[0, 18.2], [-31, 32], [31, 32]] as [number, number][]) {
+      const plat = new THREE.Mesh(new THREE.BoxGeometry(size, 0.14, pd), platformMat);
+      plat.position.set(0, 0.07, pz);
+      plat.receiveShadow = true;
+      group.add(plat);
+    }
+
+    // Dual rail corridors at z = -12 and z = +12
+    const sleeperGeo = new THREE.BoxGeometry(0.45, 0.1, 3.2);
     for (const tz of [-12, 12]) {
-      const bed = new THREE.Mesh(new THREE.PlaneGeometry(size, 5.2), railBedMat);
+      const bed = new THREE.Mesh(new THREE.PlaneGeometry(size + 8, 5.4), railBedMat);
       bed.rotation.x = -Math.PI / 2;
-      bed.position.set(0, 0.025, tz);
+      bed.position.set(0, 0.02, tz);
+      bed.receiveShadow = true;
       group.add(bed);
-      for (const roff of [-1.2, 1.2]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(size, 0.12, 0.18), steelMat);
-        rail.position.set(0, 0.06, tz + roff);
+
+      // Railroad sleepers (枕木) spaced every 2.2m using InstancedMesh for crisp detail at 1 draw call!
+      const sleeperCount = Math.floor(size / 2.2);
+      const sleeperInst = new THREE.InstancedMesh(sleeperGeo, sleeperMat, sleeperCount);
+      const dummy = new THREE.Object3D();
+      for (let s = 0; s < sleeperCount; s += 1) {
+        dummy.position.set(-arenaHalf + 1.1 + s * 2.2, 0.05, tz);
+        dummy.updateMatrix();
+        sleeperInst.setMatrixAt(s, dummy.matrix);
+      }
+      sleeperInst.instanceMatrix.needsUpdate = true;
+      sleeperInst.receiveShadow = true;
+      group.add(sleeperInst);
+
+      // Twin gleaming steel rails + third electrified power rail
+      for (const roff of [-1.18, 1.18]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(size + 6, 0.16, 0.16), steelMat);
+        rail.position.set(0, 0.13, tz + roff);
+        rail.castShadow = true;
         group.add(rail);
       }
-      for (const soff of [-2.85, 2.85]) {
-        const line = new THREE.Mesh(new THREE.PlaneGeometry(size, 0.34), warnYellowMat);
-        line.rotation.x = -Math.PI / 2;
-        line.position.set(0, 0.04, tz + soff);
+      const powerRail = new THREE.Mesh(
+        new THREE.BoxGeometry(size + 6, 0.12, 0.12),
+        new THREE.MeshStandardMaterial({ color: '#F59E0B', emissive: '#D97706', emissiveIntensity: 0.45, metalness: 0.8 }),
+      );
+      powerRail.position.set(0, 0.11, tz + (tz < 0 ? -1.88 : 1.88));
+      group.add(powerRail);
+
+      // Yellow tactile platform edge safety lines + dotted strips
+      for (const soff of [-2.95, 2.95]) {
+        const line = new THREE.Mesh(new THREE.BoxGeometry(size, 0.03, 0.42), warnYellowMat);
+        line.position.set(0, 0.15, tz + soff);
         group.add(line);
+        const strip2 = new THREE.Mesh(new THREE.BoxGeometry(size, 0.035, 0.12), tactileBumpMat);
+        strip2.position.set(0, 0.155, tz + soff + (soff < 0 ? -0.34 : 0.34));
+        group.add(strip2);
+      }
+
+      // Tunnel entrance portal arches + glowing red/green railway signal lights at East & West ends!
+      for (const endSide of [-1, 1]) {
+        const portal = new THREE.Group();
+        const archTop = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 6.8), trussMat);
+        archTop.position.set(0, 4.9, 0);
+        const archL = new THREE.Mesh(new THREE.BoxGeometry(2.6, 4.6, 0.8), trussMat);
+        archL.position.set(0, 2.3, -3.0);
+        const archR = archL.clone();
+        archR.position.set(0, 2.3, 3.0);
+        const darkVoid = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 4.3), new THREE.MeshBasicMaterial({ color: '#020617', side: THREE.DoubleSide }));
+        darkVoid.rotation.y = Math.PI / 2;
+        darkVoid.position.set(endSide * 0.4, 2.15, 0);
+        const sigMat = new THREE.MeshBasicMaterial({ color: '#22C55E' });
+        signalLights.push(sigMat);
+        const sigLamp = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), sigMat);
+        sigLamp.position.set(-endSide * 1.35, 4.2, -2.1);
+        const sigLamp2 = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), sigMat);
+        sigLamp2.position.set(-endSide * 1.35, 4.2, 2.1);
+        portal.add(archTop, archL, archR, darkVoid, sigLamp, sigLamp2);
+        portal.position.set(endSide * (arenaHalf - 0.3), 0, tz);
+        group.add(portal);
       }
     }
 
-    // Concrete Metro Support Pillars along platform edges
+    // Overhead Steel Catenary Arches & Glowing Fluorescent Ceiling Light Bars spanning the tracks!
+    for (const ax of [-44, -22, 0, 22, 44]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 34), trussMat);
+      beam.position.set(ax, 6.2, 0);
+      group.add(beam);
+      for (const fz of [-12, 0, 12]) {
+        const tube = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 4.6), fluorMat);
+        tube.position.set(ax, 5.92, fz);
+        group.add(tube);
+      }
+    }
+
+    // Detailed Metro Support Columns with plinth, chamfered capital, LINE-04 neon ring & glowing route sign!
     const pillarXs = [-48, -32, -16, 16, 32, 48];
-    const pillarZs = [-24, -4.5, 4.5, 24];
+    const pillarZs = [-24, -5.2, 5.2, 24];
     for (const px of pillarXs) {
       for (const pz of pillarZs) {
         if (Math.abs(px) < 18 && Math.abs(pz) < 6) continue;
-        const pMat = pillarMat.clone();
+        const pMat = pillarTileMat.clone();
+        const bMat = pillarBaseMat.clone();
         const pg = new THREE.Group();
-        const col = new THREE.Mesh(new THREE.BoxGeometry(2.1, 5.4, 2.1), pMat);
-        col.position.y = 2.7;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.72, 2.45), bMat);
+        base.position.y = 0.36;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        const col = new THREE.Mesh(new THREE.BoxGeometry(1.95, 5.1, 1.95), pMat);
+        col.position.y = 3.1;
         col.castShadow = true;
         col.receiveShadow = true;
-        const band = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.24, 2.2), neonStripMat);
-        band.position.y = 3.6;
-        pg.add(col, band);
-        pg.position.set(px, 0, pz);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.48, 2.4), bMat);
+        cap.position.y = 5.85;
+        const band = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.24, 2.08), Math.abs(pz) < 8 ? neonPurpleMat : neonCyanMat);
+        band.position.y = 3.9;
+        // Glowing Subway Route Signboard mounted on column faces
+        const signFrame = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.65, 1.35), bMat);
+        signFrame.position.y = 2.65;
+        const signGlow = new THREE.Mesh(
+          new THREE.BoxGeometry(2.16, 0.45, 1.15),
+          new THREE.MeshStandardMaterial({ color: '#0F172A', emissive: '#38BDF8', emissiveIntensity: 0.75 }),
+        );
+        signGlow.position.y = 2.65;
+        pg.add(base, col, cap, band, signFrame, signGlow);
+        pg.position.set(px, 0.08, pz);
         group.add(pg);
-        obstacles.push({ x: px, z: pz, hx: 1.15, hz: 1.15, kind: 'building' });
-        buildingOccluders.push({ x: px, z: pz, hx: 1.15, hz: 1.15, h: 5.4, materials: [pMat], faded: false });
+        obstacles.push({ x: px, z: pz, hx: 1.22, hz: 1.22, kind: 'building' });
+        buildingOccluders.push({ x: px, z: pz, hx: 1.22, hz: 1.22, h: 6.0, materials: [pMat, bMat], faded: false });
       }
     }
 
-    // Passing 3-Car Illuminated 3D Subway Train!
+    // Station Furniture: Stainless Benches, Ticket Turnstile Banks & Illuminated Vending Machines!
+    const benchSteelMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.78, roughness: 0.28 });
+    const vendBodyMat = new THREE.MeshStandardMaterial({ color: '#1E3A8A', metalness: 0.52, roughness: 0.35 });
+    const vendScreenMat = new THREE.MeshStandardMaterial({ color: '#BAE6FD', emissive: '#38BDF8', emissiveIntensity: 1.3 });
+    for (const [bx, bz] of [[-24, 0], [24, 0], [-40, -24], [40, -24], [-40, 24], [40, 24]] as [number, number][]) {
+      const bg = new THREE.Group();
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 0.9), benchSteelMat);
+      seat.position.y = 0.56;
+      seat.castShadow = true;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.46, 0.1), benchSteelMat);
+      back.position.set(0, 0.86, 0);
+      for (const lx of [-1.2, 0, 1.2]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.7), trussMat);
+        leg.position.set(lx, 0.28, 0);
+        bg.add(leg);
+      }
+      bg.add(seat, back);
+      bg.position.set(bx, 0.14, bz);
+      group.add(bg);
+      obstacles.push({ x: bx, z: bz, hx: 1.65, hz: 0.52, kind: 'prop' });
+    }
+    // Illuminated Cyber Vending Kiosks along North & South concourse walls
+    for (const [vx, vz, rot] of [[-24, -36, 0], [24, -36, 0], [-24, 36, Math.PI], [24, 36, Math.PI]] as [number, number, number][]) {
+      const vg = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.35, 1.05), vendBodyMat);
+      body.position.y = 1.18;
+      body.castShadow = true;
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.25, 0.08), vendScreenMat);
+      screen.position.set(0, 1.48, 0.52);
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 0.16), trussMat);
+      tray.position.set(0, 0.45, 0.52);
+      vg.add(body, screen, tray);
+      vg.position.set(vx, 0.14, vz);
+      vg.rotation.y = rot;
+      group.add(vg);
+      obstacles.push({ x: vx, z: vz, hx: 0.92, hz: 0.62, kind: 'prop' });
+    }
+    // Ticket Turnstile Gates (闸机)
+    const gateGateMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.85, roughness: 0.2 });
+    const gateLedMat = new THREE.MeshBasicMaterial({ color: '#4ADE80' });
+    for (const gz of [-30, 30]) {
+      for (const gx of [-8, -5.5, 5.5, 8]) {
+        const tg = new THREE.Group();
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.05, 1.75), gateGateMat);
+        housing.position.y = 0.53;
+        housing.castShadow = true;
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.1, 0.35), gateLedMat);
+        led.position.set(0, 1.06, 0);
+        tg.add(housing, led);
+        tg.position.set(gx, 0.14, gz);
+        group.add(tg);
+        obstacles.push({ x: gx, z: gz, hx: 0.3, hz: 0.95, kind: 'prop' });
+      }
+    }
+
+    // Overhead Hanging Digital Train Arrival Display Boards above both platforms!
+    const boardBodyMat = new THREE.MeshStandardMaterial({ color: '#0F172A', metalness: 0.72, roughness: 0.3 });
+    const boardLedMat = new THREE.MeshBasicMaterial({ color: '#FACC15' });
+    for (const [dx, dz] of [[-12, -7.2], [12, -7.2], [-12, 7.2], [12, 7.2]] as [number, number][]) {
+      const dg = new THREE.Group();
+      for (const rx of [-1.2, 1.2]) {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6), trussMat);
+        rod.position.set(rx, 5.4, 0);
+        dg.add(rod);
+      }
+      const box = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.72, 0.32), boardBodyMat);
+      box.position.y = 4.45;
+      const led = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.28, 0.35), boardLedMat);
+      led.position.y = 4.48;
+      dg.add(box, led);
+      dg.position.set(dx, 0, dz);
+      group.add(dg);
+    }
+
+    // Illuminated Stationmaster Service Kiosks (地铁站务问询亭) on North & South concourses
+    const kioskWallMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.55, roughness: 0.38 });
+    const kioskGlassMat = new THREE.MeshStandardMaterial({
+      color: '#BAE6FD',
+      emissive: '#0284C7',
+      emissiveIntensity: 0.48,
+      roughness: 0.14,
+      metalness: 0.65,
+    });
+    for (const [kx, kz] of [[0, -39], [0, 39]] as [number, number][]) {
+      const kg = new THREE.Group();
+      const kMat = kioskWallMat.clone();
+      const gMat = kioskGlassMat.clone();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.15, 3.2), kMat);
+      base.position.y = 0.58;
+      base.castShadow = true;
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(5.3, 1.45, 2.95), gMat);
+      glass.position.y = 1.85;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.42, 3.7), kMat);
+      roof.position.y = 2.78;
+      roof.castShadow = true;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.22, 3.76), neonCyanMat);
+      strip.position.y = 2.78;
+      kg.add(base, glass, roof, strip);
+      kg.position.set(kx, 0.14, kz);
+      group.add(kg);
+      obstacles.push({ x: kx, z: kz, hx: 2.95, hz: 1.75, kind: 'building' });
+      buildingOccluders.push({ x: kx, z: kz, hx: 2.95, hz: 1.75, h: 3.1, materials: [kMat, gMat], faded: false });
+    }
+
+    // Stainless-Steel Metro Escalator Entrances (扶手电梯) leading to upper concourse exits!
+    const escStepMat = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.72, roughness: 0.4 });
+    const escHandMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.5 });
+    for (const [ex, ez, rotY] of [[-38, -42, 0], [38, -42, 0], [-38, 42, Math.PI], [38, 42, Math.PI]] as [number, number, number][]) {
+      const eg = new THREE.Group();
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.4, 6.2), escStepMat);
+      ramp.position.set(0, 1.15, 0);
+      ramp.rotation.x = -0.32;
+      ramp.castShadow = true;
+      for (const sx of [-1.25, 1.25]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 6.4), escHandMat);
+        rail.position.set(sx, 2.05, 0);
+        rail.rotation.x = -0.32;
+        eg.add(rail);
+      }
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.24, 1.6), neonPurpleMat);
+      canopy.position.set(0, 2.8, -2.5);
+      eg.add(ramp, canopy);
+      eg.position.set(ex, 0.14, ez);
+      eg.rotation.y = rotY;
+      group.add(eg);
+      obstacles.push({ x: ex, z: ez, hx: 1.55, hz: 3.25, kind: 'building' });
+    }
+
+    // Passing High-Detail 3-Car Streamlined 3D Metro Train!
     const trainGroup = new THREE.Group();
-    const carMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.72, roughness: 0.25 });
-    const stripeMat = new THREE.MeshStandardMaterial({ color: '#7C3AED', emissive: '#A855F7', emissiveIntensity: 0.9 });
-    const winMat = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
+    const carBodyMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.78, roughness: 0.22 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.68, roughness: 0.35 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: '#7C3AED', emissive: '#A855F7', emissiveIntensity: 1.15 });
+    const winGlassMat = new THREE.MeshStandardMaterial({ color: '#FEF08A', emissive: '#F59E0B', emissiveIntensity: 0.9, roughness: 0.15 });
+    const cabGlassMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.1, metalness: 0.9 });
+    const headLightMat = new THREE.MeshBasicMaterial({ color: '#FFFBEB' });
+    const tailLightMat = new THREE.MeshBasicMaterial({ color: '#EF4444' });
+    const bogieMat = new THREE.MeshStandardMaterial({ color: '#111827', metalness: 0.65, roughness: 0.55 });
+
     for (let c = -1; c <= 1; c += 1) {
-      const car = new THREE.Mesh(new THREE.BoxGeometry(11.5, 3.1, 3.3), carMat);
-      car.position.set(c * 12.2, 1.65, 0);
-      car.castShadow = true;
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.42, 3.38), stripeMat);
-      stripe.position.set(c * 12.2, 1.25, 0);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.85, 3.36), winMat);
-      win.position.set(c * 12.2, 2.15, 0);
-      trainGroup.add(car, stripe, win);
+      const cx = c * 12.6;
+      const car = new THREE.Group();
+      // Main car fuselage + chamfered roof
+      const body = new THREE.Mesh(new THREE.BoxGeometry(11.8, 2.75, 3.25), carBodyMat);
+      body.position.set(0, 1.78, 0);
+      body.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.36, 2.85), roofMat);
+      roof.position.set(0, 3.3, 0);
+      // Purple Metro Line livery stripe
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(11.88, 0.44, 3.32), stripeMat);
+      stripe.position.set(0, 1.38, 0);
+      car.add(body, roof, stripe);
+
+      // 4 Individual illuminated passenger windows + 3 dark recessed sliding door frames per side
+      for (const wx of [-4.1, -1.4, 1.4, 4.1]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.92, 3.3), winGlassMat);
+        win.position.set(wx, 2.28, 0);
+        car.add(win);
+      }
+      for (const dx of [-2.75, 0, 2.75]) {
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.25, 3.31), trussMat);
+        door.position.set(dx, 1.65, 0);
+        car.add(door);
+      }
+
+      // Roof HVAC air-conditioning pods
+      for (const hx of [-3.2, 3.2]) {
+        const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.32, 1.6), trussMat);
+        hvac.position.set(hx, 3.58, 0);
+        car.add(hvac);
+      }
+
+      // Underbody steel bogie trucks & wheels
+      for (const bx of [-3.8, 3.8]) {
+        const bogie = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.48, 2.6), bogieMat);
+        bogie.position.set(bx, 0.38, 0);
+        car.add(bogie);
+      }
+
+      // Streamlined front/rear nose cabs with glowing LED headlights & red tail lamps!
+      if (c === 1 || c === -1) {
+        const sgn = c;
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.4, 3.05), carBodyMat);
+        nose.position.set(sgn * 6.3, 1.62, 0);
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.05, 2.65), cabGlassMat);
+        windshield.position.set(sgn * 6.86, 2.22, 0);
+        car.add(nose, windshield);
+        for (const lz of [-0.95, 0.95]) {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.32, 0.48), c === 1 ? headLightMat : tailLightMat);
+          hl.position.set(sgn * 6.92, 1.12, lz);
+          car.add(hl);
+        }
+      }
+      car.position.x = cx;
+      trainGroup.add(car);
+
+      // Accordion rubber coupler between cars
+      if (c < 1) {
+        const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.35, 2.55), bogieMat);
+        coupler.position.set(cx + 6.3, 1.72, 0);
+        trainGroup.add(coupler);
+      }
     }
     trainGroup.visible = false;
     group.add(trainGroup);
 
     const warnStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, 4.8),
+      new THREE.PlaneGeometry(size, 4.9),
       new THREE.MeshBasicMaterial({
         color: '#EF4444',
         transparent: true,
-        opacity: 0.35,
+        opacity: 0.42,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
@@ -1498,6 +1792,7 @@ export function buildArena3D(arenaHalf: number, mapId: MapId = 'city'): CityAren
       warnTimer: 0,
       cd: 11,
       warnStrip,
+      signalLights,
     };
 
     traps.push(
@@ -1505,57 +1800,159 @@ export function buildArena3D(arenaHalf: number, mapId: MapId = 'city'): CityAren
       makeTrap('sub_grid_s', 'electric_grid', 0, 20, 0, 12, 10.5, 16, '#38BDF8'),
     );
   } else {
-    // CARGO HARBOR: Waterfront water strip + Colorful 3D Shipping Containers + Gantry Crane Drop Terminals!
+    // =========================================================================
+    // CARGO HARBOR (HIGH-DETAIL MARITIME CONTAINER PORT)
+    // Shimmering ocean waterfront, docked 3D Cargo Freighter Ship, corrugated
+    // shipping containers with steel ribs/doors/corner castings, towering
+    // yellow-and-black steel Gantry Cranes, quay bollards, wooden cargo pallets,
+    // dockyard floodlight towers & crane-drop terminals!
+    // =========================================================================
     const waterMat = new THREE.MeshStandardMaterial({
       color: '#0369A1',
       emissive: '#0C4A6E',
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.52,
       roughness: 0.14,
-      metalness: 0.72,
+      metalness: 0.78,
     });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(size + 60, 24), waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(0, -0.05, -arenaHalf - 12);
-    group.add(water);
+    const waterN = new THREE.Mesh(new THREE.PlaneGeometry(size + 80, 32), waterMat);
+    waterN.rotation.x = -Math.PI / 2;
+    waterN.position.set(0, -0.18, -arenaHalf - 16);
+    group.add(waterN);
 
-    const containerColors = ['#DC2626', '#0284C7', '#D97706', '#16A34A', '#4F46E5', '#EA580C'];
-    const containerSpots: { x: number; z: number; rotY: number; h: number }[] = [
-      { x: -24, z: -18, rotY: 0, h: 3.4 },
-      { x: 24, z: -18, rotY: 0, h: 3.4 },
-      { x: -24, z: 18, rotY: 0, h: 3.4 },
-      { x: 24, z: 18, rotY: 0, h: 3.4 },
-      { x: -40, z: 0, rotY: Math.PI / 2, h: 4.8 },
-      { x: 40, z: 0, rotY: Math.PI / 2, h: 4.8 },
-      { x: 0, z: -34, rotY: 0, h: 4.6 },
-      { x: 0, z: 34, rotY: 0, h: 4.6 },
-      { x: -46, z: -36, rotY: 0, h: 3.4 },
-      { x: 46, z: -36, rotY: 0, h: 3.4 },
-      { x: -46, z: 36, rotY: 0, h: 3.4 },
-      { x: 46, z: 36, rotY: 0, h: 3.4 },
-      { x: -12, z: -46, rotY: Math.PI / 2, h: 3.4 },
-      { x: 12, z: 46, rotY: Math.PI / 2, h: 3.4 },
-    ];
-    containerSpots.forEach((c, idx) => {
-      const cMat = new THREE.MeshStandardMaterial({
-        color: containerColors[idx % containerColors.length],
-        roughness: 0.52,
-        metalness: 0.45,
-      });
+    // Concrete Quay Apron Edge + Hazard Stripes + Mooring Bollards along North Pier
+    const quayHazard = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, 1.35),
+      new THREE.MeshStandardMaterial({ map: getHazardTexture(), roughness: 0.7 }),
+    );
+    quayHazard.rotation.x = -Math.PI / 2;
+    quayHazard.position.set(0, 0.03, -arenaHalf + 1.2);
+    group.add(quayHazard);
+
+    const bollardMat = new THREE.MeshStandardMaterial({ color: '#FACC15', metalness: 0.65, roughness: 0.35 });
+    for (let bx = -arenaHalf + 8; bx <= arenaHalf - 8; bx += 14) {
+      const bg = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.18, 10), bollardMat);
+      base.position.y = 0.09;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.68, 10), bollardMat);
+      post.position.y = 0.45;
+      post.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.14, 10), bollardMat);
+      cap.position.y = 0.82;
+      bg.add(base, post, cap);
+      bg.position.set(bx, 0, -arenaHalf + 1.2);
+      group.add(bg);
+    }
+
+    // Moored 3D Container Freighter Ship docked beyond the North pier wall!
+    const ship = new THREE.Group();
+    const hullMat = new THREE.MeshStandardMaterial({ color: '#7F1D1D', roughness: 0.65, metalness: 0.35 });
+    const deckMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.75, metalness: 0.3 });
+    const bridgeMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.45, metalness: 0.2 });
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(74, 6.2, 14), hullMat);
+    hull.position.set(0, 2.2, 0);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(72, 0.5, 13.4), deckMat);
+    deck.position.set(0, 5.4, 0);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(11, 11.5, 11.5), bridgeMat);
+    bridge.position.set(-24, 11.2, 0);
+    const bridgeWin = new THREE.Mesh(
+      new THREE.BoxGeometry(11.3, 1.4, 9.2),
+      new THREE.MeshStandardMaterial({ color: '#38BDF8', emissive: '#0284C7', emissiveIntensity: 0.8 }),
+    );
+    bridgeWin.position.set(-24, 15.2, 0);
+    const shipMast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.38, 6.5, 8), bridgeMat);
+    shipMast.position.set(-24, 20, 0);
+    const shipBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), new THREE.MeshBasicMaterial({ color: '#EF4444' }));
+    shipBeacon.position.set(-24, 23.4, 0);
+    blinkers.push(shipBeacon);
+    ship.add(hull, deck, bridge, bridgeWin, shipMast, shipBeacon);
+    // Stacked ship cargo containers on deck
+    const deckCols = ['#DC2626', '#0284C7', '#D97706', '#16A34A', '#4F46E5'];
+    for (let sx = -10; sx <= 26; sx += 11) {
+      for (let sz = -3.4; sz <= 3.4; sz += 3.4) {
+        const sc = new THREE.Mesh(
+          new THREE.BoxGeometry(9.6, 3.2, 2.8),
+          new THREE.MeshStandardMaterial({ color: deckCols[Math.abs(sx + sz * 3) % deckCols.length], roughness: 0.55, metalness: 0.4 }),
+        );
+        sc.position.set(sx, 7.2, sz);
+        ship.add(sc);
+      }
+    }
+    ship.position.set(0, 0, -arenaHalf - 11.5);
+    group.add(ship);
+
+    // Helper: High-Detail Corrugated 3D Shipping Container (ALL sub-materials fade cleanly for X-Ray visibility!)
+    const buildShippingContainer3D = (colorHex: string, w: number, h: number, d: number) => {
+      const cMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.48, metalness: 0.46 });
+      const tMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.78, roughness: 0.32 });
+      const rMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.88, roughness: 0.25 });
+      const lMat = new THREE.MeshBasicMaterial({ color: '#F8FAFC' });
       const cg = new THREE.Group();
-      const w = 9.2;
-      const d = 3.2;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, c.h, d), cMat);
-      body.position.y = c.h / 2;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cMat);
+      body.position.y = h / 2;
       body.castShadow = true;
       body.receiveShadow = true;
       cg.add(body);
-      // Hazard stripe rim
-      const rim = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.08, 0.25, d + 0.08),
-        new THREE.MeshBasicMaterial({ color: '#FACC15' }),
-      );
-      rim.position.y = 0.2;
-      cg.add(rim);
+
+      // Corrugated vertical steel ribs along both long sides
+      const ribCount = 9;
+      for (let r = 0; r < ribCount; r += 1) {
+        const rx = -w * 0.42 + (r / (ribCount - 1)) * w * 0.84;
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.18, h - 0.34, d + 0.14), cMat);
+        rib.position.set(rx, h / 2, 0);
+        cg.add(rib);
+      }
+      // Heavy steel top & bottom corner rails + corner castings
+      for (const ry of [0.14, h - 0.14]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.22, d + 0.08), tMat);
+        rail.position.y = ry;
+        cg.add(rail);
+      }
+      // Double rear cargo door seam + 2 vertical steel locking rods on front/back ends
+      for (const endX of [-w / 2 - 0.05, w / 2 + 0.05]) {
+        for (const lz of [-0.55, 0.55]) {
+          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h - 0.4, 6), rMat);
+          rod.position.set(endX, h / 2, lz);
+          cg.add(rod);
+        }
+      }
+      // Crisp white maritime shipping logo stripe
+      const logoBar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.46, 0.36, d + 0.16), lMat);
+      logoBar.position.set(0, h * 0.62, 0);
+      cg.add(logoBar);
+      return { cg, mats: [cMat, tMat, rMat, lMat] as THREE.Material[] };
+    };
+
+    const containerColors = ['#DC2626', '#0284C7', '#D97706', '#16A34A', '#4F46E5', '#EA580C'];
+    const containerSpots: { x: number; z: number; rotY: number; h: number; stacked?: boolean }[] = [
+      { x: -24, z: -18, rotY: 0, h: 3.1, stacked: true },
+      { x: 24, z: -18, rotY: 0, h: 3.1 },
+      { x: -24, z: 18, rotY: 0, h: 3.1 },
+      { x: 24, z: 18, rotY: 0, h: 3.1, stacked: true },
+      { x: -40, z: 0, rotY: Math.PI / 2, h: 3.2, stacked: true },
+      { x: 40, z: 0, rotY: Math.PI / 2, h: 3.2, stacked: true },
+      { x: 0, z: -34, rotY: 0, h: 3.2, stacked: true },
+      { x: 0, z: 34, rotY: 0, h: 3.2 },
+      { x: -46, z: -36, rotY: 0, h: 3.1 },
+      { x: 46, z: -36, rotY: 0, h: 3.1, stacked: true },
+      { x: -46, z: 36, rotY: 0, h: 3.1, stacked: true },
+      { x: 46, z: 36, rotY: 0, h: 3.1 },
+      { x: -12, z: -46, rotY: Math.PI / 2, h: 3.1 },
+      { x: 12, z: 46, rotY: Math.PI / 2, h: 3.1 },
+    ];
+    containerSpots.forEach((c, idx) => {
+      const w = 9.2;
+      const d = 3.2;
+      const { cg, mats } = buildShippingContainer3D(containerColors[idx % containerColors.length], w, c.h, d);
+      const allMats: THREE.Material[] = [...mats];
+      let totalH = c.h;
+      if (c.stacked) {
+        const top = buildShippingContainer3D(containerColors[(idx + 2) % containerColors.length], w * 0.96, c.h * 0.92, d * 0.96);
+        top.cg.position.set(0.25, c.h, 0);
+        top.cg.rotation.y = (idx % 2 === 0 ? 1 : -1) * 0.05;
+        cg.add(top.cg);
+        allMats.push(...top.mats);
+        totalH += c.h * 0.92;
+      }
       cg.position.set(c.x, 0, c.z);
       cg.rotation.y = c.rotY;
       group.add(cg);
@@ -1563,8 +1960,268 @@ export function buildArena3D(arenaHalf: number, mapId: MapId = 'city'): CityAren
       const hx = (swap ? d : w) / 2 + 0.15;
       const hz = (swap ? w : d) / 2 + 0.15;
       obstacles.push({ x: c.x, z: c.z, hx, hz, kind: 'building' });
-      buildingOccluders.push({ x: c.x, z: c.z, hx, hz, h: c.h, materials: [cMat], faded: false });
+      buildingOccluders.push({ x: c.x, z: c.z, hx, hz, h: totalH, materials: allMats, faded: false });
     });
+
+    // 2 Towering Yellow-and-Black Steel Gantry Cranes framing the crane-drop zones!
+    const craneYellowMat = new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.42, metalness: 0.52 });
+    const craneDarkMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.55, metalness: 0.72 });
+    const cabGlowMat = new THREE.MeshStandardMaterial({ color: '#FEF08A', emissive: '#F59E0B', emissiveIntensity: 1.4 });
+    for (const [gx, gz] of [[-12, -16], [12, 16]] as [number, number][]) {
+      const crane = new THREE.Group();
+      // 4 Tall angled steel legs straddling the drop lane (walkable underneath!)
+      for (const lx of [-6.8, 6.8]) {
+        for (const lz of [-3.4, 3.4]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.68, 12.2, 0.68), craneYellowMat);
+          leg.position.set(lx, 6.1, lz);
+          leg.castShadow = true;
+          crane.add(leg);
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 1.4), craneDarkMat);
+          foot.position.set(lx, 0.3, lz);
+          crane.add(foot);
+          obstacles.push({ x: gx + lx, z: gz + lz, hx: 0.72, hz: 0.72, kind: 'prop' });
+        }
+        const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 7.6), craneYellowMat);
+        sideBeam.position.set(lx, 11.8, 0);
+        crane.add(sideBeam);
+      }
+      // Cantilevered Overhead Boom Truss + Operator Cab + Hanging Spreader!
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(18.5, 1.15, 2.2), craneYellowMat);
+      boom.position.set(0, 12.4, 0);
+      boom.castShadow = true;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 2.0), craneDarkMat);
+      cab.position.set(3.2, 10.7, 0);
+      const cabWin = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.85, 1.65), cabGlowMat);
+      cabWin.position.set(3.2, 10.8, 0);
+      // Hanging steel cables & container spreader hovering 7.2m above drop zone
+      for (const cx of [-2.2, 2.2]) {
+        const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.4, 6), craneDarkMat);
+        cable.position.set(cx, 9.8, 0);
+        crane.add(cable);
+      }
+      const spreader = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.48, 2.4), craneDarkMat);
+      spreader.position.set(0, 7.6, 0);
+      const dangerStripe = new THREE.Mesh(
+        new THREE.RingGeometry(4.2, 4.65, 32),
+        new THREE.MeshBasicMaterial({ color: '#F97316', transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      dangerStripe.rotation.x = -Math.PI / 2;
+      dangerStripe.position.y = 0.06;
+      crane.add(boom, cab, cabWin, spreader, dangerStripe);
+      crane.position.set(gx, 0, gz);
+      group.add(crane);
+    }
+
+    // Wooden Cargo Pallets, Stacked Dock Crates & High-Mast Port Floodlights
+    const crateMat = new THREE.MeshStandardMaterial({ map: getCrateTexture(), roughness: 0.8 });
+    const palletSpots: [number, number][] = [[-14, 10], [14, -10], [-30, -28], [30, 28], [-32, 28], [32, -28]];
+    for (const [px, pz] of palletSpots) {
+      const pg = new THREE.Group();
+      const c1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.35, 1.6), crateMat);
+      c1.position.set(-0.4, 0.68, 0);
+      c1.castShadow = true;
+      const c2 = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.15, 1.25), crateMat);
+      c2.position.set(0.7, 0.58, 0.35);
+      c2.rotation.y = 0.25;
+      c2.castShadow = true;
+      const c3 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 1.1), crateMat);
+      c3.position.set(-0.1, 1.85, 0.1);
+      c3.rotation.y = -0.35;
+      c3.castShadow = true;
+      pg.add(c1, c2, c3);
+      pg.position.set(px, 0, pz);
+      group.add(pg);
+      obstacles.push({ x: px, z: pz, hx: 1.45, hz: 1.15, kind: 'prop' });
+    }
+
+    // 4 High-Mast Dockyard Floodlight Towers
+    for (const [fx, fz] of [[-32, -32], [32, -32], [-32, 32], [32, 32]] as [number, number][]) {
+      const lamp = buildOfficialCobraStreetlight3D();
+      lamp.group.position.set(fx, 0, fz);
+      lamp.group.scale.setScalar(1.35);
+      group.add(lamp.group);
+      lampPools.push(lamp.poolMat);
+      lampBulbs.push(lamp.bulbMat);
+      obstacles.push({ x: fx, z: fz, hx: 0.45, hz: 0.45, kind: 'prop' });
+    }
+
+    // 4 Detailed 3D Industrial Harbor Forklifts (港口叉车: 黄色车身、黑色防滚架、双立柱门架、货叉托木箱、警示闪灯!)
+    const forkYellowMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.38, metalness: 0.45 });
+    const forkBlackMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.65, metalness: 0.55 });
+    const forkTireMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.92 });
+    const forkSteelMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.85, roughness: 0.25 });
+    const buildForklift3D = (carryingCrate: boolean) => {
+      const fg = new THREE.Group();
+      const shadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.5, 4.0),
+        new THREE.MeshBasicMaterial({ map: getContactShadowTexture(), transparent: true, opacity: 0.65, depthWrite: false }),
+      );
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.025;
+      fg.add(shadow);
+
+      // Counterweight chassis & curved rear bumper
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.72, 2.05), forkYellowMat);
+      body.position.set(0, 0.64, -0.15);
+      body.castShadow = true;
+      const rearWeight = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.82, 0.62), forkBlackMat);
+      rearWeight.position.set(0, 0.72, -1.02);
+      rearWeight.castShadow = true;
+      // Driver seat + steering column
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.52), forkBlackMat);
+      seat.position.set(0, 1.25, -0.35);
+      // Roll-cage Overhead Guard (4 posts + roof bars)
+      const cageRoof = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.1, 1.55), forkBlackMat);
+      cageRoof.position.set(0, 2.12, -0.15);
+      cageRoof.castShadow = true;
+      for (const px of [-0.6, 0.6]) {
+        for (const pz of [-0.82, 0.55]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.18, 0.09), forkBlackMat);
+          post.position.set(px, 1.54, pz);
+          fg.add(post);
+        }
+      }
+      // Flashing Amber Safety Beacon on roll-cage roof
+      const beacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.13, 0.2, 8),
+        new THREE.MeshStandardMaterial({ color: '#F97316', emissive: '#F59E0B', emissiveIntensity: 2.2 }),
+      );
+      beacon.position.set(0, 2.26, -0.52);
+      blinkers.push(beacon);
+
+      // Front Dual Hydraulic Lifting Mast + Twin L-Shaped Steel Forks
+      for (const mx of [-0.36, 0.36]) {
+        const mast = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.65, 0.18), forkBlackMat);
+        mast.position.set(mx, 1.48, 0.98);
+        mast.castShadow = true;
+        const fork = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 1.25), forkSteelMat);
+        fork.position.set(mx, 0.32, 1.62);
+        fg.add(mast, fork);
+      }
+      const mastCross = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.18, 0.2), forkBlackMat);
+      mastCross.position.set(0, 2.45, 0.98);
+      fg.add(body, rearWeight, seat, cageRoof, beacon, mastCross);
+
+      if (carryingCrate) {
+        const load = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.05, 1.12), crateMat);
+        load.position.set(0, 0.9, 1.62);
+        load.castShadow = true;
+        fg.add(load);
+      }
+      // 4 Rugged Tires with Yellow Hubs
+      const tireGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12);
+      const hubGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.3, 8);
+      for (const [wx, wz, sc] of [[-0.74, 0.62, 1.05], [0.74, 0.62, 1.05], [-0.7, -0.82, 0.85], [0.7, -0.82, 0.85]] as [number, number, number][]) {
+        const t = new THREE.Mesh(tireGeo, forkTireMat);
+        t.rotation.z = Math.PI / 2;
+        t.scale.setScalar(sc);
+        t.position.set(wx, 0.36 * sc, wz);
+        const h = new THREE.Mesh(hubGeo, forkYellowMat);
+        h.rotation.z = Math.PI / 2;
+        h.scale.setScalar(sc);
+        h.position.set(wx, 0.36 * sc, wz);
+        fg.add(t, h);
+      }
+      return fg;
+    };
+
+    const forkliftSpots: [number, number, number, boolean][] = [
+      [-15.5, -2.5, 0.65, true],
+      [16.2, 2.2, -2.25, true],
+      [-26, 8.5, 1.45, false],
+      [25, -8.5, -1.35, true],
+    ];
+    for (const [fx, fz, rot, loaded] of forkliftSpots) {
+      const fl = buildForklift3D(loaded);
+      fl.position.set(fx, 0, fz);
+      fl.rotation.y = rot;
+      group.add(fl);
+      fl.updateMatrixWorld(true);
+      const fb = new THREE.Box3().setFromObject(fl);
+      const fc = fb.getCenter(new THREE.Vector3());
+      const fs = fb.getSize(new THREE.Vector3());
+      obstacles.push({ x: fc.x, z: fc.z, hx: fs.x * 0.46, hz: fs.z * 0.46, kind: 'car' });
+    }
+
+    // 2 Heavy 3D Container Semi-Trucks parked at the South Cargo Loading Bays!
+    const cabRedMat = new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.4, metalness: 0.42 });
+    const cabBlueMat = new THREE.MeshStandardMaterial({ color: '#1D4ED8', roughness: 0.4, metalness: 0.42 });
+    const truckGlassMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.12, metalness: 0.88 });
+    for (const [tx, tz, rot, isRed] of [[-28, 46, Math.PI / 2, true], [28, -46, -Math.PI / 2, false]] as [number, number, number, boolean][]) {
+      const tg = new THREE.Group();
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.6, 2.4), isRed ? cabRedMat : cabBlueMat);
+      cab.position.set(0, 1.75, 4.6);
+      cab.castShadow = true;
+      const wind = new THREE.Mesh(new THREE.BoxGeometry(2.25, 1.0, 0.14), truckGlassMat);
+      wind.position.set(0, 2.2, 5.82);
+      const trailerBed = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.4, 8.8), forkBlackMat);
+      trailerBed.position.set(0, 0.95, -0.8);
+      const cargo = buildShippingContainer3D(isRed ? '#0284C7' : '#EA580C', 2.55, 2.55, 7.8);
+      cargo.cg.position.set(0, 1.15, -1.0);
+      tg.add(cab, wind, trailerBed, cargo.cg);
+      for (const wz of [4.8, 1.8, -2.6, -4.1]) {
+        for (const wx of [-1.28, 1.28]) {
+          const wMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.36, 12), forkTireMat);
+          wMesh.rotation.z = Math.PI / 2;
+          wMesh.position.set(wx, 0.48, wz);
+          tg.add(wMesh);
+        }
+      }
+      tg.position.set(tx, 0, tz);
+      tg.rotation.y = rot;
+      group.add(tg);
+      tg.updateMatrixWorld(true);
+      const tb = new THREE.Box3().setFromObject(tg);
+      const tc = tb.getCenter(new THREE.Vector3());
+      const ts = tb.getSize(new THREE.Vector3());
+      obstacles.push({ x: tc.x, z: tc.z, hx: ts.x * 0.48, hz: ts.z * 0.48, kind: 'car' });
+    }
+
+    // Elevated Port Dispatch / Security Control Booth + Giant Wooden Cable Spools (大型电缆卷盘)!
+    const boothWallMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.55, metalness: 0.42 });
+    const boothGlassMat = new THREE.MeshStandardMaterial({ color: '#7DD3FC', emissive: '#0284C7', emissiveIntensity: 0.6, roughness: 0.12 });
+    const booth = new THREE.Group();
+    const bStilts = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.6, 3.6), craneDarkMat);
+    bStilts.position.y = 0.8;
+    bStilts.castShadow = true;
+    const bCabin = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.1, 4.0), boothWallMat);
+    bCabin.position.y = 2.65;
+    bCabin.castShadow = true;
+    const bWin = new THREE.Mesh(new THREE.BoxGeometry(4.7, 1.05, 3.6), boothGlassMat);
+    bWin.position.y = 2.85;
+    const bRoof = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.28, 4.4), craneYellowMat);
+    bRoof.position.y = 3.84;
+    const bBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), new THREE.MeshBasicMaterial({ color: '#F59E0B' }));
+    bBeacon.position.y = 4.35;
+    blinkers.push(bBeacon);
+    booth.add(bStilts, bCabin, bWin, bRoof, bBeacon);
+    booth.position.set(0, 0, -21);
+    group.add(booth);
+    obstacles.push({ x: 0, z: -21, hx: 2.55, hz: 2.25, kind: 'building' });
+    buildingOccluders.push({ x: 0, z: -21, hx: 2.55, hz: 2.25, h: 4.2, materials: [boothWallMat, boothGlassMat, craneDarkMat, craneYellowMat], faded: false });
+
+    // 4 Industrial Cable Spools scattered along dock lanes
+    const woodSpoolMat = new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.85 });
+    const copperCoilMat = new THREE.MeshStandardMaterial({ color: '#B45309', metalness: 0.65, roughness: 0.35 });
+    for (const [sx, sz] of [[-18, -32], [18, 32], [-34, -10], [34, 10]] as [number, number][]) {
+      const sp = new THREE.Group();
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.05, 12), copperCoilMat);
+      core.rotation.z = Math.PI / 2;
+      core.position.y = 0.92;
+      core.castShadow = true;
+      for (const fx of [-0.56, 0.56]) {
+        const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.14, 14), woodSpoolMat);
+        flange.rotation.z = Math.PI / 2;
+        flange.position.set(fx, 0.92, 0);
+        flange.castShadow = true;
+        sp.add(flange);
+      }
+      sp.add(core);
+      sp.position.set(sx, 0, sz);
+      sp.rotation.y = (sx + sz) * 0.1;
+      group.add(sp);
+      obstacles.push({ x: sx, z: sz, hx: 0.9, hz: 0.9, kind: 'prop' });
+    }
 
     // Overhead Gantry Crane Drop Terminals + High-Voltage Dock Switch!
     traps.push(
@@ -1631,38 +2288,65 @@ export type DefenseTower3D = {
   beam: THREE.Mesh;
 };
 
-/** Central 3D Extraction Relay Tower for Defense / Evacuation Mode! */
+/** Central 3D Extraction Crystal Relay Tower for Defense / Evacuation Mode! */
 export function buildDefenseTower3D(): DefenseTower3D {
   const root = new THREE.Group();
-  const baseMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.78, roughness: 0.25 });
-  const plateMat = new THREE.MeshStandardMaterial({ color: '#0284C7', metalness: 0.65, roughness: 0.3 });
+  const baseMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.82, roughness: 0.24 });
+  const plateMat = new THREE.MeshStandardMaterial({ color: '#0369A1', metalness: 0.68, roughness: 0.28 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#FACC15', emissive: '#D97706', emissiveIntensity: 0.55, metalness: 0.8 });
   const coreMat = new THREE.MeshStandardMaterial({
-    color: '#7DD3FC',
+    color: '#A5F3FC',
     emissive: '#38BDF8',
-    emissiveIntensity: 2.2,
-    roughness: 0.12,
+    emissiveIntensity: 2.5,
+    roughness: 0.08,
+    metalness: 0.2,
   });
 
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.2, 1.0, 8), baseMat);
-  plinth.position.y = 0.5;
+  // Heavy Octagonal Armored Base + 4 Angled Stabilizer Buttresses
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 2.35, 1.05, 8), baseMat);
+  plinth.position.y = 0.52;
   plinth.castShadow = true;
+  plinth.receiveShadow = true;
   root.add(plinth);
 
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, 4.2, 8), plateMat);
-  mast.position.y = 2.8;
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(1.68, 0.14, 8, 24), trimMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 1.06;
+  root.add(collar);
+
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.4, 1.25), plateMat);
+    fin.position.set(Math.cos(a) * 1.38, 1.55, Math.sin(a) * 1.38);
+    fin.rotation.y = -a + Math.PI / 2;
+    fin.rotation.x = 0.22;
+    fin.castShadow = true;
+    root.add(fin);
+  }
+
+  // Central Conduit Mast + Containment Rings
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.78, 3.8, 8), plateMat);
+  mast.position.y = 2.65;
   mast.castShadow = true;
   root.add(mast);
 
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), coreMat);
-  core.position.y = 5.4;
+  const halo1 = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.08, 8, 24), coreMat);
+  halo1.position.y = 4.95;
+  halo1.rotation.x = Math.PI / 2.6;
+  root.add(halo1);
+
+  // Faceted Floating Crystal Core
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.92, 0), coreMat);
+  core.scale.set(0.85, 1.38, 0.85);
+  core.position.y = 5.35;
   root.add(core);
 
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(3.2, 3.65, 36),
+    new THREE.RingGeometry(3.2, 3.7, 36),
     new THREE.MeshBasicMaterial({
       color: '#38BDF8',
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.76,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
@@ -1673,17 +2357,17 @@ export function buildDefenseTower3D(): DefenseTower3D {
   root.add(ring);
 
   const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.35, 0.9, 26, 12, 1, true),
+    new THREE.CylinderGeometry(0.32, 0.95, 28, 12, 1, true),
     new THREE.MeshBasicMaterial({
       color: '#38BDF8',
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.24,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     }),
   );
-  beam.position.y = 13;
+  beam.position.y = 14;
   root.add(beam);
 
   root.visible = false;
@@ -1796,6 +2480,7 @@ export type StageBiomeSets3D = {
   ch2Forge: THREE.Group;
   ch3Cryo: THREE.Group;
   animatedParts: THREE.Object3D[];
+  chapterObstacles: Record<number, StaticObstacle[]>;
 };
 
 /**
@@ -1808,6 +2493,7 @@ export type StageBiomeSets3D = {
 export function buildStageBiomeSets3D(): StageBiomeSets3D {
   const root = new THREE.Group();
   const animatedParts: THREE.Object3D[] = [];
+  const chapterObstacles: Record<number, StaticObstacle[]> = { 1: [], 2: [], 3: [] };
 
   // CHAPTER 1: NEON RUINS — Glowing holographic cyber street pylons & neon lane strips
   const ch1Neon = new THREE.Group();
@@ -1851,6 +2537,7 @@ export function buildStageBiomeSets3D(): StageBiomeSets3D {
     g.position.set(x, 0, z);
     ch1Neon.add(g);
     animatedParts.push(ring);
+    chapterObstacles[1].push({ x, z, hx: 0.58, hz: 0.58, kind: 'building' });
   });
   ch1Neon.visible = false;
   root.add(ch1Neon);
@@ -1920,6 +2607,7 @@ export function buildStageBiomeSets3D(): StageBiomeSets3D {
     sg.position.set(x, 0, z);
     ch2Forge.add(sg);
     animatedParts.push(embers);
+    chapterObstacles[2].push({ x, z, hx: 1.25, hz: 1.25, kind: 'building' });
   });
   ch2Forge.visible = false;
   root.add(ch2Forge);
@@ -1984,11 +2672,12 @@ export function buildStageBiomeSets3D(): StageBiomeSets3D {
     cg.position.set(x, 0, z);
     ch3Cryo.add(cg);
     animatedParts.push(rune);
+    chapterObstacles[3].push({ x, z, hx: 1.15, hz: 1.15, kind: 'building' });
   });
   ch3Cryo.visible = false;
   root.add(ch3Cryo);
 
-  return { root, ch1Neon, ch2Forge, ch3Cryo, animatedParts };
+  return { root, ch1Neon, ch2Forge, ch3Cryo, animatedParts, chapterObstacles };
 }
 
 export type StageShrine3D = {

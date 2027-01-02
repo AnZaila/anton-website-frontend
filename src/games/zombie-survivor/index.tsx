@@ -6271,6 +6271,15 @@ export default function ZombieSurvivorGame() {
                 </Button>
               ) : null}
               <Button
+                onClick={() => {
+                  setSettingsOpen(false);
+                  engineRef.current?.selfDestruct();
+                }}
+                sx={{ ...brawlBtnSx('#F97316', '#C2410C', '#7C2D12', '#FFFFFF'), height: 38, fontSize: '0.82rem' }}
+              >
+                ☠ {isEn ? 'Suicide & Settle' : '自杀并立即结算'}
+              </Button>
+              <Button
                 onClick={() => returnToBase(true)}
                 sx={{ ...brawlBtnSx('#FB7185', '#E11D48', BRAWL_MAGENTA_LIP, '#FFFFFF'), height: 38, fontSize: '0.82rem' }}
               >
@@ -6647,8 +6656,18 @@ export default function ZombieSurvivorGame() {
                       ) : null}
                       <Button
                         fullWidth
+                        onClick={() => {
+                          setSettingsOpen(false);
+                          engineRef.current?.selfDestruct();
+                        }}
+                        sx={{ ...brawlBtnSx('#F97316', '#C2410C', '#7C2D12', '#FFFFFF'), height: 34, fontSize: '0.74rem' }}
+                      >
+                        ☠ {isEn ? 'Suicide' : '自杀结算'}
+                      </Button>
+                      <Button
+                        fullWidth
                         onClick={() => returnToBase(true)}
-                        sx={{ ...brawlBtnSx('#FB7185', '#E11D48', BRAWL_MAGENTA_LIP, '#FFFFFF'), height: 34, fontSize: '0.76rem' }}
+                        sx={{ ...brawlBtnSx('#FB7185', '#E11D48', BRAWL_MAGENTA_LIP, '#FFFFFF'), height: 34, fontSize: '0.74rem' }}
                       >
                         {hud.isCoop ? (isEn ? 'Leave Co-op' : '退出联机') : isEn ? 'Save & Lobby' : '保存并返回大厅'}
                       </Button>

@@ -60,6 +60,7 @@ import {
   type StageBiomeSets3D,
   type StagePortal3D,
   type StageShrine3D,
+  type StaticObstacle,
 } from '../models/EnvironmentBuilder';
 import {
   loadCirclingStorks,
@@ -185,6 +186,7 @@ type ActiveZombie = {
   targetYaw: number;
   bossChargeCd: number;
   bossTelegraph: number;
+  bossChargeActiveTimer?: number;
   spitCd: number;
   slowTimer: number;
   brittleMult: number;
@@ -802,6 +804,7 @@ export class ZombieGameEngine3D {
   private defenseTower: DefenseTower3D;
   private hordeInstancer: ZombieHordeInstancer;
   private flashlight: THREE.SpotLight;
+  private flashlightFill: THREE.PointLight;
   private flashlightTarget: THREE.Object3D;
   private rainPoints: THREE.Points;
   private bombBeacon: THREE.Group;
@@ -846,6 +849,10 @@ export class ZombieGameEngine3D {
   private tokyoMixer: THREE.AnimationMixer | null = null;
   private ferrariGroup: THREE.Group | null = null;
   private forestHouseGroups: THREE.Group[] = [];
+  private cityLandmarkObstacles: StaticObstacle[] = [];
+  private ferrariPlaceholderObstacle: StaticObstacle | null = null;
+  private tokyoPlaceholderObstacle: StaticObstacle | null = null;
+  private forestHousePlaceholders: StaticObstacle[] = [];
   private flowersGroup: THREE.Group | null = null;
   private storkFlock: CirclingStorkFlock | null = null;
 
@@ -973,6 +980,11 @@ export class ZombieGameEngine3D {
   private muzzleFlash = 0;
   private hurtFlash = 0;
   private invuln = 0;
+  private hardInvuln = 0;
+  private bossSkillInvuln = 0;
+  private trainHitCd = 0;
+  private defenseAlertCd = 0;
+  private playerOccluded = false;
   private fireCd = 0;
   private droneCd = 0.5;
   private molotovCd = 2;
@@ -1155,12 +1167,15 @@ export class ZombieGameEngine3D {
     this.hordeInstancer = new ZombieHordeInstancer(260);
     this.scene.add(this.hordeInstancer.group);
 
-    // Tactical Flashlight Spotlight (activates automatically during Blackout Night Event!)
+    // High-Powered Tactical Flashlight Spotlight + Warm Surround Fill
     this.flashlightTarget = new THREE.Object3D();
     this.scene.add(this.flashlightTarget);
-    this.flashlight = new THREE.SpotLight('#FFFBEB', 0, 26, Math.PI / 5.2, 0.48, 1.1);
+    this.flashlight = new THREE.SpotLight('#FFFDF2', 0, 42, Math.PI / 3.8, 0.36, 0.52);
     this.flashlight.target = this.flashlightTarget;
     this.scene.add(this.flashlight);
+
+    this.flashlightFill = new THREE.PointLight('#FFFBEB', 0, 15, 0.75);
+    this.scene.add(this.flashlightFill);
 
     // Dynamic Thunderstorm 3D Rain Streaks
     const rainCount = 220;
@@ -1239,6 +1254,23 @@ export class ZombieGameEngine3D {
     this.arena = buildArena3D(ARENA_HALF, this.currentMapId);
     this.scene.add(this.arena.group);
 
+    // Pre-register Ferrari, LittlestTokyo & ForestHouse colliders immediately so they are NEVER walkable even while GLBs load!
+    this.ferrariPlaceholderObstacle = { x: -5.2, z: -14.2, hx: 1.55, hz: 2.35, kind: 'car' };
+    this.tokyoPlaceholderObstacle = { x: 20.0, z: -37.2, hx: 6.8, hz: 6.2, kind: 'building' };
+    this.forestHousePlaceholders = [
+      { x: -20.2, z: 36.8, hx: 3.9, hz: 3.9, kind: 'building' },
+      { x: 2.5, z: -63.0, hx: 4.2, hz: 4.2, kind: 'building' },
+      { x: 62.5, z: -2.5, hx: 4.1, hz: 4.1, kind: 'building' },
+    ];
+    this.cityLandmarkObstacles.push(
+      this.ferrariPlaceholderObstacle,
+      this.tokyoPlaceholderObstacle,
+      ...this.forestHousePlaceholders,
+    );
+    if (this.currentMapId === 'city') {
+      this.arena.obstacles.push(...this.cityLandmarkObstacles);
+    }
+
     this.vfx = new VFXSystem3D(this.scene);
 
     this.applyGraphicsSettings(settings);
@@ -1247,46 +1279,77 @@ export class ZombieGameEngine3D {
 
     // Preload official Three.js RobotExpressive.glb for Mech Boss + LittlestTokyo animated street landmark!
     preloadOfficialModels();
-    loadLittlestTokyoLandmark(14.2, ({ group, mixer, hx, hz }) => {
+    loadLittlestTokyoLandmark(14.2, ({ group, mixer }) => {
       if (this.disposed) return;
       // Place cleanly on the open NE paved plaza (x=20.0, z=-37.2) with ZERO overlap on existing props & visible from Lobby!
       const lx = 20.0;
       const lz = -37.2;
       group.position.set(lx, 0.05, lz);
       group.rotation.y = -0.22;
+      group.updateMatrixWorld(true);
+      group.visible = this.currentMapId === 'city';
       this.scene.add(group);
       this.tokyoGroup = group;
       this.tokyoMixer = mixer;
-      this.arena.obstacles.push({
-        x: lx,
-        z: lz,
-        hx: Math.min(7.2, hx * 0.92),
-        hz: Math.min(6.4, hz * 0.92),
+      const tBox = new THREE.Box3().setFromObject(group);
+      const tCenter = tBox.getCenter(new THREE.Vector3());
+      const tSize = tBox.getSize(new THREE.Vector3());
+      const obs: StaticObstacle = {
+        x: tCenter.x,
+        z: tCenter.z,
+        hx: Math.max(5.8, Math.min(7.8, tSize.x * 0.46)),
+        hz: Math.max(5.2, Math.min(7.4, tSize.z * 0.46)),
         kind: 'building',
-      });
+      };
+      if (this.tokyoPlaceholderObstacle) {
+        const idx1 = this.cityLandmarkObstacles.indexOf(this.tokyoPlaceholderObstacle);
+        if (idx1 >= 0) this.cityLandmarkObstacles.splice(idx1, 1);
+        const idx2 = this.arena.obstacles.indexOf(this.tokyoPlaceholderObstacle);
+        if (idx2 >= 0) this.arena.obstacles.splice(idx2, 1);
+        this.tokyoPlaceholderObstacle = null;
+      }
+      this.cityLandmarkObstacles.push(obs);
+      if (this.currentMapId === 'city') this.arena.obstacles.push(obs);
     });
 
     // Official Ferrari 458 abandoned supercar showcase parked heroically on NW central avenue!
-    loadFerrariLandmark(({ group, hx, hz }) => {
+    loadFerrariLandmark(({ group }) => {
       if (this.disposed) return;
       const fx = -5.2;
       const fz = -14.2;
       group.position.set(fx, 0.02, fz);
       group.rotation.y = 0.42;
+      group.updateMatrixWorld(true);
+      group.visible = this.currentMapId === 'city';
       this.scene.add(group);
       this.ferrariGroup = group;
-      this.arena.obstacles.push({
-        x: fx,
-        z: fz,
-        hx: Math.max(1.2, hx * 0.95),
-        hz: Math.max(2.1, hz * 0.95),
+
+      // Measure true rotated world-space AABB so neither player nor zombies can ever clip through the Ferrari!
+      const worldBox = new THREE.Box3().setFromObject(group);
+      const wCenter = worldBox.getCenter(new THREE.Vector3());
+      const wSize = worldBox.getSize(new THREE.Vector3());
+      const exactObs: StaticObstacle = {
+        x: wCenter.x,
+        z: wCenter.z,
+        hx: Math.max(1.35, wSize.x * 0.46),
+        hz: Math.max(1.95, wSize.z * 0.46),
         kind: 'car',
-      });
+      };
+      if (this.ferrariPlaceholderObstacle) {
+        const pIdx = this.cityLandmarkObstacles.indexOf(this.ferrariPlaceholderObstacle);
+        if (pIdx >= 0) this.cityLandmarkObstacles.splice(pIdx, 1);
+        const aIdx = this.arena.obstacles.indexOf(this.ferrariPlaceholderObstacle);
+        if (aIdx >= 0) this.arena.obstacles.splice(aIdx, 1);
+        this.ferrariPlaceholderObstacle = null;
+      }
+      this.cityLandmarkObstacles.push(exactObs);
+      if (this.currentMapId === 'city') this.arena.obstacles.push(exactObs);
     });
 
     // 180+ Official Instanced 3D Wildflowers across all urban park lawns & meadows!
     loadInstancedParkFlowers(this.arena.grassZones, (group) => {
       if (this.disposed) return;
+      group.visible = this.currentMapId === 'city';
       this.scene.add(group);
       this.flowersGroup = group;
     });
@@ -1294,6 +1357,7 @@ export class ZombieGameEngine3D {
     // 4 Soaring Animated Storks circling high above the city skyline!
     loadCirclingStorks((flock) => {
       if (this.disposed) return;
+      flock.group.visible = this.currentMapId === 'city';
       this.scene.add(flock.group);
       this.storkFlock = flock;
     });
@@ -1307,16 +1371,26 @@ export class ZombieGameEngine3D {
       ],
       (instances) => {
         if (this.disposed) return;
+        for (const ph of this.forestHousePlaceholders) {
+          const i1 = this.cityLandmarkObstacles.indexOf(ph);
+          if (i1 >= 0) this.cityLandmarkObstacles.splice(i1, 1);
+          const i2 = this.arena.obstacles.indexOf(ph);
+          if (i2 >= 0) this.arena.obstacles.splice(i2, 1);
+        }
+        this.forestHousePlaceholders = [];
         for (const inst of instances) {
+          inst.group.visible = this.currentMapId === 'city';
           this.scene.add(inst.group);
           this.forestHouseGroups.push(inst.group);
-          this.arena.obstacles.push({
+          const obs: StaticObstacle = {
             x: inst.x,
             z: inst.z,
             hx: inst.hx,
             hz: inst.hz,
             kind: 'building',
-          });
+          };
+          this.cityLandmarkObstacles.push(obs);
+          if (this.currentMapId === 'city') this.arena.obstacles.push(obs);
         }
       },
     );
@@ -1437,12 +1511,16 @@ export class ZombieGameEngine3D {
       this.scene.remove(this.arena.group);
     }
     this.arena = buildArena3D(ARENA_HALF, mapId);
-    this.scene.add(this.arena.group);
     const isCity = mapId === 'city';
+    if (isCity && this.cityLandmarkObstacles.length > 0) {
+      this.arena.obstacles.push(...this.cityLandmarkObstacles);
+    }
+    this.scene.add(this.arena.group);
+    const showParkNature = isCity && (this.activeBiomeChapter === 0 || this.activeBiomeChapter === 1);
     if (this.tokyoGroup) this.tokyoGroup.visible = isCity;
     if (this.ferrariGroup) this.ferrariGroup.visible = isCity;
-    for (const fh of this.forestHouseGroups) fh.visible = isCity;
-    if (this.flowersGroup) this.flowersGroup.visible = isCity;
+    for (const fh of this.forestHouseGroups) fh.visible = showParkNature;
+    if (this.flowersGroup) this.flowersGroup.visible = showParkNature;
     if (this.storkFlock) this.storkFlock.group.visible = isCity;
     this.emitHud();
   }
@@ -1688,7 +1766,7 @@ export class ZombieGameEngine3D {
     this.stageBiomes.ch1Neon.visible = chapter === 1;
     this.stageBiomes.ch2Forge.visible = chapter === 2;
     this.stageBiomes.ch3Cryo.visible = chapter === 3;
-    const showParkNature = chapter === null || chapter === 1;
+    const showParkNature = this.currentMapId === 'city' && (chapter === null || chapter === 1);
     if (this.flowersGroup) this.flowersGroup.visible = showParkNature;
     for (const fh of this.forestHouseGroups) fh.visible = showParkNature;
     const ashMat = this.ashMotes.material as THREE.PointsMaterial;
@@ -2175,7 +2253,8 @@ export class ZombieGameEngine3D {
 
     this.ultCharge = 0;
     this.runUltsUsed += 1;
-    this.invuln = Math.max(this.invuln, 1.25);
+    this.invuln = Math.max(this.invuln, 1.0);
+    this.hardInvuln = Math.max(this.hardInvuln, 0.9);
     triggerHaptic([24, 30, 45], this.settings.hapticsEnabled);
 
     const activeSp = this.getActiveStarPower();
@@ -2415,8 +2494,18 @@ export class ZombieGameEngine3D {
     this.emitHud();
   }
 
-  private applySelfDamage(amount: number, sourceX?: number, sourceZ?: number) {
-    if (this.downed || this.invuln > 0) return;
+  private applySelfDamage(
+    amount: number,
+    sourceX?: number,
+    sourceZ?: number,
+    opts?: { isHeavyHazard?: boolean },
+  ) {
+    if (this.downed || this.dashTimer > 0 || this.hardInvuln > 0) return;
+    if (opts?.isHeavyHazard) {
+      if (this.bossSkillInvuln > 0) return;
+    } else if (this.invuln > 0) {
+      return;
+    }
     if (this.gameMode === 'training' && this.trainingGodMode) return;
     const chipBonuses = computeEquippedChipBonuses(this.meta);
     if (this.settings.hitIndicator && sourceX !== undefined && sourceZ !== undefined) {
@@ -2453,6 +2542,7 @@ export class ZombieGameEngine3D {
       const shLv = this.skills.shield ?? 1;
       this.shieldCd = Math.max(5.5, 16 - shLv * 2.4);
       this.invuln = 0.65;
+      this.hardInvuln = Math.max(this.hardInvuln, 0.55);
       const empR = (activeSp === 'riot_emp' ? 8.8 : 5.8) * (chipBonuses.perks.includes('start_shield') ? 1.55 : 1);
       this.vfx.spawnShockwave(this.px, this.pz, empR, activeSp === 'riot_emp' ? '#FACC15' : '#38BDF8', 0.42);
       this.vfx.spawnBurst(this.px, 1.1, this.pz, '#7DD3FC', 18, 8.5, 1.0);
@@ -2487,10 +2577,15 @@ export class ZombieGameEngine3D {
     }
     this.hp = Math.max(0, this.hp - amount);
     this.hurtFlash = 0.55;
-    this.invuln = this.difficulty === 'nightmare' ? 0.24 : this.difficulty === 'hard' ? 0.32 : 0.42;
-    this.addShake(0.45);
+    if (opts?.isHeavyHazard) {
+      this.bossSkillInvuln = 0.28;
+      this.invuln = Math.max(this.invuln, 0.28);
+    } else {
+      this.invuln = this.difficulty === 'nightmare' ? 0.24 : this.difficulty === 'hard' ? 0.32 : 0.42;
+    }
+    this.addShake(opts?.isHeavyHazard ? 0.62 : 0.45);
     playHurtSound();
-    triggerHaptic(32, this.settings.hapticsEnabled);
+    triggerHaptic(opts?.isHeavyHazard ? [28, 18, 40] : 32, this.settings.hapticsEnabled);
 
     // Star Power: Riot Reactive EMP retaliates even on HP hits!
     if (activeSp === 'riot_emp' && this.hp > 0) {
@@ -2511,6 +2606,7 @@ export class ZombieGameEngine3D {
         this.runRevivesUsed += 1;
         this.hp = Math.max(40, Math.round(this.maxHp * 0.75));
         this.invuln = 3.2;
+        this.hardInvuln = 3.2;
         this.hurtFlash = 0;
         for (const ep of this.enemyBullets) this.releaseEnemyProjectile(ep);
         this.enemyBullets = [];
@@ -2557,6 +2653,11 @@ export class ZombieGameEngine3D {
     this.pendingLevelUps = 0;
     this.ultCharge = 50;
     this.ultBuffTimer = 0;
+    this.blackoutTimer = 0;
+    this.flashlight.intensity = 0;
+    this.flashlightFill.intensity = 0;
+    this.defenseTower.root.visible = false;
+    this.bombBeacon.visible = false;
     this.ultBuffKind = null;
     this.ultTasks = [];
     this.coop = null;
@@ -2631,6 +2732,19 @@ export class ZombieGameEngine3D {
       return;
     }
     this.paused = p;
+  }
+
+  /** Voluntarily self-destructs during combat/pause to immediately finish & settle run rewards. */
+  public selfDestruct() {
+    if (!this.running) return;
+    this.paused = false;
+    this.choosingSkill = false;
+    this.revivesLeft = 0;
+    this.hp = 0;
+    this.vfx.spawnCinematicExplosion(this.px, this.pz, 6.2, '#EF4444');
+    this.vfx.spawnShockwave(this.px, this.pz, 7.5, '#FACC15', 0.45);
+    playExplosionSound();
+    this.finishRun(false);
   }
 
   public setKey(k: string, down: boolean) {
@@ -2866,6 +2980,7 @@ export class ZombieGameEngine3D {
     this.lightningCd = 7;
     this.blackoutTimer = 0;
     this.flashlight.intensity = 0;
+    this.flashlightFill.intensity = 0;
     this.rainPoints.visible = false;
     this.nextMidEventAt = 52;
     this.bombEvent = { active: false, x: 0, z: 0, timer: 0, progress: 0 };
@@ -2990,14 +3105,15 @@ export class ZombieGameEngine3D {
     this.spectateSelfLock = false;
     this.selfDownRing.visible = false;
 
-    // Spawn slightly offset in co-op so squadmates don't stack on top of each other
+    // Spawn slightly offset in co-op or in front of Central Tower in Defense Mode!
     let spawnX = 0;
-    let spawnZ = 0;
+    let spawnZ = this.gameMode === 'defense' ? 4.8 : 0;
     if (coopConfig) {
       const idx = coopConfig.isHost ? 0 : 1 + (coopConfig.selfId.charCodeAt(0) % 3);
       const ringAngle = (idx / 4) * Math.PI * 2;
-      spawnX = Math.cos(ringAngle) * 2.2;
-      spawnZ = Math.sin(ringAngle) * 2.2;
+      const baseR = this.gameMode === 'defense' ? 4.8 : 2.2;
+      spawnX = Math.cos(ringAngle) * baseR;
+      spawnZ = Math.sin(ringAngle) * baseR;
 
       for (const peer of coopConfig.peers) {
         if (peer.id === coopConfig.selfId) continue;
@@ -3015,6 +3131,10 @@ export class ZombieGameEngine3D {
     this.muzzleFlash = 0;
     this.hurtFlash = 0;
     this.invuln = 1.4;
+    this.hardInvuln = 1.4;
+    this.bossSkillInvuln = 0;
+    this.trainHitCd = 0;
+    this.defenseAlertCd = 0;
     this.fireCd = 0.1;
     this.droneCd = 0.4;
     this.molotovCd = 1.8;
@@ -4070,7 +4190,8 @@ export class ZombieGameEngine3D {
     const choices = rollThreeSkills(this.skills, this.banishedSkills);
     if (choices.length > 0) {
       this.choosingSkill = true;
-      this.invuln = Math.max(this.invuln, 3.0);
+      this.invuln = Math.max(this.invuln, 1.25);
+      this.hardInvuln = Math.max(this.hardInvuln, 0.75);
       this.vfx.spawnShockwave(this.px, this.pz, 6.2, '#FACC15', 0.42);
       for (const z of this.zombies) {
         if (z.hp <= 0) continue;
@@ -4494,6 +4615,7 @@ export class ZombieGameEngine3D {
     this.defenseTower.root.visible = false;
     this.bombBeacon.visible = false;
     this.flashlight.intensity = 0;
+    this.flashlightFill.intensity = 0;
     this.bossSlamRing.visible = false;
     const diffSpec = DIFFICULTY_MAP[this.difficulty];
     const contractMult = computeContractGoldMult(this.activeContracts);
@@ -4557,28 +4679,65 @@ export class ZombieGameEngine3D {
     });
   }
 
+  private getActiveObstacleLists(): StaticObstacle[][] {
+    if (this.gameMode === 'stage' && this.activeBiomeChapter > 0) {
+      const chObs = this.stageBiomes.chapterObstacles[this.activeBiomeChapter];
+      if (chObs && chObs.length > 0) return [this.arena.obstacles, chObs];
+    }
+    return [this.arena.obstacles];
+  }
+
+  /** Sub-stepped obstacle collision resolver so high-speed Dash/movement can NEVER tunnel through buildings or walls! */
+  private moveWithObstacles(fromX: number, fromZ: number, toX: number, toZ: number, r: number): [number, number] {
+    const dist = Math.hypot(toX - fromX, toZ - fromZ);
+    const steps = Math.max(1, Math.min(8, Math.ceil(dist / 0.38)));
+    let cx = fromX;
+    let cz = fromZ;
+    const stepX = (toX - fromX) / steps;
+    const stepZ = (toZ - fromZ) / steps;
+    for (let s = 0; s < steps; s += 1) {
+      [cx, cz] = this.pushOutOfObstacles(cx + stepX, cz + stepZ, r);
+    }
+    return [cx, cz];
+  }
+
   private pushOutOfObstacles(x: number, z: number, r: number): [number, number] {
     let nx = Math.max(-ARENA_HALF + r, Math.min(ARENA_HALF - r, x));
     let nz = Math.max(-ARENA_HALF + r, Math.min(ARENA_HALF - r, z));
-    for (let pass = 0; pass < 2; pass += 1) {
+    if (this.gameMode === 'defense' && this.mode === 'combat') {
+      const td = Math.hypot(nx, nz);
+      const minTowerR = 2.05 + r;
+      if (td < minTowerR) {
+        if (td > 0.001) {
+          nx = (nx / td) * minTowerR;
+          nz = (nz / td) * minTowerR;
+        } else {
+          nz = minTowerR;
+        }
+      }
+    }
+    const lists = this.getActiveObstacleLists();
+    for (let pass = 0; pass < 3; pass += 1) {
       let moved = false;
-      for (const ob of this.arena.obstacles) {
-        const clampedX = Math.max(ob.x - ob.hx, Math.min(ob.x + ob.hx, nx));
-        const clampedZ = Math.max(ob.z - ob.hz, Math.min(ob.z + ob.hz, nz));
-        const dx = nx - clampedX;
-        const dz = nz - clampedZ;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < r * r) {
-          moved = true;
-          const dist = Math.sqrt(distSq);
-          if (dist > 0.001) {
-            nx = clampedX + (dx / dist) * r;
-            nz = clampedZ + (dz / dist) * r;
-          } else {
-            const penX = ob.hx + r - Math.abs(nx - ob.x);
-            const penZ = ob.hz + r - Math.abs(nz - ob.z);
-            if (penX < penZ) nx += nx >= ob.x ? penX : -penX;
-            else nz += nz >= ob.z ? penZ : -penZ;
+      for (const list of lists) {
+        for (const ob of list) {
+          const clampedX = Math.max(ob.x - ob.hx, Math.min(ob.x + ob.hx, nx));
+          const clampedZ = Math.max(ob.z - ob.hz, Math.min(ob.z + ob.hz, nz));
+          const dx = nx - clampedX;
+          const dz = nz - clampedZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < r * r) {
+            moved = true;
+            const dist = Math.sqrt(distSq);
+            if (dist > 0.001) {
+              nx = clampedX + (dx / dist) * r;
+              nz = clampedZ + (dz / dist) * r;
+            } else {
+              const penX = ob.hx + r - Math.abs(nx - ob.x);
+              const penZ = ob.hz + r - Math.abs(nz - ob.z);
+              if (penX < penZ) nx += nx >= ob.x ? penX : -penX;
+              else nz += nz >= ob.z ? penZ : -penZ;
+            }
           }
         }
       }
@@ -4592,44 +4751,49 @@ export class ZombieGameEngine3D {
 
   /** Returns true if a projectile circle (x, z, r) overlaps any solid arena obstacle (buildings, cars, crates, etc.). */
   private hitsObstacle(x: number, z: number, r = 0.16): boolean {
-    for (const ob of this.arena.obstacles) {
-      if (Math.abs(x - ob.x) <= ob.hx + r && Math.abs(z - ob.z) <= ob.hz + r) {
-        return true;
+    for (const list of this.getActiveObstacleLists()) {
+      for (const ob of list) {
+        if (Math.abs(x - ob.x) <= ob.hx + r && Math.abs(z - ob.z) <= ob.hz + r) {
+          return true;
+        }
       }
     }
     return false;
   }
 
   /** 2D slab-method raycast returning distance to the first solid obstacle along (ux, uz), clamped to maxDist. */
-  private raycastObstacleDist(x0: number, z0: number, ux: number, uz: number, maxDist: number): number {
+  private raycastObstacleDist(x0: number, z0: number, ux: number, uz: number, maxDist: number, ignoreProps = false): number {
     let best = maxDist;
     const invX = Math.abs(ux) > 1e-6 ? 1 / ux : Infinity;
     const invZ = Math.abs(uz) > 1e-6 ? 1 / uz : Infinity;
-    for (const ob of this.arena.obstacles) {
-      const minX = ob.x - ob.hx;
-      const maxX = ob.x + ob.hx;
-      const minZ = ob.z - ob.hz;
-      const maxZ = ob.z + ob.hz;
-      let tmin = 0;
-      let tmax = best;
-      if (Number.isFinite(invX)) {
-        const tx1 = (minX - x0) * invX;
-        const tx2 = (maxX - x0) * invX;
-        tmin = Math.max(tmin, Math.min(tx1, tx2));
-        tmax = Math.min(tmax, Math.max(tx1, tx2));
-      } else if (x0 < minX || x0 > maxX) {
-        continue;
-      }
-      if (Number.isFinite(invZ)) {
-        const tz1 = (minZ - z0) * invZ;
-        const tz2 = (maxZ - z0) * invZ;
-        tmin = Math.max(tmin, Math.min(tz1, tz2));
-        tmax = Math.min(tmax, Math.max(tz1, tz2));
-      } else if (z0 < minZ || z0 > maxZ) {
-        continue;
-      }
-      if (tmax >= tmin && tmin >= 0 && tmin < best) {
-        best = tmin;
+    for (const list of this.getActiveObstacleLists()) {
+      for (const ob of list) {
+        if (ignoreProps && ob.kind === 'prop') continue;
+        const minX = ob.x - ob.hx;
+        const maxX = ob.x + ob.hx;
+        const minZ = ob.z - ob.hz;
+        const maxZ = ob.z + ob.hz;
+        let tmin = 0;
+        let tmax = best;
+        if (Number.isFinite(invX)) {
+          const tx1 = (minX - x0) * invX;
+          const tx2 = (maxX - x0) * invX;
+          tmin = Math.max(tmin, Math.min(tx1, tx2));
+          tmax = Math.min(tmax, Math.max(tx1, tx2));
+        } else if (x0 < minX || x0 > maxX) {
+          continue;
+        }
+        if (Number.isFinite(invZ)) {
+          const tz1 = (minZ - z0) * invZ;
+          const tz2 = (maxZ - z0) * invZ;
+          tmin = Math.max(tmin, Math.min(tz1, tz2));
+          tmax = Math.min(tmax, Math.max(tz1, tz2));
+        } else if (z0 < minZ || z0 > maxZ) {
+          continue;
+        }
+        if (tmax >= tmin && tmin >= 0 && tmin < best) {
+          best = tmin;
+        }
       }
     }
     return best;
@@ -5542,10 +5706,19 @@ export class ZombieGameEngine3D {
 
   private spawnZombie(forceKind?: ZombieKind, forceAngle?: number, forceDist?: number) {
     const alive = this.getAlivePlayers();
-    const anchor = alive.length > 0 ? alive[Math.floor(Math.random() * alive.length)] : { x: this.px, z: this.pz };
+    // In Defense Mode, 82% of zombies (and ALL Bosses) spawn in a ring around the Central Crystal Tower (0, 0)
+    // so kiting far away NEVER prevents hordes from pressuring the Extraction Tower!
+    const anchorToTower = this.gameMode === 'defense' && (forceKind === 'boss' || Math.random() < 0.82);
+    const anchor = anchorToTower
+      ? { x: 0, z: 0 }
+      : alive.length > 0
+        ? alive[Math.floor(Math.random() * alive.length)]
+        : { x: this.px, z: this.pz };
     const angle = forceAngle ?? Math.random() * Math.PI * 2;
     const portraitEdgeBoost = Math.abs(Math.sin(angle)) * Math.min(1, this.portraitFactor) * 6.0;
-    const dist = forceDist ?? (14.5 + portraitEdgeBoost + Math.random() * 5.5);
+    const dist =
+      forceDist ??
+      (anchorToTower ? 16.5 + Math.random() * 8.0 : 14.5 + portraitEdgeBoost + Math.random() * 5.5);
     const [x, z] = this.pushOutOfObstacles(anchor.x + Math.cos(angle) * dist, anchor.z + Math.sin(angle) * dist, 1.0);
 
     const diffSpec = DIFFICULTY_MAP[this.difficulty];
@@ -5810,9 +5983,9 @@ export class ZombieGameEngine3D {
       diffSpec.goldMult *
       computeContractGoldMult(this.activeContracts);
 
-    // Dynamic Weather Evolution (Endless & Defense: Clear -> Thunderstorm -> Blood Moon -> Dawn!)
+    // Dynamic Weather Evolution (Endless & Defense: 75s Clear -> 135s Thunderstorm -> 135s Blood Moon -> 135s Dawn -> 135s Clear!)
     if (this.gameMode === 'endless' || this.gameMode === 'defense') {
-      const cycle = Math.floor(this.elapsedSec / 65) % 4;
+      const cycle = this.elapsedSec < 75 ? 0 : (Math.floor((this.elapsedSec - 75) / 135) + 1) % 4;
       const nextW: 'clear' | 'storm' | 'blood_moon' | 'dawn' =
         this.bloodMoonTimer > 0 ? 'blood_moon' : cycle === 1 ? 'storm' : cycle === 2 ? 'blood_moon' : cycle === 3 ? 'dawn' : 'clear';
       if (nextW !== this.weatherKind) {
@@ -5870,13 +6043,18 @@ export class ZombieGameEngine3D {
 
     if (this.blackoutTimer > 0) {
       this.blackoutTimer = Math.max(0, this.blackoutTimer - dt);
-      this.hemiLight.intensity = 0.14 + this.lightningFlash * 1.4;
-      this.keyLight.intensity = 0.16 + this.lightningFlash * 2.2;
-      this.flashlight.intensity = 16;
-      this.flashlight.position.set(this.px, 2.2, this.pz);
-      this.flashlightTarget.position.set(this.px + Math.sin(this.yaw) * 13, 0.3, this.pz + Math.cos(this.yaw) * 13);
+      this.hemiLight.intensity = 0.22 + this.lightningFlash * 1.4;
+      this.keyLight.intensity = 0.24 + this.lightningFlash * 2.2;
+      const fx = Math.sin(this.yaw);
+      const fz = Math.cos(this.yaw);
+      this.flashlight.intensity = 155;
+      this.flashlight.position.set(this.px - fx * 0.35, 2.75, this.pz - fz * 0.35);
+      this.flashlightTarget.position.set(this.px + fx * 17, 0.2, this.pz + fz * 17);
+      this.flashlightFill.intensity = 28;
+      this.flashlightFill.position.set(this.px, 2.6, this.pz);
     } else {
       this.flashlight.intensity = 0;
+      this.flashlightFill.intensity = 0;
       const baseKey = this.settings.lightingMood === 'day' ? 2.45 : this.settings.lightingMood === 'dusk' ? 1.85 : 1.45;
       const baseHemi = this.settings.lightingMood === 'day' ? 1.45 : this.settings.lightingMood === 'dusk' ? 1.05 : 0.95;
       this.keyLight.intensity = baseKey + this.lightningFlash * 2.0 + (this.weatherKind === 'dawn' ? 0.35 : 0);
@@ -5976,25 +6154,58 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // Subway Map Passing 3D Train Hazard (warns 2.4s then crushes everything on the rail track!)
+    // Subway Map Passing 3D Train Hazard (warns 2.4s with flashing signals, then crushes zombies AND damages players on track!)
     if (this.arena.subwayTrain && this.mode === 'combat') {
       const trn = this.arena.subwayTrain;
+      const setSignals = (hex: string) => {
+        if (!trn.signalLights) return;
+        for (const m of trn.signalLights) m.color.set(hex);
+      };
       if (trn.active) {
+        setSignals('#EF4444');
         trn.x += trn.dir * 54 * dt;
         trn.group.position.set(trn.x, 0, trn.trackZ);
         for (const z of this.zombies) {
-          if (!z.dead && z.hp > 0 && Math.abs(z.z - trn.trackZ) < 2.6 && Math.abs(z.x - trn.x) < 19) {
+          if (!z.dead && z.hp > 0 && Math.abs(z.z - trn.trackZ) < 2.65 && Math.abs(z.x - trn.x) < 19.2) {
             this.damageZombie(z, 9999, true, trn.dir * 26, 0, this.coop?.selfId, true, true, 'barrel', true);
           }
+        }
+        // Train collision damage + heavy sideways knockback to players caught on the tracks!
+        if (!this.downed && this.trainHitCd <= 0 && Math.abs(this.pz - trn.trackZ) < 2.35 && Math.abs(this.px - trn.x) < 19.2) {
+          this.trainHitCd = 1.05;
+          const trainDmg = Math.max(95, Math.round(this.maxHp * 0.82));
+          this.applySelfDamage(trainDmg, trn.x, trn.trackZ, { isHeavyHazard: true });
+          const pushSign = this.pz >= trn.trackZ ? 1 : -1;
+          const [knx, knz] = this.pushOutOfObstacles(this.px + trn.dir * 2.8, trn.trackZ + pushSign * 3.8, 0.7);
+          this.px = knx;
+          this.pz = knz;
+          this.vfx.spawnBurst(this.px, 1.2, this.pz, '#FACC15', 22, 11.5, 1.25);
+          this.vfx.spawnShockwave(this.px, this.pz, 4.8, '#EF4444', 0.38);
+          this.addShake(0.95);
+          playExplosionSound();
+          this.floatDmgs.push({
+            x: this.px,
+            y: 2.5,
+            z: this.pz,
+            text: `🚆 列车撞击 -${trainDmg}!`,
+            color: '#EF4444',
+            crit: true,
+            scale: 1.32,
+            life: 1.05,
+            maxLife: 1.05,
+          });
         }
         if (Math.abs(trn.x) > ARENA_HALF + 32) {
           trn.active = false;
           trn.group.visible = false;
           trn.cd = 15.5;
+          setSignals('#22C55E');
         }
       } else if (trn.warnTimer > 0) {
         trn.warnTimer -= dt;
-        trn.warnStrip.visible = Math.sin(this.time * 24) > 0;
+        const flashOn = Math.sin(this.time * 24) > 0;
+        trn.warnStrip.visible = flashOn;
+        setSignals(flashOn ? '#EF4444' : '#7F1D1D');
         if (trn.warnTimer <= 0) {
           trn.warnStrip.visible = false;
           trn.active = true;
@@ -6004,6 +6215,7 @@ export class ZombieGameEngine3D {
           this.addShake(0.45);
         }
       } else {
+        setSignals('#22C55E');
         trn.cd -= dt;
         if (trn.cd <= 0) {
           trn.trackZ = Math.random() < 0.5 ? -12 : 12;
@@ -6011,37 +6223,32 @@ export class ZombieGameEngine3D {
           trn.warnStrip.position.z = trn.trackZ;
           trn.warnTimer = 2.4;
           playTrainHorn();
-          this.statusBanner = `🚇 警告：地铁列车 2 秒后通过 ${trn.trackZ < 0 ? '北轨' : '南轨'} · 诱导尸潮上轨道！`;
-          this.statusBannerTimer = 2.6;
+          this.statusBanner = `🚇 警告：地铁列车 2.4 秒后通过 ${trn.trackZ < 0 ? '北轨' : '南轨'} · 立即撤离铁轨！`;
+          this.statusBannerTimer = 2.8;
         }
       }
     }
 
-    // Building Occlusion Auto-Fade (smoothly fades tall buildings between camera & player/nearby zombies!)
+    // Building / Container Occlusion Auto-Fade — ONLY triggered when the PLAYER is occluded behind a building/container!
+    let playerBehindOccluder = false;
     for (const oc of this.arena.buildingOccluders) {
-      let shouldFade = false;
-      if (Math.abs(this.px - oc.x) < oc.hx + 3.2 && this.pz < oc.z + oc.hz && this.pz > oc.z - oc.hz - 8.5) {
-        shouldFade = true;
-      } else {
-        for (let k = 0; k < Math.min(this.zombies.length, 40); k += 1) {
-          const z = this.zombies[k];
-          if (z.dead || z.hp <= 0) continue;
-          if (Math.abs(z.x - oc.x) < oc.hx + 2.0 && z.z < oc.z + oc.hz && z.z > oc.z - oc.hz - 6.5) {
-            shouldFade = true;
-            break;
-          }
-        }
-      }
+      const zReach = oc.h * 1.55 + 5.0;
+      const shouldFade =
+        Math.abs(this.px - oc.x) < oc.hx + 4.2 &&
+        this.pz < oc.z + oc.hz + 1.0 &&
+        this.pz > oc.z - oc.hz - zReach;
+      if (shouldFade) playerBehindOccluder = true;
       if (shouldFade !== oc.faded) {
         oc.faded = shouldFade;
         for (const m of oc.materials) {
           m.transparent = shouldFade;
-          m.opacity = shouldFade ? 0.26 : 1.0;
+          m.opacity = shouldFade ? 0.08 : 1.0;
           m.depthWrite = !shouldFade;
           m.needsUpdate = true;
         }
       }
     }
+    this.playerOccluded = playerBehindOccluder;
     if (this.bloodMoonTimer > 0) this.bloodMoonTimer = Math.max(0, this.bloodMoonTimer - dt);
     for (let i = this.clientSniperLines.length - 1; i >= 0; i -= 1) {
       this.clientSniperLines[i].life -= dt;
@@ -6206,7 +6413,7 @@ export class ZombieGameEngine3D {
     const mLen = Math.hypot(mx, mz);
     if (this.dashTimer > 0 && !this.downed) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
-      const [nx, nz] = this.pushOutOfObstacles(this.px + this.dashDirX * 27 * dt, this.pz + this.dashDirZ * 27 * dt, 0.65);
+      const [nx, nz] = this.moveWithObstacles(this.px, this.pz, this.px + this.dashDirX * 27 * dt, this.pz + this.dashDirZ * 27 * dt, 0.65);
       this.px = nx;
       this.pz = nz;
       this.walkPhase += dt * 22;
@@ -6234,7 +6441,7 @@ export class ZombieGameEngine3D {
       this.vfx.spawnBurst(this.px, 0.85, this.pz, '#38BDF8', 2, 2.5, 0.72);
     } else if (mLen > 0.01) {
       const spd = 8.4 * speedMult * hazardSlowMult;
-      const [nx, nz] = this.pushOutOfObstacles(this.px + (mx / mLen) * spd * dt, this.pz + (mz / mLen) * spd * dt, 0.65);
+      const [nx, nz] = this.moveWithObstacles(this.px, this.pz, this.px + (mx / mLen) * spd * dt, this.pz + (mz / mLen) * spd * dt, 0.65);
       this.px = nx;
       this.pz = nz;
       this.walkPhase += dt * 13.5;
@@ -6276,7 +6483,7 @@ export class ZombieGameEngine3D {
       const aLen = Math.hypot(ax, az);
       if (aLen > 0.08) {
         const autoSpd = 8.4 * speedMult * hazardSlowMult * 0.85;
-        const [nx, nz] = this.pushOutOfObstacles(this.px + (ax / aLen) * autoSpd * dt, this.pz + (az / aLen) * autoSpd * dt, 0.65);
+        const [nx, nz] = this.moveWithObstacles(this.px, this.pz, this.px + (ax / aLen) * autoSpd * dt, this.pz + (az / aLen) * autoSpd * dt, 0.65);
         this.px = nx;
         this.pz = nz;
         this.walkPhase += dt * 11.5;
@@ -6411,6 +6618,10 @@ export class ZombieGameEngine3D {
     this.muzzleFlash = Math.max(0, this.muzzleFlash - dt * 15);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 4);
     this.invuln = Math.max(0, this.invuln - dt);
+    this.hardInvuln = Math.max(0, this.hardInvuln - dt);
+    this.bossSkillInvuln = Math.max(0, this.bossSkillInvuln - dt);
+    this.trainHitCd = Math.max(0, this.trainHitCd - dt);
+    this.defenseAlertCd = Math.max(0, this.defenseAlertCd - dt);
     this.hitstopCd = Math.max(0, this.hitstopCd - dt);
     this.shakeMag = Math.max(0, this.shakeMag - dt * 2.4);
     this.bossBannerTimer = Math.max(0, this.bossBannerTimer - dt);
@@ -7725,9 +7936,11 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // 6b. Enemy Ranged Acid / Frost / Sniper / Boss Projectiles (punishes standing still!)
+    // 6b. Enemy Ranged Acid / Frost / Sniper / Boss Projectiles (segment-vs-circle anti-tunneling hit detection!)
     for (let i = this.enemyBullets.length - 1; i >= 0; i -= 1) {
       const ep = this.enemyBullets[i];
+      const prevX = ep.x;
+      const prevZ = ep.z;
       ep.x += ep.vx * dt;
       ep.z += ep.vz * dt;
       ep.life -= dt;
@@ -7746,15 +7959,23 @@ export class ZombieGameEngine3D {
       if (!rm && this.hitsObstacle(ep.x, ep.z, ep.r * 0.55)) {
         rm = true;
       }
-      if (!rm && !this.downed && Math.hypot(this.px - ep.x, this.pz - ep.z) <= ep.r + 0.6) {
-        this.applySelfDamage(ep.damage, ep.x, ep.z);
-        if (ep.kind === 'frost') this.playerChillTimer = Math.max(this.playerChillTimer, 1.8);
-        if (ep.kind === 'acid') {
-          this.playerAcidTimer = Math.max(this.playerAcidTimer, 1.6);
-          playAcidSizzle();
+      if (!rm && !this.downed) {
+        const segX = ep.x - prevX;
+        const segZ = ep.z - prevZ;
+        const segLenSq = segX * segX + segZ * segZ;
+        const t = segLenSq > 1e-6 ? Math.max(0, Math.min(1, ((this.px - prevX) * segX + (this.pz - prevZ) * segZ) / segLenSq)) : 1;
+        const cx = prevX + segX * t;
+        const cz = prevZ + segZ * t;
+        if (Math.hypot(this.px - cx, this.pz - cz) <= ep.r + 0.68) {
+          this.applySelfDamage(ep.damage, prevX, prevZ, { isHeavyHazard: ep.kind === 'boss' || ep.kind === 'sniper' });
+          if (ep.kind === 'frost') this.playerChillTimer = Math.max(this.playerChillTimer, 1.8);
+          if (ep.kind === 'acid') {
+            this.playerAcidTimer = Math.max(this.playerAcidTimer, 1.6);
+            playAcidSizzle();
+          }
+          hitTarget = true;
+          rm = true;
         }
-        hitTarget = true;
-        rm = true;
       }
       if (rm) {
         if (ep.kind === 'acid') {
@@ -7810,8 +8031,8 @@ export class ZombieGameEngine3D {
         this.vfx.spawnFirePool(mz.x, mz.z, 2.0, 0, 2.8, Math.round(12 * DIFFICULTY_MAP[this.difficulty].dmgMult));
         this.addShake(0.38);
         playExplosionSound();
-        if (!this.downed && Math.hypot(this.px - mz.x, this.pz - mz.z) <= mz.r) {
-          this.applySelfDamage(mz.dmg, mz.x, mz.z);
+        if (!this.downed && Math.hypot(this.px - mz.x, this.pz - mz.z) <= mz.r + 0.52) {
+          this.applySelfDamage(mz.dmg, mz.x, mz.z, { isHeavyHazard: true });
         }
         mz.group.visible = false;
         mz.shell.visible = false;
@@ -7890,13 +8111,24 @@ export class ZombieGameEngine3D {
           }
         }
         if (this.gameMode === 'defense') {
+          // Defense Mode: zombies relentlessly march to destroy the Central Crystal Tower (0, 0),
+          // only peeling off if a player is right in their face blocking the path!
           const towerD = Math.hypot(z.x, z.z);
-          if (towerD < bestD * 1.18) {
+          const chasePlayer = bestD < 5.2 && bestD < towerD * 0.65;
+          if (!chasePlayer) {
             tx = 0;
             tz = 0;
             bestD = towerD;
-            if (towerD <= z.r + 2.35) {
-              this.defenseTowerHp = Math.max(0, this.defenseTowerHp - z.damage * dt * 0.72);
+            if (towerD <= z.r + 2.65) {
+              this.defenseTowerHp = Math.max(0, this.defenseTowerHp - z.damage * dt * 0.78);
+              if (Math.random() < dt * 4.5) {
+                this.vfx.spawnBurst(z.x * 0.55, 1.4, z.z * 0.55, '#F43F5E', 3, 5.2, 0.75);
+              }
+              if (this.defenseAlertCd <= 0) {
+                this.defenseAlertCd = 4.2;
+                this.statusBanner = '⚠ 警告：丧尸正在攻击中央撤离水晶塔！快回防！';
+                this.statusBannerTimer = 2.4;
+              }
             }
           }
         }
@@ -7969,7 +8201,7 @@ export class ZombieGameEngine3D {
             this.bossLaserOrb.visible = true;
             this.bossLaserOrb.position.set(emitterX, 1.45, emitterZ);
             if (z.bossLaserPhase === 'warn') {
-              const laserLen = Math.max(0.8, this.raycastObstacleDist(z.x, z.z, ux, uz, 22));
+              const laserLen = Math.max(0.8, this.raycastObstacleDist(z.x, z.z, ux, uz, 22, true));
               const chargePct = 1 - Math.max(0, z.bossLaserTimer / 0.9);
               this.bossLaserOrb.scale.setScalar(0.35 + chargePct * 1.15);
               this.bossLaserWarnGroup.visible = true;
@@ -7991,7 +8223,7 @@ export class ZombieGameEngine3D {
               z.yaw = z.bossLaserAngle;
               const fux = Math.sin(z.bossLaserAngle);
               const fuz = Math.cos(z.bossLaserAngle);
-              const laserLen = Math.max(0.8, this.raycastObstacleDist(z.x, z.z, fux, fuz, 22));
+              const laserLen = Math.max(0.8, this.raycastObstacleDist(z.x, z.z, fux, fuz, 22, true));
               this.bossLaserOrb.position.set(z.x + fux * 1.2, 1.45, z.z + fuz * 1.2);
               this.bossLaserOrb.scale.setScalar(1.3 + Math.sin(this.time * 40) * 0.25);
               this.bossLaserWarnGroup.visible = false;
@@ -8018,14 +8250,14 @@ export class ZombieGameEngine3D {
                 });
                 this.vfx.spawnBurst(tipX, 0.85, tipZ, '#FDE047', 2, 7.5, 0.8);
               }
-              // Segment collision check against local player (clamped by obstacle cover & bypassed by Dash i-frames!)
+              // Segment collision check against local player (only blocked by tall buildings/cars, bypassed by Dash i-frames!)
               if (!this.downed) {
                 const pxRel = this.px - z.x;
                 const pzRel = this.pz - z.z;
                 const proj = Math.max(0, Math.min(laserLen, pxRel * fux + pzRel * fuz));
                 const perp = Math.hypot(pxRel - fux * proj, pzRel - fuz * proj);
-                if (perp <= 0.92) {
-                  this.applySelfDamage(Math.round(z.damage * 0.95));
+                if (perp <= 1.18) {
+                  this.applySelfDamage(Math.round(z.damage * 0.95), z.x, z.z, { isHeavyHazard: true });
                 }
               }
               if (z.bossLaserTimer <= 0) {
@@ -8067,8 +8299,8 @@ export class ZombieGameEngine3D {
                   playCryoShatter();
                 }
               }
-              if (!this.downed && Math.hypot(this.px - z.x, this.pz - z.z) <= slamR) {
-                this.applySelfDamage(Math.round(z.damage * 1.25));
+              if (!this.downed && Math.hypot(this.px - z.x, this.pz - z.z) <= slamR + 0.5) {
+                this.applySelfDamage(Math.round(z.damage * 1.25), z.x, z.z, { isHeavyHazard: true });
               }
             }
           } else if (z.bossSpiralLeft > 0) {
@@ -8091,13 +8323,21 @@ export class ZombieGameEngine3D {
             z.bossTelegraph -= dt;
             spd *= 0.18;
             if (z.bossTelegraph <= 0) {
-              z.vx += (dx / dist) * 20;
-              z.vz += (dz / dist) * 20;
+              z.vx += (dx / dist) * 22;
+              z.vz += (dz / dist) * 22;
+              z.bossChargeActiveTimer = 0.62;
               this.vfx.spawnShockwave(z.x, z.z, 5.2, '#EF4444', 0.38);
               this.addShake(0.45);
               playZombieGroan('boss');
             }
           } else {
+            if ((z.bossChargeActiveTimer ?? 0) > 0) {
+              z.bossChargeActiveTimer = Math.max(0, (z.bossChargeActiveTimer ?? 0) - dt);
+              if (!this.downed && Math.hypot(this.px - z.x, this.pz - z.z) <= z.r + 1.05) {
+                this.applySelfDamage(Math.round(z.damage * 1.15), z.x, z.z, { isHeavyHazard: true });
+                z.bossChargeActiveTimer = 0;
+              }
+            }
             // Expanded 7-Skill Boss Arsenal (Laser, Mortar, Spiral, Charge, Seismic Slam, Sky-Strike Cross, Horde Summon!)
             z.bossSkillCd -= dt;
             if (z.bossSkillCd <= 0 && dist < 23) {
@@ -8346,7 +8586,7 @@ export class ZombieGameEngine3D {
           }
         }
 
-        const [nx, nz] = this.pushOutOfObstacles(z.x + ((dx / dist) * spd + z.vx) * dt, z.z + ((dz / dist) * spd + z.vz) * dt, z.r * 0.85);
+        const [nx, nz] = this.moveWithObstacles(z.x, z.z, z.x + ((dx / dist) * spd + z.vx) * dt, z.z + ((dz / dist) * spd + z.vz) * dt, z.r * 0.85);
         z.x = nx;
         z.z = nz;
         z.vx *= Math.pow(0.05, dt);
@@ -8367,6 +8607,10 @@ export class ZombieGameEngine3D {
             o.z -= (sz / sd) * push;
           }
         }
+        // Re-clamp zombie outside buildings/containers after crowd separation so crowds never shove zombies through walls!
+        const [czx, czz] = this.pushOutOfObstacles(z.x, z.z, z.r * 0.85);
+        z.x = czx;
+        z.z = czz;
 
         if (z.useInstanced) {
           if (z.rig.root.visible) z.rig.root.visible = false;
@@ -8945,8 +9189,37 @@ export class ZombieGameEngine3D {
       ctx.restore();
     };
 
-    // 1. Overhead Player HP Bar (positioned cleanly above the survivor's head)
+    // 1. X-Ray Silhouette Highlight (when player walks behind tall buildings/containers) + Overhead Player HP Bar
     const isNarrowView = w < 520;
+    if (this.playerOccluded && !this.downed) {
+      const [pcx, pcy, pcVis] = project(this.px, 0.95, this.pz);
+      if (pcVis) {
+        ctx.save();
+        ctx.strokeStyle = '#38BDF8';
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(pcx, pcy, isNarrowView ? 15 : 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Crisp directional aim arrow on X-Ray ring
+        const [afx, afy] = project(this.px + Math.sin(this.yaw) * 1.4, 0.95, this.pz + Math.cos(this.yaw) * 1.4);
+        const aimAng = Math.atan2(afy - pcy, afx - pcx);
+        ctx.translate(pcx + Math.cos(aimAng) * (isNarrowView ? 19 : 23), pcy + Math.sin(aimAng) * (isNarrowView ? 19 : 23));
+        ctx.rotate(aimAng);
+        ctx.fillStyle = '#FACC15';
+        ctx.strokeStyle = '#090D18';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(-4, -5);
+        ctx.lineTo(-4, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     const [psx, psy, pvis] = project(this.px, 2.25, this.pz);
     if (pvis) {
       const bw = isNarrowView ? 40 : 50;
