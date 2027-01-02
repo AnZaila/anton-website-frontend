@@ -473,6 +473,7 @@ export function cloneOfficialRobotBoss(): OfficialRobotBossClone | null {
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
+      obj.frustumCulled = false;
       const nm = (obj.name || '').toLowerCase();
       if (nm.includes('eye') || nm.includes('face') || nm.includes('visor')) {
         obj.material = glowEye;

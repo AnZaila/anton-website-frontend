@@ -401,110 +401,13 @@ export function HeroesModal({
           },
         }}
       >
-        {/* Top Header */}
-        <Stack
-          direction="row"
-          sx={{
-            px: { xs: 1.5, sm: 2 },
-            py: 1.0,
-            background: 'linear-gradient(180deg, #0284C7 0%, #075985 100%)',
-            borderBottom: `3px solid ${BRAWL_INK}`,
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexShrink: 0,
-            gap: 1,
-          }}
-        >
-          <Stack direction="row" spacing={0.85} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Typography sx={{ fontSize: '1.15rem', lineHeight: 1 }}>🦸</Typography>
-            <Box>
-              <Typography
-                sx={{
-                  fontWeight: 900,
-                  fontSize: { xs: '0.92rem', sm: '1.06rem' },
-                  color: BRAWL_YELLOW,
-                  textShadow: BRAWL_TEXT_OUTLINE,
-                  lineHeight: 1.1,
-                }}
-              >
-                {isEn ? '3D HEROES & FOOT AURAS' : '3D 英雄涂装 & 脚底光环'}
-              </Typography>
-              <Typography sx={{ fontSize: '0.6rem', color: '#E0F2FE', mt: 0.1 }}>
-                {isEn ? 'Inspect 3D outfits, live Ultimates, Star Powers & 3D Auras' : '点击左侧预览 3D 英雄、超技特效、星徽之力与脚底光环'}
-              </Typography>
-            </Box>
-          </Stack>
-
-          <Stack direction="row" spacing={0.7} sx={{ alignItems: 'center' }}>
-            {/* Top Mode Switcher: Suits vs Foot Auras */}
-            <Stack direction="row" spacing={0.45}>
-              {(
-                [
-                  { id: 'suits' as const, zh: `英雄 (${progress.unlockedOutfits.length}/${OUTFITS.length})`, en: 'Heroes' },
-                  { id: 'auras' as const, zh: `光环 (${progress.unlockedAuras.length}/${AURAS.length})`, en: 'Auras' },
-                ] as const
-              ).map((t) => {
-                const active = tab === t.id;
-                return (
-                  <Button
-                    key={t.id}
-                    size="small"
-                    onClick={() => setTab(t.id)}
-                    sx={{
-                      ...(active
-                        ? brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK)
-                        : brawlBtnSx('#334155', '#1E293B', '#0F172A', '#CBD5E1')),
-                      height: 30,
-                      px: { xs: 0.75, sm: 1.1 },
-                      fontSize: '0.66rem',
-                    }}
-                  >
-                    {isEn ? t.en : t.zh}
-                  </Button>
-                );
-              })}
-            </Stack>
-
-            <Box
-              sx={{
-                display: { xs: 'none', sm: 'block' },
-                px: 0.95,
-                py: 0.28,
-                borderRadius: 1.1,
-                bgcolor: 'rgba(15, 23, 42, 0.75)',
-                border: `2px solid ${BRAWL_INK}`,
-                fontFamily: 'var(--font-mono)',
-                fontSize: '0.74rem',
-                fontWeight: 900,
-                color: BRAWL_YELLOW,
-              }}
-            >
-              💰 {progress.gold}G
-            </Box>
-
-            <IconButton
-              size="small"
-              onClick={onClose}
-              aria-label={isEn ? 'Close' : '关闭'}
-              sx={{
-                color: '#FFFFFF',
-                bgcolor: 'rgba(15, 23, 42, 0.55)',
-                border: `2px solid ${BRAWL_INK}`,
-                '&:hover': { bgcolor: '#EF4444' },
-              }}
-            >
-              <CloseRoundedIcon fontSize="small" />
-            </IconButton>
-          </Stack>
-        </Stack>
-
-        {/* Left-Right Master-Detail Split */}
+        {/* Left-Right Master-Detail Split (Headerless full-bleed showcase) */}
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row', overflow: 'hidden' }}>
-          {/* LEFT COLUMN: Outfits OR Auras Selector */}
+          {/* LEFT COLUMN: Suits / Auras Switcher + Selector List */}
           <Stack
             spacing={0.55}
             sx={{
-              width: { xs: 124, sm: 224 },
+              width: { xs: 128, sm: 224 },
               flexShrink: 0,
               p: { xs: 0.7, sm: 1.0 },
               borderRight: `2.5px solid ${BRAWL_INK}`,
@@ -512,6 +415,35 @@ export function HeroesModal({
               overflowY: 'auto',
             }}
           >
+            <Stack direction="row" spacing={0.45} sx={{ mb: 0.35, flexShrink: 0 }}>
+              {(
+                [
+                  { id: 'suits' as const, zh: `英雄 ${progress.unlockedOutfits.length}/${OUTFITS.length}`, en: 'Heroes' },
+                  { id: 'auras' as const, zh: `光环 ${progress.unlockedAuras.length}/${AURAS.length}`, en: 'Auras' },
+                ] as const
+              ).map((t) => {
+                const active = tab === t.id;
+                return (
+                  <Button
+                    key={t.id}
+                    fullWidth
+                    size="small"
+                    onClick={() => setTab(t.id)}
+                    sx={{
+                      ...(active
+                        ? brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK)
+                        : brawlBtnSx('#334155', '#1E293B', '#0F172A', '#CBD5E1')),
+                      height: 30,
+                      px: 0.5,
+                      minWidth: 0,
+                      fontSize: { xs: '0.58rem', sm: '0.66rem' },
+                    }}
+                  >
+                    {isEn ? t.en : t.zh}
+                  </Button>
+                );
+              })}
+            </Stack>
             {tab === 'suits'
               ? OUTFITS.map((o) => {
                   const active = o.id === selectedOutfit;
@@ -662,7 +594,7 @@ export function HeroesModal({
               sx={{
                 position: 'relative',
                 width: '100%',
-                height: { xs: 200, sm: 256 },
+                height: { xs: 215, sm: 278 },
                 flexShrink: 0,
                 borderRadius: 1.8,
                 overflow: 'hidden',
@@ -674,6 +606,44 @@ export function HeroesModal({
               }}
             >
               <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
+
+              {/* Top-right Floating Gold Pill & Close Button */}
+              <Stack
+                direction="row"
+                spacing={0.55}
+                sx={{ position: 'absolute', top: 8, right: 8, alignItems: 'center', zIndex: 2 }}
+              >
+                <Box
+                  sx={{
+                    px: 0.85,
+                    py: 0.22,
+                    borderRadius: 1.0,
+                    bgcolor: 'rgba(9, 13, 24, 0.82)',
+                    border: `2px solid ${BRAWL_INK}`,
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.7rem',
+                    fontWeight: 900,
+                    color: BRAWL_YELLOW,
+                  }}
+                >
+                  💰 {progress.gold}G
+                </Box>
+                <IconButton
+                  size="small"
+                  onClick={onClose}
+                  aria-label={isEn ? 'Close' : '关闭'}
+                  sx={{
+                    width: 28,
+                    height: 28,
+                    color: '#FFFFFF',
+                    bgcolor: 'rgba(9, 13, 24, 0.82)',
+                    border: `2px solid ${BRAWL_INK}`,
+                    '&:hover': { bgcolor: '#EF4444' },
+                  }}
+                >
+                  <CloseRoundedIcon sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Stack>
 
               {/* Top-left Name & Active Ultimate / Aura Badge */}
               <Box sx={{ position: 'absolute', top: 8, left: 10, pointerEvents: 'none' }}>

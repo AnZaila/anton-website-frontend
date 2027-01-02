@@ -2134,7 +2134,7 @@ export default function ZombieSurvivorGame() {
                   </Box>
                 </Box>
 
-                <Box sx={{ minWidth: { xs: 70, sm: 136 }, maxWidth: { xs: 112, sm: 186 } }}>
+                <Box sx={{ minWidth: { xs: 54, sm: 136 }, maxWidth: { xs: 88, sm: 186 } }}>
                   <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                     <Typography sx={{ fontSize: { xs: '0.76rem', sm: '0.84rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.15 }} noWrap>
                       {effectiveName}
@@ -2165,7 +2165,7 @@ export default function ZombieSurvivorGame() {
                 </Box>
               </Stack>
 
-              {/* Quick Co-op Mode Sticker Chip */}
+              {/* Quick Co-op Mode Sticker Chip (visible on all screen sizes!) */}
               <Box
                 role="button"
                 tabIndex={0}
@@ -2177,14 +2177,15 @@ export default function ZombieSurvivorGame() {
                   if (e.key === 'Enter' || e.key === ' ') setActivePanel(activePanel === 'coop' ? null : 'coop');
                 }}
                 sx={{
-                  display: { xs: 'none', md: 'flex' },
+                  display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  px: 1.3,
-                  py: 0.55,
+                  px: { xs: 0.72, sm: 1.05, md: 1.3 },
+                  py: { xs: 0.36, sm: 0.55 },
                   borderRadius: 1.5,
                   cursor: 'pointer',
+                  flexShrink: 0,
                   background: room
                     ? 'linear-gradient(180deg, #22C55E 0%, #16A34A 100%)'
                     : 'linear-gradient(180deg, #0EA5E9 0%, #0369A1 100%)',
@@ -2193,9 +2194,9 @@ export default function ZombieSurvivorGame() {
                   '&:active': { transform: 'translateY(2px) scale(0.96)' },
                 }}
               >
-                <GroupsRoundedIcon sx={{ fontSize: 18, color: '#FFFFFF' }} />
-                <Typography sx={{ fontSize: '0.62rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1 }}>
-                  {room ? `${room.players.length}/4人联机` : isEn ? 'SQUAD' : '多人联机'}
+                <GroupsRoundedIcon sx={{ fontSize: { xs: 16, sm: 18 }, color: '#FFFFFF' }} />
+                <Typography sx={{ fontSize: { xs: '0.54rem', sm: '0.62rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1, whiteSpace: 'nowrap' }}>
+                  {room ? `${room.players.length}/4人` : isEn ? 'SQUAD' : '多人联机'}
                 </Typography>
               </Box>
 

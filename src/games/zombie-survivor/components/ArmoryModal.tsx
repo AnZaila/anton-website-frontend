@@ -423,89 +423,7 @@ export function ArmoryModal({
           },
         }}
       >
-        {/* Top Header */}
-        <Stack
-          direction="row"
-          sx={{
-            px: { xs: 1.5, sm: 2 },
-            py: 1.05,
-            background: 'linear-gradient(180deg, #E11D48 0%, #881337 100%)',
-            borderBottom: `3px solid ${BRAWL_INK}`,
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexShrink: 0,
-          }}
-        >
-          <Stack direction="row" spacing={0.85} sx={{ alignItems: 'center' }}>
-            <Typography sx={{ fontSize: '1.15rem', lineHeight: 1 }}>🔫</Typography>
-            <Box>
-              <Stack direction="row" spacing={0.65} sx={{ alignItems: 'center' }}>
-                <Typography
-                  sx={{
-                    fontWeight: 900,
-                    fontSize: { xs: '0.94rem', sm: '1.08rem' },
-                    color: BRAWL_YELLOW,
-                    textShadow: BRAWL_TEXT_OUTLINE,
-                    lineHeight: 1.1,
-                  }}
-                >
-                  {isEn ? '3D ARMORY & WORKSHOP' : '3D 枪械工坊'}
-                </Typography>
-                <Box
-                  sx={{
-                    px: 0.65,
-                    py: 0.08,
-                    borderRadius: 0.75,
-                    bgcolor: '#38BDF8',
-                    border: `1.5px solid ${BRAWL_INK}`,
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '0.6rem',
-                    fontWeight: 900,
-                    color: BRAWL_INK,
-                  }}
-                >
-                  {progress.unlockedWeapons.length}/{WEAPONS.length}
-                </Box>
-              </Stack>
-              <Typography sx={{ fontSize: '0.62rem', color: '#FECDD3', mt: 0.1 }}>
-                {isEn ? 'Click any weapon to preview 3D model, 2s live fire & upgrade' : '点击左侧武器即可 3D 预览、2 秒实景试射与升星改装'}
-              </Typography>
-            </Box>
-          </Stack>
-
-          <Stack direction="row" spacing={0.8} sx={{ alignItems: 'center' }}>
-            <Box
-              sx={{
-                px: 1.0,
-                py: 0.3,
-                borderRadius: 1.1,
-                bgcolor: 'rgba(15, 23, 42, 0.75)',
-                border: `2px solid ${BRAWL_INK}`,
-                fontFamily: 'var(--font-mono)',
-                fontSize: '0.76rem',
-                fontWeight: 900,
-                color: BRAWL_YELLOW,
-              }}
-            >
-              💰 {progress.gold}G
-            </Box>
-            <IconButton
-              size="small"
-              onClick={onClose}
-              aria-label={isEn ? 'Close' : '关闭'}
-              sx={{
-                color: '#FFFFFF',
-                bgcolor: 'rgba(15, 23, 42, 0.55)',
-                border: `2px solid ${BRAWL_INK}`,
-                '&:hover': { bgcolor: '#EF4444' },
-              }}
-            >
-              <CloseRoundedIcon fontSize="small" />
-            </IconButton>
-          </Stack>
-        </Stack>
-
-        {/* Left-Right Master-Detail Split */}
+        {/* Left-Right Master-Detail Split (Headerless full-bleed showcase) */}
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row', overflow: 'hidden' }}>
           {/* LEFT COLUMN: Weapon List */}
           <Stack
@@ -597,7 +515,7 @@ export function ArmoryModal({
               sx={{
                 position: 'relative',
                 width: '100%',
-                height: { xs: 200, sm: 256 },
+                height: { xs: 215, sm: 278 },
                 flexShrink: 0,
                 borderRadius: 1.8,
                 overflow: 'hidden',
@@ -643,23 +561,57 @@ export function ArmoryModal({
                 </Typography>
               </Box>
 
-              {/* Top-right View Mode Toggle (Hero Hold vs Weapon Closeup) */}
-              <Button
-                size="small"
-                startIcon={<ZoomInRoundedIcon sx={{ fontSize: 14 }} />}
-                onClick={() => setCloseup((v) => !v)}
-                sx={{
-                  ...brawlBtnSx('#334155', '#1E293B', '#0F172A', '#E2E8F0'),
-                  position: 'absolute',
-                  top: 8,
-                  right: 10,
-                  height: 28,
-                  px: 0.9,
-                  fontSize: '0.64rem',
-                }}
+              {/* Top-right Controls: View Toggle, Gold Pill & Close Button */}
+              <Stack
+                direction="row"
+                spacing={0.5}
+                sx={{ position: 'absolute', top: 8, right: 8, alignItems: 'center', zIndex: 2 }}
               >
-                {closeup ? (isEn ? 'Hero View' : '持枪演示') : isEn ? 'Gun Close-up' : '枪械特写'}
-              </Button>
+                <Box
+                  sx={{
+                    display: { xs: 'none', sm: 'block' },
+                    px: 0.8,
+                    py: 0.22,
+                    borderRadius: 1.0,
+                    bgcolor: 'rgba(9, 13, 24, 0.82)',
+                    border: `2px solid ${BRAWL_INK}`,
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.7rem',
+                    fontWeight: 900,
+                    color: BRAWL_YELLOW,
+                  }}
+                >
+                  💰 {progress.gold}G
+                </Box>
+                <Button
+                  size="small"
+                  startIcon={<ZoomInRoundedIcon sx={{ fontSize: 14 }} />}
+                  onClick={() => setCloseup((v) => !v)}
+                  sx={{
+                    ...brawlBtnSx('#334155', '#1E293B', '#0F172A', '#E2E8F0'),
+                    height: 28,
+                    px: 0.85,
+                    fontSize: '0.62rem',
+                  }}
+                >
+                  {closeup ? (isEn ? 'Hero' : '持枪演示') : isEn ? 'Close-up' : '枪械特写'}
+                </Button>
+                <IconButton
+                  size="small"
+                  onClick={onClose}
+                  aria-label={isEn ? 'Close' : '关闭'}
+                  sx={{
+                    width: 28,
+                    height: 28,
+                    color: '#FFFFFF',
+                    bgcolor: 'rgba(9, 13, 24, 0.82)',
+                    border: `2px solid ${BRAWL_INK}`,
+                    '&:hover': { bgcolor: '#EF4444' },
+                  }}
+                >
+                  <CloseRoundedIcon sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Stack>
 
               {/* Bottom-right 2.0s Live Test Fire Button */}
               <Button

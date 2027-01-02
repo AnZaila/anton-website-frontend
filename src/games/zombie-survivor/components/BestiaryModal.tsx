@@ -551,74 +551,7 @@ export function BestiaryModal({
           },
         }}
       >
-        {/* Top Header */}
-        <Stack
-          direction="row"
-          sx={{
-            px: { xs: 1.5, sm: 2 },
-            py: 1.05,
-            background: 'linear-gradient(180deg, #1E40AF 0%, #172554 100%)',
-            borderBottom: `3px solid ${BRAWL_INK}`,
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexShrink: 0,
-          }}
-        >
-          <Stack direction="row" spacing={0.85} sx={{ alignItems: 'center' }}>
-            <Typography sx={{ fontSize: '1.15rem', lineHeight: 1 }}>🧟</Typography>
-            <Box>
-              <Stack direction="row" spacing={0.65} sx={{ alignItems: 'center' }}>
-                <Typography
-                  sx={{
-                    fontWeight: 900,
-                    fontSize: { xs: '0.94rem', sm: '1.08rem' },
-                    color: BRAWL_YELLOW,
-                    textShadow: BRAWL_TEXT_OUTLINE,
-                    lineHeight: 1.1,
-                  }}
-                >
-                  {isEn ? '3D ZOMBIE BESTIARY' : '3D 丧尸档案图鉴'}
-                </Typography>
-                <Box
-                  sx={{
-                    px: 0.65,
-                    py: 0.08,
-                    borderRadius: 0.75,
-                    bgcolor: '#22C55E',
-                    border: `1.5px solid ${BRAWL_INK}`,
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '0.6rem',
-                    fontWeight: 900,
-                    color: BRAWL_INK,
-                  }}
-                >
-                  {ZOMBIE_CODEX.length} {isEn ? 'TYPES' : '种变异体'}
-                </Box>
-              </Stack>
-              <Typography sx={{ fontSize: '0.62rem', color: '#BAE6FD', mt: 0.1 }}>
-                {isEn
-                  ? 'Select a zombie to inspect its 3D model, live skill VFX & spawn rules'
-                  : '点击左侧丧尸切换 3D 实时展示与招牌技能演示，拖动舞台可 360° 旋转'}
-              </Typography>
-            </Box>
-          </Stack>
-
-          <IconButton
-            size="small"
-            onClick={onClose}
-            aria-label={isEn ? 'Close' : '关闭'}
-            sx={{
-              color: '#FFFFFF',
-              bgcolor: 'rgba(15, 23, 42, 0.55)',
-              border: `2px solid ${BRAWL_INK}`,
-              '&:hover': { bgcolor: '#EF4444' },
-            }}
-          >
-            <CloseRoundedIcon fontSize="small" />
-          </IconButton>
-        </Stack>
-
-        {/* Left-Right Master-Detail Split */}
+        {/* Left-Right Master-Detail Split (Headerless full-bleed showcase) */}
         <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row', overflow: 'hidden' }}>
           {/* LEFT COLUMN: 12 Zombies Selector */}
           <Stack
@@ -754,7 +687,7 @@ export function BestiaryModal({
               sx={{
                 position: 'relative',
                 width: '100%',
-                height: { xs: 205, sm: 268 },
+                height: { xs: 218, sm: 282 },
                 flexShrink: 0,
                 borderRadius: 1.8,
                 overflow: 'hidden',
@@ -769,6 +702,27 @@ export function BestiaryModal({
                 ref={canvasRef}
                 style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
               />
+
+              {/* Top-right Floating Close Button */}
+              <IconButton
+                size="small"
+                onClick={onClose}
+                aria-label={isEn ? 'Close' : '关闭'}
+                sx={{
+                  position: 'absolute',
+                  top: 8,
+                  right: 8,
+                  zIndex: 2,
+                  width: 28,
+                  height: 28,
+                  color: '#FFFFFF',
+                  bgcolor: 'rgba(9, 13, 24, 0.82)',
+                  border: `2px solid ${BRAWL_INK}`,
+                  '&:hover': { bgcolor: '#EF4444' },
+                }}
+              >
+                <CloseRoundedIcon sx={{ fontSize: 16 }} />
+              </IconButton>
 
               {/* Top-left Live Name & Skill Pill */}
               <Box

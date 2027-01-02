@@ -191,6 +191,7 @@ type ActiveZombie = {
   sniperTargetZ?: number;
   shamanHealCd?: number;
   isGoblin?: boolean;
+  dead?: boolean;
   rig: ZombieRig3D;
 };
 
@@ -4134,26 +4135,34 @@ export class ZombieGameEngine3D {
   private pushOutOfObstacles(x: number, z: number, r: number): [number, number] {
     let nx = Math.max(-ARENA_HALF + r, Math.min(ARENA_HALF - r, x));
     let nz = Math.max(-ARENA_HALF + r, Math.min(ARENA_HALF - r, z));
-    for (const ob of this.arena.obstacles) {
-      const clampedX = Math.max(ob.x - ob.hx, Math.min(ob.x + ob.hx, nx));
-      const clampedZ = Math.max(ob.z - ob.hz, Math.min(ob.z + ob.hz, nz));
-      const dx = nx - clampedX;
-      const dz = nz - clampedZ;
-      const distSq = dx * dx + dz * dz;
-      if (distSq < r * r) {
-        const dist = Math.sqrt(distSq);
-        if (dist > 0.001) {
-          nx = clampedX + (dx / dist) * r;
-          nz = clampedZ + (dz / dist) * r;
-        } else {
-          const penX = ob.hx + r - Math.abs(nx - ob.x);
-          const penZ = ob.hz + r - Math.abs(nz - ob.z);
-          if (penX < penZ) nx += nx >= ob.x ? penX : -penX;
-          else nz += nz >= ob.z ? penZ : -penZ;
+    for (let pass = 0; pass < 2; pass += 1) {
+      let moved = false;
+      for (const ob of this.arena.obstacles) {
+        const clampedX = Math.max(ob.x - ob.hx, Math.min(ob.x + ob.hx, nx));
+        const clampedZ = Math.max(ob.z - ob.hz, Math.min(ob.z + ob.hz, nz));
+        const dx = nx - clampedX;
+        const dz = nz - clampedZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < r * r) {
+          moved = true;
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.001) {
+            nx = clampedX + (dx / dist) * r;
+            nz = clampedZ + (dz / dist) * r;
+          } else {
+            const penX = ob.hx + r - Math.abs(nx - ob.x);
+            const penZ = ob.hz + r - Math.abs(nz - ob.z);
+            if (penX < penZ) nx += nx >= ob.x ? penX : -penX;
+            else nz += nz >= ob.z ? penZ : -penZ;
+          }
         }
       }
+      if (!moved) break;
     }
-    return [nx, nz];
+    return [
+      Math.max(-ARENA_HALF + r, Math.min(ARENA_HALF - r, nx)),
+      Math.max(-ARENA_HALF + r, Math.min(ARENA_HALF - r, nz)),
+    ];
   }
 
   /** Returns true if a projectile circle (x, z, r) overlaps any solid arena obstacle (buildings, cars, crates, etc.). */
@@ -4550,7 +4559,7 @@ export class ZombieGameEngine3D {
 
   /** Elemental Reaction System: Melt (Fire+Ice), Superconduct (Ice+Lightning), Overload (Fire+Lightning)! */
   private applyElementToZombie(z: ActiveZombie, elem: 'fire' | 'ice' | 'lightning', baseDmg: number) {
-    if (!this.isHostOrSolo() || z.hp <= 0) return;
+    if (!this.isHostOrSolo() || z.dead || z.hp <= 0) return;
     if (elem === 'fire') {
       if (z.slowTimer > 0) {
         // MELT (Fire + Ice): 180% burst damage!
@@ -4718,6 +4727,9 @@ export class ZombieGameEngine3D {
       this.queueClientHit(z, rawDmg, isCrit, kbX, kbZ, heavy);
       return;
     }
+    // Prevent multi-hit / elemental-reaction double-kill on the same zombie in one frame,
+    // which previously double-released its pooled 3D rig and aliased two live zombies onto one mesh!
+    if (z.dead) return;
 
     // Riot Shielder Frontal Damage Reduction (75% block from frontal bullets unless pierced/AoE/beam/behind!)
     let shieldMult = 1;
@@ -4814,6 +4826,7 @@ export class ZombieGameEngine3D {
     }
 
     if (z.hp <= 0) {
+      z.dead = true;
       if (z.isGoblin) {
         // Golden Treasure Goblin burst: rains giant Gold coins + guaranteed Medkit!
         for (let g = 0; g < 6; g += 1) {
@@ -6971,10 +6984,11 @@ export class ZombieGameEngine3D {
     // 7. Zombies Movement (Host simulates AI chasing nearest alive player; Client smoothly interpolates!)
     let anyBossLaserActive = false;
     if (this.isHostOrSolo()) {
-      this.zombies = this.zombies.filter((z) => z.hp > 0);
+      this.zombies = this.zombies.filter((z) => !z.dead && z.hp > 0);
       const aliveTargets = this.getAlivePlayers();
       for (let i = 0; i < this.zombies.length; i += 1) {
         const z = this.zombies[i];
+        if (z.dead || z.hp <= 0) continue;
         z.hitFlash = Math.max(0, z.hitFlash - dt);
         z.hitSquash = Math.max(0, z.hitSquash - dt * 7.5);
         if (z.shockTimer > 0) z.shockTimer = Math.max(0, z.shockTimer - dt);
@@ -7385,7 +7399,8 @@ export class ZombieGameEngine3D {
           }
         } else if (z.kind === 'bomber') {
           // Volatile Bomber: self-detonates if rushing point-blank!
-          if (dist < 1.95) {
+          if (dist < 1.95 && !z.dead) {
+            z.dead = true;
             z.hp = 0;
             this.scene.remove(z.rig.root);
             releaseZombieRig3D(z.rig);
@@ -7407,7 +7422,7 @@ export class ZombieGameEngine3D {
             }
             let beamCount = 0;
             for (const oz of this.zombies) {
-              if (oz.hp <= 0 || oz.id === z.id) continue;
+              if (oz.dead || oz.hp <= 0 || oz.id === z.id) continue;
               if (Math.hypot(oz.x - z.x, oz.z - z.z) <= 7.6) {
                 const heal = Math.round(oz.maxHp * (oz.kind === 'boss' ? 0.04 : 0.2));
                 oz.hp = Math.min(oz.maxHp, oz.hp + heal);
@@ -7487,6 +7502,8 @@ export class ZombieGameEngine3D {
           }
         }
 
+        if (!z.rig.root.visible) z.rig.root.visible = true;
+        if (z.rig.root.parent !== this.scene) this.scene.add(z.rig.root);
         z.rig.root.position.set(z.x, 0, z.z);
         z.rig.root.rotation.y = z.yaw;
         updateZombieRig3D(z.rig, {
@@ -7520,6 +7537,8 @@ export class ZombieGameEngine3D {
         while (dy < -Math.PI) dy += Math.PI * 2;
         z.yaw += dy * Math.min(1, dt * 12);
         z.walkPhase += dt * (z.kind === 'runner' ? 14 : 7.5);
+        if (!z.rig.root.visible) z.rig.root.visible = true;
+        if (z.rig.root.parent !== this.scene) this.scene.add(z.rig.root);
         z.rig.root.position.set(z.x, 0, z.z);
         z.rig.root.rotation.y = z.yaw;
         updateZombieRig3D(z.rig, {
@@ -8049,7 +8068,7 @@ export class ZombieGameEngine3D {
 
     // 3. Zombie Health Bars + Offscreen Boss Edge Indicator
     for (const z of this.zombies) {
-      if (z.hp <= 0) continue;
+      if (z.dead || z.hp <= 0) continue;
       if (z.kind !== 'boss' && z.kind !== 'brute' && z.kind !== 'pyro_juggernaut' && z.hp >= z.maxHp) continue;
       const barY = z.kind === 'boss' ? 4.4 : z.kind === 'brute' || z.kind === 'pyro_juggernaut' ? 2.85 : 2.1;
       const [sx, sy, vis] = project(z.x, barY, z.z);

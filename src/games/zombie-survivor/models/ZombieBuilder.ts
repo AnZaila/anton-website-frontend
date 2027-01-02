@@ -209,19 +209,22 @@ const zombiePool: Record<ZombieKind, ZombieRig3D[]> = {
   pyro_juggernaut: [],
   boss: [],
 };
+const pooledZombieRigs = new WeakSet<ZombieRig3D>();
 
 /** Acquires a pooled 3D zombie rig (or builds one reusing shared geometries & materials). */
 export function acquireZombieRig3D(kind: ZombieKind): ZombieRig3D {
-  const pooled = zombiePool[kind].pop();
-  if (pooled && (kind !== 'boss' || pooled.officialBoss || !isOfficialRobotBossReady())) {
+  while (zombiePool[kind].length > 0) {
+    const pooled = zombiePool[kind].pop()!;
+    pooledZombieRigs.delete(pooled);
+    if (kind === 'boss' && !pooled.officialBoss && isOfficialRobotBossReady()) {
+      continue;
+    }
     pooled.root.visible = true;
     pooled.body.position.set(0, 0, 0);
     pooled.body.rotation.set(0, 0, 0);
     pooled.body.scale.set(1, 1, 1);
-    if (pooled.flashing) {
-      for (const ft of pooled.flashTargets) ft.mesh.material = ft.baseMat;
-      pooled.flashing = false;
-    }
+    for (const ft of pooled.flashTargets) ft.mesh.material = ft.baseMat;
+    pooled.flashing = false;
     if (pooled.telegraphRing) pooled.telegraphRing.visible = false;
     if (pooled.burnAura) pooled.burnAura.visible = false;
     if (pooled.frostAura) pooled.frostAura.visible = false;
@@ -231,18 +234,18 @@ export function acquireZombieRig3D(kind: ZombieKind): ZombieRig3D {
   return buildZombie3D(kind);
 }
 
-/** Returns a dead zombie rig back to the pool for instant zero-allocation reuse! */
+/** Returns a dead zombie rig back to the pool for instant zero-allocation reuse (strictly idempotent). */
 export function releaseZombieRig3D(rig: ZombieRig3D) {
-  if (rig.flashing) {
-    for (const ft of rig.flashTargets) ft.mesh.material = ft.baseMat;
-    rig.flashing = false;
-  }
+  if (pooledZombieRigs.has(rig)) return;
+  for (const ft of rig.flashTargets) ft.mesh.material = ft.baseMat;
+  rig.flashing = false;
   if (rig.telegraphRing) rig.telegraphRing.visible = false;
   if (rig.burnAura) rig.burnAura.visible = false;
   if (rig.frostAura) rig.frostAura.visible = false;
   if (rig.brittleRing) rig.brittleRing.visible = false;
   rig.root.visible = false;
   if (zombiePool[rig.kind].length < 90) {
+    pooledZombieRigs.add(rig);
     zombiePool[rig.kind].push(rig);
   }
 }
