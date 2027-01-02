@@ -36,6 +36,9 @@ export type ZombieRig3D = {
   burnAura?: THREE.Mesh;
   frostAura?: THREE.Mesh;
   brittleRing?: THREE.Mesh;
+  affixRing?: THREE.Mesh;
+  bossLeftPart?: THREE.Object3D;
+  bossRightPart?: THREE.Object3D;
   officialBoss?: OfficialRobotBossClone;
 };
 
@@ -229,6 +232,9 @@ export function acquireZombieRig3D(kind: ZombieKind): ZombieRig3D {
     if (pooled.burnAura) pooled.burnAura.visible = false;
     if (pooled.frostAura) pooled.frostAura.visible = false;
     if (pooled.brittleRing) pooled.brittleRing.visible = false;
+    if (pooled.affixRing) pooled.affixRing.visible = false;
+    if (pooled.bossLeftPart) pooled.bossLeftPart.visible = true;
+    if (pooled.bossRightPart) pooled.bossRightPart.visible = true;
     return pooled;
   }
   return buildZombie3D(kind);
@@ -243,6 +249,7 @@ export function releaseZombieRig3D(rig: ZombieRig3D) {
   if (rig.burnAura) rig.burnAura.visible = false;
   if (rig.frostAura) rig.frostAura.visible = false;
   if (rig.brittleRing) rig.brittleRing.visible = false;
+  if (rig.affixRing) rig.affixRing.visible = false;
   rig.root.visible = false;
   if (zombiePool[rig.kind].length < 90) {
     pooledZombieRigs.add(rig);
@@ -426,6 +433,22 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
   brittleRing.position.set(0, 0.08, 0);
   brittleRing.visible = false;
   root.add(brittleRing);
+
+  const affixRing = new THREE.Mesh(
+    geoBrittleRing,
+    new THREE.MeshBasicMaterial({
+      color: '#FACC15',
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  affixRing.rotation.x = -Math.PI / 2;
+  affixRing.scale.setScalar(1.32);
+  affixRing.position.set(0, 0.07, 0);
+  affixRing.visible = false;
+  root.add(affixRing);
 
   if (kind === 'shielder') {
     if (!sharedRiotShieldMat) {
@@ -743,6 +766,9 @@ export function buildZombie3D(kind: ZombieKind): ZombieRig3D {
     burnAura,
     frostAura,
     brittleRing,
+    affixRing,
+    bossLeftPart: kind === 'boss' ? leftArm : undefined,
+    bossRightPart: kind === 'boss' ? rightArm : undefined,
   };
 }
 
@@ -899,5 +925,131 @@ export function applyGoldenGoblinStyle(rig: ZombieRig3D, active: boolean) {
   }
   for (const ft of rig.flashTargets) {
     ft.mesh.material = active ? sharedGoldenGoblinMat : ft.baseMat;
+  }
+}
+
+/**
+ * High-performance InstancedMesh batch renderer for 250+ simultaneous walker/runner hordes
+ * (only 4 WebGL draw calls total: torso, head, legs, contact shadow!).
+ */
+export class ZombieHordeInstancer {
+  private readonly maxCount: number;
+  public readonly group = new THREE.Group();
+  private readonly torsoMesh: THREE.InstancedMesh;
+  private readonly headMesh: THREE.InstancedMesh;
+  private readonly legMesh: THREE.InstancedMesh;
+  private readonly shadowMesh: THREE.InstancedMesh;
+  private readonly dummy = new THREE.Object3D();
+  private readonly tmpCol = new THREE.Color();
+
+  constructor(maxCount = 260) {
+    this.maxCount = maxCount;
+    const baseMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.72, metalness: 0.08 });
+    const headMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.65, metalness: 0.05 });
+    const legMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.82 });
+
+    this.torsoMesh = new THREE.InstancedMesh(geoBoxTorso, baseMat, maxCount);
+    this.headMesh = new THREE.InstancedMesh(geoBoxHead, headMat, maxCount);
+    this.legMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.48, 0.44, 0.24), legMat, maxCount);
+    this.shadowMesh = new THREE.InstancedMesh(geoShadow, getShadowMat(), maxCount);
+
+    for (const m of [this.torsoMesh, this.headMesh, this.legMesh, this.shadowMesh]) {
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.frustumCulled = false;
+      m.count = 0;
+      this.group.add(m);
+    }
+    this.torsoMesh.castShadow = true;
+    this.headMesh.castShadow = true;
+  }
+
+  public sync(
+    items: Array<{
+      x: number;
+      z: number;
+      yaw: number;
+      kind: 'walker' | 'runner';
+      walkPhase: number;
+      hitFlash: number;
+      hitSquash: number;
+      burning: boolean;
+      chilled: boolean;
+    }>,
+  ) {
+    const n = Math.min(this.maxCount, items.length);
+    for (let i = 0; i < n; i += 1) {
+      const it = items[i];
+      const sc = it.kind === 'runner' ? 0.88 : 0.96;
+      const bob = Math.abs(Math.sin(it.walkPhase)) * 0.09;
+      const sq = Math.max(0, Math.min(1, it.hitSquash));
+
+      // Torso
+      this.dummy.position.set(it.x, (0.82 + bob) * sc, it.z);
+      this.dummy.rotation.set(-sq * 0.3, it.yaw, Math.sin(it.walkPhase) * 0.07);
+      this.dummy.scale.set(sc * (1 + sq * 0.16), sc * (1 - sq * 0.14), sc * (1 + sq * 0.16));
+      this.dummy.updateMatrix();
+      this.torsoMesh.setMatrixAt(i, this.dummy.matrix);
+      this.tmpCol.set(
+        it.hitFlash > 0
+          ? '#FFE4E6'
+          : it.burning
+            ? '#FB923C'
+            : it.chilled
+              ? '#7DD3FC'
+              : it.kind === 'runner'
+                ? '#991B1B'
+                : '#3F6212',
+      );
+      this.torsoMesh.setColorAt(i, this.tmpCol);
+
+      // Head
+      this.dummy.position.set(it.x, (1.42 + bob) * sc, it.z);
+      this.dummy.rotation.set(0, it.yaw, Math.sin(it.walkPhase) * 0.06);
+      this.dummy.scale.setScalar(sc);
+      this.dummy.updateMatrix();
+      this.headMesh.setMatrixAt(i, this.dummy.matrix);
+      this.tmpCol.set(
+        it.hitFlash > 0
+          ? '#FFFFFF'
+          : it.chilled
+            ? '#BAE6FD'
+            : it.kind === 'runner'
+              ? '#8BC34A'
+              : '#7CB342',
+      );
+      this.headMesh.setColorAt(i, this.tmpCol);
+
+      // Legs
+      this.dummy.position.set(it.x, 0.24 * sc, it.z);
+      this.dummy.rotation.set(Math.sin(it.walkPhase) * 0.32, it.yaw, 0);
+      this.dummy.scale.setScalar(sc);
+      this.dummy.updateMatrix();
+      this.legMesh.setMatrixAt(i, this.dummy.matrix);
+
+      // Shadow
+      this.dummy.position.set(it.x, 0.028, it.z);
+      this.dummy.rotation.set(-Math.PI / 2, 0, 0);
+      this.dummy.scale.setScalar(sc);
+      this.dummy.updateMatrix();
+      this.shadowMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+
+    this.torsoMesh.count = n;
+    this.headMesh.count = n;
+    this.legMesh.count = n;
+    this.shadowMesh.count = n;
+    this.torsoMesh.instanceMatrix.needsUpdate = true;
+    this.headMesh.instanceMatrix.needsUpdate = true;
+    this.legMesh.instanceMatrix.needsUpdate = true;
+    this.shadowMesh.instanceMatrix.needsUpdate = true;
+    if (this.torsoMesh.instanceColor) this.torsoMesh.instanceColor.needsUpdate = true;
+    if (this.headMesh.instanceColor) this.headMesh.instanceColor.needsUpdate = true;
+  }
+
+  public dispose() {
+    this.legMesh.geometry.dispose();
+    (this.torsoMesh.material as THREE.Material).dispose();
+    (this.headMesh.material as THREE.Material).dispose();
+    (this.legMesh.material as THREE.Material).dispose();
   }
 }

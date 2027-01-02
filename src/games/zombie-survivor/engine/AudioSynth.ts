@@ -1434,3 +1434,132 @@ export function playElementalReaction(kind: 'melt' | 'superconduct' | 'overload'
     sub.stop(now + 0.28);
   }
 }
+
+/** Crisp metallic slide-rack clack when hot-swapping Primary <-> Secondary weapon! */
+export function playWeaponSwapSound() {
+  if (throttled('swap', 120)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [440, 740].forEach((f, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    const t0 = now + idx * 0.045;
+    osc.frequency.setValueAtTime(f, t0);
+    osc.frequency.exponentialRampToValueAtTime(f * 1.35, t0 + 0.055);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.14, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.065);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.07);
+  });
+}
+
+/** Subway train twin-tone warning horn! */
+export function playTrainHorn() {
+  if (throttled('train-horn', 1200)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [277.18, 349.23].forEach((f) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(f, now);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(900, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.14, now + 0.08);
+    g.gain.setValueAtTime(0.14, now + 0.45);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    osc.connect(lp).connect(g).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.75);
+  });
+}
+
+/** High-voltage electric grid activation buzz! */
+export function playElectricGridSound() {
+  if (throttled('egrid', 250)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(120, now);
+  osc.frequency.linearRampToValueAtTime(240, now + 0.25);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1200, now);
+  bp.Q.value = 1.8;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.2, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+  osc.connect(bp).connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.36);
+}
+
+/** Distant rolling thunderstorm lightning crack! */
+export function playThunderCrack() {
+  if (throttled('thunder', 1500)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoiseBuffer(ctx);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(1400, now);
+  lp.frequency.exponentialRampToValueAtTime(90, now + 0.9);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.26, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+  noise.connect(lp).connect(g).connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + 0.98);
+}
+
+/** Heavy metallic armor crunch when breaking a Boss weapon part! */
+export function playPartBreakSound() {
+  if (throttled('part-break', 250)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  [523.25, 392, 261.63, 783.99].forEach((f, idx) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    const t0 = now + idx * 0.04;
+    osc.frequency.setValueAtTime(f, t0);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.14, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+    osc.connect(g).connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.24);
+  });
+}
+
+/** Power-grid shutdown droop when Blackout Night event triggers! */
+export function playBlackoutPowerDown() {
+  if (throttled('blackout', 1000)) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(320, now);
+  osc.frequency.exponentialRampToValueAtTime(42, now + 0.65);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(700, now);
+  lp.frequency.exponentialRampToValueAtTime(110, now + 0.65);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.22, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+  osc.connect(lp).connect(g).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.72);
+}

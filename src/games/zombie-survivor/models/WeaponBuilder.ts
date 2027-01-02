@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { WEAPON_MAP, type WeaponId } from '../data/config';
+import { WEAPON_MAP, WEAPON_SKIN_MAP, type WeaponId, type WeaponSkinId } from '../data/config';
 import {
   getGlowTexture,
   getGunMetalTexture,
@@ -38,27 +38,50 @@ function makeMat(
 /**
  * Builds detailed multi-part textured 3D firearms oriented along +Z (forward).
  */
-export function buildWeapon3D(weaponId: WeaponId, masterwork = false): Weapon3DModel {
+export function buildWeapon3D(
+  weaponId: WeaponId,
+  masterwork = false,
+  skin: WeaponSkinId = 'default',
+): Weapon3DModel {
   const spec = WEAPON_MAP[weaponId];
+  const skinSpec = skin !== 'default' ? WEAPON_SKIN_MAP[skin] : null;
   const group = new THREE.Group();
 
   const gunMetalTex = getGunMetalTexture();
-  const darkMetal = makeMat(masterwork ? '#292214' : '#1E293B', { metal: 0.85, rough: 0.25 });
-  const brushedSteel = masterwork
-    ? makeMat('#F5C451', { metal: 0.94, rough: 0.18, emissive: '#D97706', emissiveIntensity: 0.28 })
-    : makeMat('#FFFFFF', { map: gunMetalTex, metal: 0.85, rough: 0.3 });
-  const brightSteel = makeMat(masterwork ? '#FDE68A' : '#94A3B8', { metal: 0.94, rough: 0.18 });
-  const bodyMat = makeMat(masterwork ? '#D97706' : spec.bodyColor, {
-    metal: masterwork ? 0.9 : 0.62,
-    rough: masterwork ? 0.22 : 0.36,
-    ...(masterwork ? { emissive: '#F59E0B', emissiveIntensity: 0.22 } : {}),
-  });
-  const accentGlow = makeMat(masterwork ? '#FEF08A' : spec.accentColor, {
-    metal: 0.2,
-    rough: 0.22,
-    emissive: masterwork ? '#FACC15' : spec.accentColor,
-    emissiveIntensity: masterwork ? 2.2 : 1.8,
-  });
+  const darkMetal = makeMat(
+    skinSpec ? skinSpec.bodyHex : masterwork ? '#292214' : '#1E293B',
+    { metal: 0.85, rough: 0.25 },
+  );
+  const brushedSteel = skinSpec
+    ? makeMat(skinSpec.metalHex, { metal: 0.9, rough: 0.2, emissive: skinSpec.emissive, emissiveIntensity: 0.36 })
+    : masterwork
+      ? makeMat('#F5C451', { metal: 0.94, rough: 0.18, emissive: '#D97706', emissiveIntensity: 0.28 })
+      : makeMat('#FFFFFF', { map: gunMetalTex, metal: 0.85, rough: 0.3 });
+  const brightSteel = makeMat(
+    skinSpec ? skinSpec.metalHex : masterwork ? '#FDE68A' : '#94A3B8',
+    { metal: 0.94, rough: 0.18 },
+  );
+  const bodyMat = makeMat(
+    skinSpec ? skinSpec.bodyHex : masterwork ? '#D97706' : spec.bodyColor,
+    {
+      metal: skinSpec || masterwork ? 0.88 : 0.62,
+      rough: skinSpec || masterwork ? 0.22 : 0.36,
+      ...(skinSpec
+        ? { emissive: skinSpec.emissive, emissiveIntensity: 0.32 }
+        : masterwork
+          ? { emissive: '#F59E0B', emissiveIntensity: 0.22 }
+          : {}),
+    },
+  );
+  const accentGlow = makeMat(
+    skinSpec ? skinSpec.color : masterwork ? '#FEF08A' : spec.accentColor,
+    {
+      metal: 0.2,
+      rough: 0.22,
+      emissive: skinSpec ? skinSpec.emissive : masterwork ? '#FACC15' : spec.accentColor,
+      emissiveIntensity: skinSpec ? 2.4 : masterwork ? 2.2 : 1.8,
+    },
+  );
 
   let spinner: THREE.Object3D | undefined;
   let muzzleZ = 1.1;

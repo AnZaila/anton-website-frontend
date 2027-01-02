@@ -49,27 +49,34 @@ import {
   CHIP_RARITY_META,
   CHIP_STAT_META,
   COOP_PINS,
+  DEFAULT_KEYBINDS,
   DIFFICULTIES,
   DIFFICULTY_MAP,
   IN_RUN_RELIC_MAP,
+  MAP_SPECS,
   MAX_WEAPON_LEVEL,
   META_UPGRADES,
   OUTFIT_MAP,
   PRE_RUN_SUPPLIES,
   PRE_RUN_SUPPLY_MAP,
   RUN_SKILL_MAP,
+  SEASON_PASS_REWARDS,
   STAR_POWER_MAP,
+  SYNERGY_MAP,
   TOTAL_STAGE_FLOORS,
   WEAPONS,
   WEAPON_MAP,
+  WEAPON_SKIN_MAP,
   ZOMBIE_CODEX,
   computeContractGoldMult,
   computeEquippedChipBonuses,
+  formatKeybindLabel,
   formatStageCode,
   generateDailyBounties,
   getBestiaryMasteryInfo,
   getBlackMarketItemCost,
   getMetaUpgradeCost,
+  getSeasonLevelFromXp,
   getSkillEvolutionHint,
   getSkillShortSummary,
   getTodayDailyChallenge,
@@ -78,12 +85,14 @@ import {
   loadZombieCheckpoint,
   loadZombieDifficulty,
   loadZombieGameMode,
+  loadZombieMap,
   loadZombieSettings,
   presetToSettings,
   rollRandomChip,
   saveZombieCheckpoint,
   saveZombieDifficulty,
   saveZombieGameMode,
+  saveZombieMap,
   saveZombieSettings,
   stageIndexToCoord,
   triggerHaptic,
@@ -96,6 +105,7 @@ import {
   type GameModeId,
   type LightingMood,
   type LoadoutPreset,
+  type MapId,
   type MetaUpgradeId,
   type OutfitId,
   type PreRunSupplyId,
@@ -107,8 +117,12 @@ import {
   type TacticalChip,
   type VfxDensity,
   type WeaponId,
+  type WeaponSkinId,
+  type ZombieBuildSnapshot,
   type ZombieGraphicsSettings,
+  type ZombieKeybinds,
   type ZombieRunCheckpoint,
+  type ZombieRunHistoryItem,
 } from './data/config';
 import {
   BRAWL_CYAN,
@@ -135,6 +149,7 @@ import {
 } from './data/changelog';
 import { ArmoryModal } from './components/ArmoryModal';
 import { BestiaryModal } from './components/BestiaryModal';
+import { CareerModal } from './components/CareerModal';
 import { ChangelogModal } from './components/ChangelogModal';
 import { DailyBountiesList, EvolutionRecipesList } from './components/CodexAndBountiesPanel';
 import { DebriefDpsPanel } from './components/DebriefDpsPanel';
@@ -188,8 +203,13 @@ function readAura(raw: unknown): AuraId {
 }
 
 function readMode(raw: unknown): GameModeId {
-  if (raw === 'stage' || raw === 'boss_rush' || raw === 'daily' || raw === 'training') return raw;
+  if (raw === 'stage' || raw === 'boss_rush' || raw === 'daily' || raw === 'training' || raw === 'defense') return raw;
   return 'endless';
+}
+
+function readMap(raw: unknown): MapId {
+  if (raw === 'subway' || raw === 'harbor') return raw;
+  return 'city';
 }
 
 function readContracts(raw: unknown): ContractId[] {
@@ -222,6 +242,8 @@ const INITIAL_HUD: HudSnapshot = {
   goldEarned: 0,
   bossHp: 0,
   bossMaxHp: 0,
+  bossLeftPartPct: 0,
+  bossRightPartPct: 0,
   bossName: '',
   bossEnraged: false,
   bossSkillCallout: '',
@@ -234,6 +256,18 @@ const INITIAL_HUD: HudSnapshot = {
   trainingGodMode: false,
   inRunRelics: [],
   synergyBuffTimer: 0,
+  activeWeapon: 'rifle',
+  secondaryWeapon: null,
+  swapBuffTimer: 0,
+  activeSynergies: [],
+  mapId: 'city',
+  weatherKind: 'clear',
+  blackoutTimer: 0,
+  bombEventTimer: 0,
+  bombEventProgress: 0,
+  defenseTowerHp: 1000,
+  defenseTowerMaxHp: 1000,
+  defenseRemainingSec: 0,
   dashCd: 0,
   dashMaxCd: 3.2,
   outfit: 'agent',
@@ -301,11 +335,14 @@ export default function ZombieSurvivorGame() {
   const [activePanel, setActivePanel] = useState<LobbyPanel>(null);
   const [difficulty, setDifficulty] = useState<DifficultyId>(() => loadZombieDifficulty());
   const [gameMode, setGameMode] = useState<GameModeId>(() => loadZombieGameMode());
+  const [mapId, setMapId] = useState<MapId>(() => loadZombieMap());
   const [selectedSupplies, setSelectedSupplies] = useState<PreRunSupplyId[]>([]);
   const [selectedContracts, setSelectedContracts] = useState<ContractId[]>([]);
   const [prepSubTab, setPrepSubTab] = useState<'supplies' | 'contracts' | 'evolutions'>('supplies');
   const [missionsSubTab, setMissionsSubTab] = useState<'bounties' | 'achievements'>('bounties');
   const [bestiaryOpen, setBestiaryOpen] = useState(false);
+  const [careerOpen, setCareerOpen] = useState(false);
+  const [rebindingKey, setRebindingKey] = useState<null | keyof ZombieKeybinds>(null);
   const [blackMarketOpen, setBlackMarketOpen] = useState(false);
   const [summaryAnimPct, setSummaryAnimPct] = useState(1);
   const [chipBanner, setChipBanner] = useState<string | null>(null);
@@ -467,6 +504,7 @@ export default function ZombieSurvivorGame() {
   const settingsRef = useRef<ZombieGraphicsSettings>(settings);
   const difficultyRef = useRef<DifficultyId>(difficulty);
   const gameModeRef = useRef<GameModeId>(gameMode);
+  const mapIdRef = useRef<MapId>(mapId);
   const selectedSuppliesRef = useRef<PreRunSupplyId[]>(selectedSupplies);
   const selectedContractsRef = useRef<ContractId[]>(selectedContracts);
   const effectiveNameRef = useRef(effectiveName);
@@ -496,6 +534,7 @@ export default function ZombieSurvivorGame() {
   settingsRef.current = settings;
   difficultyRef.current = difficulty;
   gameModeRef.current = gameMode;
+  mapIdRef.current = mapId;
   selectedSuppliesRef.current = selectedSupplies;
   selectedContractsRef.current = selectedContracts;
   effectiveNameRef.current = effectiveName;
@@ -649,14 +688,61 @@ export default function ZombieSurvivorGame() {
                   ? payload.victory
                     ? '每日通关'
                     : '每日挑战'
-                  : '';
+                  : payload.gameMode === 'defense'
+                    ? payload.victory
+                      ? '守卫通关'
+                      : '据点守卫'
+                    : '';
           const tag = `${diffSpec.nameZh}${modeTag}${payload.isCoop ? '联机' : ''}`;
+          const latestBeforeRecord = useArcadeStore.getState().zombieProgress;
+          const seasonXpGain = isTraining
+            ? 0
+            : Math.round(45 + payload.kills * 1.4 + payload.elapsedSec * 0.6 + (payload.victory ? 180 : 0));
+          const equippedChipsSnap = latestBeforeRecord.chips
+            .filter((c) => latestBeforeRecord.equippedChipIds.includes(c.id))
+            .slice(0, 3)
+            .map((c) => ({ rarity: c.rarity, stat: c.stat, value: c.value, ...(c.perk ? { perk: c.perk } : {}) }));
+          const buildSnapshot: ZombieBuildSnapshot = {
+            weapon: latestBeforeRecord.selectedWeapon,
+            ...(latestBeforeRecord.secondaryWeapon ? { secondaryWeapon: latestBeforeRecord.secondaryWeapon } : {}),
+            outfit: latestBeforeRecord.selectedOutfit,
+            aura: latestBeforeRecord.selectedAura,
+            ...(latestBeforeRecord.selectedStarPowers?.[latestBeforeRecord.selectedOutfit]
+              ? { starPower: latestBeforeRecord.selectedStarPowers[latestBeforeRecord.selectedOutfit] }
+              : {}),
+            skills: payload.finalSkills ?? {},
+            chips: equippedChipsSnap,
+            mode: payload.gameMode,
+            difficulty: payload.difficulty,
+            timeSec: Math.round(payload.elapsedSec),
+            kills: payload.kills,
+            wave: payload.wave,
+          };
+          const historyEntry: ZombieRunHistoryItem = {
+            at: new Date().toISOString(),
+            mode: payload.gameMode,
+            difficulty: payload.difficulty,
+            mapId: payload.mapId ?? mapIdRef.current,
+            weapon: latestBeforeRecord.selectedWeapon,
+            outfit: latestBeforeRecord.selectedOutfit,
+            timeSec: Math.round(payload.elapsedSec),
+            kills: payload.kills,
+            wave: payload.wave,
+            gold: totalGold,
+            victory: payload.victory,
+            ...(payload.peakDps ? { peakDps: payload.peakDps } : {}),
+          };
           const isNewBest =
             !isTraining && !runLoggedRef.current
               ? recordZombieRunRef.current(payload.elapsedSec, payload.kills, payload.wave, totalGold, tag, {
                   bestiaryKills: payload.bestiaryKills,
                   bossRushClearSec: payload.bossRushClearSec,
                   dailyChallenge: payload.dailyChallenge,
+                  weaponKills: payload.weaponKills,
+                  seasonXpGain,
+                  buildSnapshot,
+                  historyEntry,
+                  defenseCleared: payload.gameMode === 'defense' && payload.victory,
                 })
               : false;
           if (!isTraining && !runLoggedRef.current) {
@@ -719,6 +805,9 @@ export default function ZombieSurvivorGame() {
       },
     );
     engineRef.current = engine;
+    if (mapIdRef.current !== 'city') {
+      engine.setMapId(mapIdRef.current);
+    }
 
     const obs = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -742,11 +831,13 @@ export default function ZombieSurvivorGame() {
       difficulty: DifficultyId;
       coop?: CoopConfig | null;
       gameMode?: GameModeId;
+      mapId?: MapId;
       contracts?: ContractId[];
     }) => {
       const engine = engineRef.current;
       if (!engine) return;
       const runMode = opts.checkpoint?.gameMode ?? opts.gameMode ?? gameModeRef.current;
+      const runMapId = opts.mapId ?? mapIdRef.current;
       const runContracts = opts.checkpoint?.contracts ?? opts.contracts ?? selectedContractsRef.current;
 
       // Deduct affordable pre-run supplies once when starting a fresh run
@@ -780,6 +871,7 @@ export default function ZombieSurvivorGame() {
       engine.setMeta(latestProg);
       engine.startRun(opts.checkpoint ?? null, opts.difficulty, opts.coop ?? null, {
         gameMode: runMode,
+        mapId: runMapId,
         supplies: appliedSupplies,
         contracts: runContracts,
       });
@@ -808,6 +900,11 @@ export default function ZombieSurvivorGame() {
           setRoom(nextRoom);
           setDifficulty(readDiff(msg.meta.difficulty));
           setGameMode(readMode(msg.meta.gameMode));
+          if (msg.meta.mapId) {
+            const m = readMap(msg.meta.mapId);
+            setMapId(m);
+            engineRef.current?.setMapId(m);
+          }
           if (Array.isArray(msg.meta.contracts)) setSelectedContracts(readContracts(msg.meta.contracts));
           setSearchParams({ room: msg.code }, { replace: true });
           return;
@@ -830,6 +927,11 @@ export default function ZombieSurvivorGame() {
           });
           setDifficulty(readDiff(msg.meta.difficulty));
           setGameMode(readMode(msg.meta.gameMode));
+          if (msg.meta.mapId) {
+            const m = readMap(msg.meta.mapId);
+            setMapId(m);
+            if (phaseRef.current === 'hangar') engineRef.current?.setMapId(m);
+          }
           if (Array.isArray(msg.meta.contracts)) setSelectedContracts(readContracts(msg.meta.contracts));
           return;
         }
@@ -854,6 +956,7 @@ export default function ZombieSurvivorGame() {
             t?: string;
             difficulty?: DifficultyId;
             gameMode?: GameModeId;
+            mapId?: MapId;
             contracts?: ContractId[];
           } | null;
           if (p && p.t === 'coop_start') {
@@ -861,9 +964,11 @@ export default function ZombieSurvivorGame() {
             if (!cur) return;
             const runDiff = readDiff(p.difficulty ?? cur.meta.difficulty);
             const runMode = readMode(p.gameMode ?? cur.meta.gameMode);
+            const runMap = readMap(p.mapId ?? cur.meta.mapId);
             const runContracts = readContracts(p.contracts ?? cur.meta.contracts);
             setDifficulty(runDiff);
             setGameMode(runMode);
+            setMapId(runMap);
             setSelectedContracts(runContracts);
             const coopPeers: CoopLobbyPeer[] = cur.players.map((pl) => ({
               id: pl.id,
@@ -878,6 +983,7 @@ export default function ZombieSurvivorGame() {
             launchCombat({
               difficulty: runDiff,
               gameMode: runMode,
+              mapId: runMap,
               contracts: runContracts,
               coop: {
                 selfId: cur.selfId,
@@ -942,7 +1048,7 @@ export default function ZombieSurvivorGame() {
         type: 'create',
         game: 'zombie-survivor',
         name: effectiveName,
-        meta: { difficulty, gameMode, contracts: selectedContracts },
+        meta: { difficulty, gameMode, mapId, contracts: selectedContracts },
         playerMeta: {
           outfit: progress.selectedOutfit,
           weapon: progress.selectedWeapon,
@@ -1008,7 +1114,7 @@ export default function ZombieSurvivorGame() {
     if (!room || room.hostId !== room.selfId) return;
     roomClientRef.current?.sendFast({
       type: 'broadcast',
-      payload: { t: 'coop_start', difficulty, gameMode, contracts: selectedContracts },
+      payload: { t: 'coop_start', difficulty, gameMode, mapId, contracts: selectedContracts },
     });
   };
 
@@ -1029,7 +1135,7 @@ export default function ZombieSurvivorGame() {
     setDifficulty(next);
     saveZombieDifficulty(next);
     if (room && room.hostId === room.selfId) {
-      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty: next, gameMode, contracts: selectedContracts } });
+      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty: next, gameMode, mapId, contracts: selectedContracts } });
     }
     playArcadeSound('click');
   };
@@ -1039,9 +1145,20 @@ export default function ZombieSurvivorGame() {
     setGameMode(next);
     saveZombieGameMode(next);
     if (room && room.hostId === room.selfId) {
-      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty, gameMode: next, contracts: selectedContracts } });
+      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty, gameMode: next, mapId, contracts: selectedContracts } });
     }
     playArcadeSound('click');
+  };
+
+  const handleSelectMap = (next: MapId) => {
+    if (room && room.hostId !== room.selfId) return;
+    setMapId(next);
+    saveZombieMap(next);
+    engineRef.current?.setMapId(next);
+    if (room && room.hostId === room.selfId) {
+      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty, gameMode, mapId: next, contracts: selectedContracts } });
+    }
+    playBrawlUiPop(1.12);
   };
 
   const handleToggleContract = (id: ContractId) => {
@@ -1051,7 +1168,7 @@ export default function ZombieSurvivorGame() {
       : [...selectedContracts, id];
     setSelectedContracts(next);
     if (room && room.hostId === room.selfId) {
-      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty, gameMode, contracts: next } });
+      roomClientRef.current?.sendFast({ type: 'update_room', meta: { difficulty, gameMode, mapId, contracts: next } });
     }
     playArcadeSound('click');
   };
@@ -1183,11 +1300,24 @@ export default function ZombieSurvivorGame() {
     [setSearchParams],
   );
 
-  // Keyboard controls
+  // Keyboard controls (including custom PC keybinds & keybind capture)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (rebindingKey && settingsOpen) {
+        e.preventDefault();
+        if (e.code !== 'Escape') {
+          const next = {
+            ...settingsRef.current,
+            keybinds: { ...settingsRef.current.keybinds, [rebindingKey]: e.code },
+          };
+          updateSettings(next);
+        }
+        setRebindingKey(null);
+        return;
+      }
       const k = e.key.toLowerCase();
+      const kb = settingsRef.current.keybinds ?? DEFAULT_KEYBINDS;
       if (phaseRef.current === 'playing' && hudRef.current.isCoop && hudRef.current.downed && !settingsOpen) {
         if (k === 'q' || k === 'arrowleft') {
           e.preventDefault();
@@ -1203,14 +1333,25 @@ export default function ZombieSurvivorGame() {
         }
       }
       if (phaseRef.current === 'playing' && !settingsOpen && !hudRef.current.downed) {
-        if (k === ' ' || k === 'shift') {
+        if (e.code === kb.dash || (kb.dash === 'Space' && (k === ' ' || k === 'shift'))) {
           e.preventDefault();
           engineRef.current?.triggerDash();
           return;
         }
-        if (k === 'f' || k === 'r') {
+        if (e.code === kb.ult || (kb.ult === 'KeyF' && (k === 'f' || k === 'r'))) {
           e.preventDefault();
           engineRef.current?.triggerUltimate();
+          return;
+        }
+        if (e.code === kb.swap) {
+          e.preventDefault();
+          engineRef.current?.swapWeapon();
+          return;
+        }
+        if (e.code === kb.shop) {
+          e.preventDefault();
+          setBlackMarketOpen((v) => !v);
+          playBrawlUiPop(1.1);
           return;
         }
       }
@@ -1256,7 +1397,26 @@ export default function ZombieSurvivorGame() {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [activePanel, chooseSkill, closeSettings, levelChoices, pseudoFullscreen, saveAndPause, settingsOpen]);
+  }, [activePanel, chooseSkill, closeSettings, levelChoices, pseudoFullscreen, rebindingKey, saveAndPause, settingsOpen, updateSettings]);
+
+  // Mouse-wheel quick dual-weapon hot-swap in combat
+  useEffect(() => {
+    const wrap = stageWrapRef.current;
+    if (!wrap) return;
+    let lastWheel = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (phaseRef.current !== 'playing' || settingsOpen || hudRef.current.downed) return;
+      if (!hudRef.current.secondaryWeapon) return;
+      const now = performance.now();
+      if (now - lastWheel < 260) return;
+      lastWheel = now;
+      if (Math.abs(e.deltaY) >= 8) {
+        engineRef.current?.swapWeapon();
+      }
+    };
+    wrap.addEventListener('wheel', onWheel, { passive: true });
+    return () => wrap.removeEventListener('wheel', onWheel);
+  }, [settingsOpen]);
 
   useEffect(() => {
     type WebkitDoc = Document & { webkitFullscreenElement?: Element | null };
@@ -1891,6 +2051,147 @@ export default function ZombieSurvivorGame() {
     );
   };
 
+  const handleSetSecondaryWeapon = (id: WeaponId) => {
+    if (!progress.unlockedWeapons.includes(id) || id === progress.selectedWeapon) return;
+    const nextSec = progress.secondaryWeapon === id ? undefined : id;
+    saveZombieProgress({
+      ...progress,
+      ...(nextSec ? { secondaryWeapon: nextSec } : { secondaryWeapon: undefined }),
+    });
+    playBrawlUiPop(1.2);
+    triggerCelebration(
+      nextSec
+        ? isEn
+          ? `2ND WEAPON: ${WEAPON_MAP[id].nameEn}!`
+          : `已装备副武器 · ${WEAPON_MAP[id].nameZh}！`
+        : isEn
+          ? 'Secondary Slot Cleared'
+          : '已卸下副武器',
+      nextSec ? (isEn ? 'Press Q or Scroll Wheel in combat to hot-swap!' : '局内按 Q 或滚轮即可极速热切换枪！') : undefined,
+      '#C084FC',
+      false,
+    );
+  };
+
+  const handleSelectWeaponSkin = (weaponId: WeaponId, skinId: WeaponSkinId) => {
+    const owned = new Set(progress.unlockedWeaponSkins ?? ['default']);
+    owned.add('default');
+    if (owned.has(skinId)) {
+      saveZombieProgress({
+        ...progress,
+        selectedWeaponSkins: { ...(progress.selectedWeaponSkins ?? {}), [weaponId]: skinId },
+      });
+      playBrawlUiPop(1.18);
+      return;
+    }
+    const sk = WEAPON_SKIN_MAP[skinId];
+    if (!sk || progress.gold < sk.cost) return;
+    saveZombieProgress({
+      ...progress,
+      gold: progress.gold - sk.cost,
+      unlockedWeaponSkins: [...owned, skinId],
+      selectedWeaponSkins: { ...(progress.selectedWeaponSkins ?? {}), [weaponId]: skinId },
+    });
+    flashGoldDelta(-sk.cost);
+    playUpgradeFanfare(true);
+    triggerCelebration(
+      isEn ? `SKIN UNLOCKED: ${sk.nameEn}!` : `武器涂装解锁 · ${sk.nameZh}！`,
+      undefined,
+      sk.color,
+      true,
+    );
+  };
+
+  const handleClaimPassLevel = (level: number) => {
+    const season = getSeasonLevelFromXp(progress.seasonXp ?? 0);
+    const claimed = progress.claimedPassLevels ?? [];
+    if (level > season.level || claimed.includes(level)) return;
+    const reward = SEASON_PASS_REWARDS.find((r) => r.level === level);
+    if (!reward) return;
+
+    const nextClaimed = [...claimed, level].sort((a, b) => a - b);
+    if (reward.kind === 'gold' && reward.gold) {
+      saveZombieProgress({
+        ...progress,
+        gold: progress.gold + reward.gold,
+        claimedPassLevels: nextClaimed,
+        stats: { ...progress.stats, totalGoldEarned: progress.stats.totalGoldEarned + reward.gold },
+      });
+      flashGoldDelta(reward.gold);
+      playUpgradeFanfare(false);
+      triggerCelebration(isEn ? `PASS LV.${level} +${reward.gold}G!` : `通行证 Lv.${level} 领取 +${reward.gold}G！`, undefined, BRAWL_YELLOW, false);
+    } else if (reward.kind === 'skin' && reward.skinId) {
+      const owned = new Set(progress.unlockedWeaponSkins ?? ['default']);
+      owned.add(reward.skinId);
+      saveZombieProgress({
+        ...progress,
+        unlockedWeaponSkins: [...owned],
+        selectedWeaponSkins: { ...(progress.selectedWeaponSkins ?? {}), [progress.selectedWeapon]: reward.skinId },
+        claimedPassLevels: nextClaimed,
+      });
+      playUpgradeFanfare(true);
+      triggerCelebration(isEn ? `PASS SKIN: ${reward.labelEn}!` : `通行证解锁 · ${reward.labelZh}！`, undefined, '#38BDF8', true);
+    } else if (reward.kind === 'title' && reward.titleZh) {
+      saveZombieProgress({
+        ...progress,
+        equippedTitle: reward.titleZh,
+        claimedPassLevels: nextClaimed,
+      });
+      playUpgradeFanfare(true);
+      triggerCelebration(isEn ? `TITLE UNLOCKED: ${reward.titleEn}!` : `荣耀称号解锁 · 【${reward.titleZh}】！`, undefined, '#C084FC', true);
+    } else if (reward.kind === 'legendary_chip') {
+      const chip = rollRandomChip('legendary');
+      saveZombieProgress({
+        ...progress,
+        chips: [chip, ...progress.chips],
+        claimedPassLevels: nextClaimed,
+      });
+      setGachaReveal({
+        id: ++fxSeqRef.current,
+        mode: 'draw1',
+        chips: [chip],
+        topRarity: 'legendary',
+      });
+      playUpgradeFanfare(true);
+    }
+  };
+
+  const handleEquipTitle = (title: string) => {
+    saveZombieProgress({ ...progress, equippedTitle: title });
+    playBrawlUiPop(1.15);
+  };
+
+  const handleCopyBuild = (snap: ZombieBuildSnapshot) => {
+    const nextWeapon = progress.unlockedWeapons.includes(snap.weapon) ? snap.weapon : progress.selectedWeapon;
+    const nextSec =
+      snap.secondaryWeapon && progress.unlockedWeapons.includes(snap.secondaryWeapon) && snap.secondaryWeapon !== nextWeapon
+        ? snap.secondaryWeapon
+        : progress.secondaryWeapon;
+    const nextOutfit = progress.unlockedOutfits.includes(snap.outfit) ? snap.outfit : progress.selectedOutfit;
+    const nextAura = snap.aura && progress.unlockedAuras.includes(snap.aura) ? snap.aura : progress.selectedAura;
+    const nextSp = { ...(progress.selectedStarPowers ?? {}) };
+    if (snap.starPower && (progress.unlockedStarPowers ?? []).includes(snap.starPower)) {
+      nextSp[nextOutfit] = snap.starPower;
+    }
+    saveZombieProgress({
+      ...progress,
+      selectedWeapon: nextWeapon,
+      ...(nextSec ? { secondaryWeapon: nextSec } : {}),
+      selectedOutfit: nextOutfit,
+      selectedAura: nextAura,
+      selectedStarPowers: nextSp,
+    });
+    playUpgradeFanfare(true);
+    triggerCelebration(
+      isEn ? 'LEADERBOARD BUILD COPIED!' : '大佬配装已一键抄作业！',
+      isEn
+        ? `${OUTFIT_MAP[nextOutfit].nameEn} + ${WEAPON_MAP[nextWeapon].nameEn}`
+        : `已套用你拥有的：${OUTFIT_MAP[nextOutfit].nameZh} + ${WEAPON_MAP[nextWeapon].nameZh}`,
+      '#4ADE80',
+      true,
+    );
+  };
+
   const cycleAimPriority = () => {
     const order: AimPriority[] = ['nearest', 'boss', 'manual'];
     const idx = order.indexOf(settings.aimPriority);
@@ -1921,6 +2222,12 @@ export default function ZombieSurvivorGame() {
     [selectedSupplies],
   );
   const contractGoldMult = useMemo(() => computeContractGoldMult(selectedContracts), [selectedContracts]);
+
+  const claimablePassCount = useMemo(() => {
+    const season = getSeasonLevelFromXp(progress.seasonXp ?? 0);
+    const claimed = new Set(progress.claimedPassLevels ?? []);
+    return SEASON_PASS_REWARDS.filter((r) => r.level <= season.level && !claimed.has(r.level)).length;
+  }, [progress.seasonXp, progress.claimedPassLevels]);
 
   const activeWeapon = WEAPON_MAP[progress.selectedWeapon];
   const activeOutfit = OUTFIT_MAP[progress.selectedOutfit];
@@ -2139,8 +2446,8 @@ export default function ZombieSurvivorGame() {
                     <Typography sx={{ fontSize: { xs: '0.76rem', sm: '0.84rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.15 }} noWrap>
                       {effectiveName}
                     </Typography>
-                    <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.64rem', fontWeight: 900, color: BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM }} noWrap>
-                      {survivorTitle}
+                    <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.64rem', fontWeight: 900, color: progress.equippedTitle ? '#E9D5FF' : BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM }} noWrap>
+                      {progress.equippedTitle ? `【${progress.equippedTitle}】` : survivorTitle}
                     </Typography>
                   </Stack>
                   <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: { xs: '0.58rem', sm: '0.64rem' }, fontWeight: 800, color: '#BAE6FD', mt: 0.15 }} noWrap>
@@ -2260,6 +2567,62 @@ export default function ZombieSurvivorGame() {
                   <Typography sx={{ fontSize: { xs: '0.88rem', sm: '0.96rem' }, lineHeight: 1 }}>📢</Typography>
                   <Typography sx={{ fontSize: { xs: '0.56rem', sm: '0.62rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1 }}>
                     {isEn ? 'NEWS' : '更新公告'}
+                  </Typography>
+                </Box>
+              </Tooltip>
+
+              {/* Free Survivor Season Pass & Career Stats Button */}
+              <Tooltip title={isEn ? 'Season Pass (Lv.1-30), Career & History' : '免费赛季通行证 · 枪械击杀榜 · 近期战绩'}>
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setCareerOpen(true);
+                    playBrawlUiPop(1.15);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') setCareerOpen(true);
+                  }}
+                  sx={{
+                    position: 'relative',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    px: { xs: 0.8, sm: 1.05 },
+                    py: { xs: 0.4, sm: 0.55 },
+                    borderRadius: 1.5,
+                    cursor: 'pointer',
+                    background: 'linear-gradient(180deg, #A855F7 0%, #7E22CE 100%)',
+                    border: `2.5px solid ${BRAWL_INK}`,
+                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.35), 0 4px 0 #4C1D95`,
+                    '&:active': { transform: 'translateY(2px) scale(0.96)' },
+                    flexShrink: 0,
+                  }}
+                >
+                  {claimablePassCount > 0 ? (
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        top: -6,
+                        right: -6,
+                        px: 0.45,
+                        py: 0.06,
+                        borderRadius: 99,
+                        bgcolor: '#EF4444',
+                        border: `1.5px solid ${BRAWL_INK}`,
+                        fontSize: '0.5rem',
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      +{claimablePassCount}
+                    </Box>
+                  ) : null}
+                  <Typography sx={{ fontSize: { xs: '0.86rem', sm: '0.94rem' }, lineHeight: 1 }}>🎖</Typography>
+                  <Typography sx={{ fontSize: { xs: '0.54rem', sm: '0.6rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1, whiteSpace: 'nowrap' }}>
+                    {isEn ? 'PASS' : '赛季·生涯'}
                   </Typography>
                 </Box>
               </Tooltip>
@@ -2932,9 +3295,59 @@ export default function ZombieSurvivorGame() {
                       🎯 {isEn ? 'Free Sandbox · Spawn Bosses, Max Evolutions & Live DPS' : '自由试炼靶场 · 随时刷怪/满配超武/无敌/实时 DPS 测试'}
                     </Typography>
                   </Box>
+                ) : gameMode === 'defense' ? (
+                  <Box
+                    sx={{
+                      px: 1.05,
+                      py: 0.32,
+                      borderRadius: 1,
+                      bgcolor: 'rgba(15, 23, 42, 0.88)',
+                      border: `2px solid #22D3EE`,
+                      boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                    }}
+                  >
+                    <Typography sx={{ fontSize: '0.62rem', fontWeight: 900, color: '#67E8F9', lineHeight: 1.25 }}>
+                      🛡 {isEn ? 'Protect Central Extraction Tower for 180s · Spend Gold to Repair & Deploy Turrets!' : '死守中央撤离信号塔 180 秒！可消耗金币修塔与架设防卫机枪塔！'}
+                    </Typography>
+                  </Box>
                 ) : null}
 
-                {/* Brawl 5-Mode Switcher Pills (Endless / Stage / Boss Rush / Daily / Training) */}
+                {/* 3D Battle Map Selector Strip (Neon Ruins / Subway Hub / Cargo Harbor) */}
+                <Stack direction="row" spacing={0.4} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                  {MAP_SPECS.map((mp) => {
+                    const sel = mapId === mp.id;
+                    const locked = Boolean(room) && !isHost;
+                    return (
+                      <Tooltip key={mp.id} title={isEn ? mp.descEn : mp.descZh}>
+                        <Box
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            if (!locked) handleSelectMap(mp.id);
+                          }}
+                          sx={{
+                            px: 0.72,
+                            py: 0.22,
+                            borderRadius: 0.9,
+                            cursor: locked ? 'not-allowed' : 'pointer',
+                            opacity: locked && !sel ? 0.45 : 1,
+                            bgcolor: sel ? 'rgba(30, 58, 138, 0.94)' : 'rgba(15, 23, 42, 0.82)',
+                            border: `2px solid ${sel ? mp.color : BRAWL_INK}`,
+                            boxShadow: `0 2px 0 ${BRAWL_INK}`,
+                            fontSize: { xs: '0.58rem', sm: '0.62rem' },
+                            fontWeight: 900,
+                            color: sel ? '#FFFFFF' : '#94A3B8',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {mp.icon} {isEn ? mp.nameEn : mp.nameZh}
+                        </Box>
+                      </Tooltip>
+                    );
+                  })}
+                </Stack>
+
+                {/* Brawl 6-Mode Switcher Pills (Endless / Stage / Defense / Boss Rush / Daily / Training) */}
                 <Stack direction="row" spacing={0.4} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   {(
                     [
@@ -2945,6 +3358,7 @@ export default function ZombieSurvivorGame() {
                         en: 'STAGE',
                         grad: 'linear-gradient(180deg, #818CF8 0%, #4F46E5 100%)',
                       },
+                      { id: 'defense' as const, zh: '🛡守卫', en: 'DEFENSE', grad: 'linear-gradient(180deg, #22D3EE 0%, #0891B2 100%)' },
                       { id: 'boss_rush' as const, zh: '⚡Boss战', en: 'BOSS RUSH', grad: 'linear-gradient(180deg, #FB7185 0%, #E11D48 100%)' },
                       { id: 'daily' as const, zh: '📅每日', en: 'DAILY', grad: 'linear-gradient(180deg, #FBBF24 0%, #D97706 100%)' },
                       { id: 'training' as const, zh: '🎯靶场', en: 'SANDBOX', grad: 'linear-gradient(180deg, #34D399 0%, #059669 100%)' },
@@ -3088,23 +3502,27 @@ export default function ZombieSurvivorGame() {
                             : 'PLAY!'
                     : gameMode === 'stage'
                       ? '开始闯关'
-                      : gameMode === 'boss_rush'
-                        ? 'Boss 车轮战'
-                        : gameMode === 'daily'
-                          ? '每日挑战'
-                          : gameMode === 'training'
-                            ? '进入靶场'
-                            : '开始战斗';
+                      : gameMode === 'defense'
+                        ? '据点守卫'
+                        : gameMode === 'boss_rush'
+                          ? 'Boss 车轮战'
+                          : gameMode === 'daily'
+                            ? '每日挑战'
+                            : gameMode === 'training'
+                              ? '进入靶场'
+                              : '开始战斗';
                 const modeSubZh =
                   gameMode === 'stage'
                     ? '3章9关'
-                    : gameMode === 'boss_rush'
-                      ? '4轮Boss'
-                      : gameMode === 'daily'
-                        ? todayDailySpec.titleZh
-                        : gameMode === 'training'
-                          ? '自由测试'
-                          : '无尽';
+                    : gameMode === 'defense'
+                      ? '守塔180s'
+                      : gameMode === 'boss_rush'
+                        ? '4轮Boss'
+                        : gameMode === 'daily'
+                          ? todayDailySpec.titleZh
+                          : gameMode === 'training'
+                            ? '自由测试'
+                            : '无尽';
                 const subLabel = room
                   ? `${room.players.length}/4人 · ${activeDiff.nameZh}`
                   : preRunSupplyCost > 0 && gameMode !== 'training'
@@ -3749,7 +4167,11 @@ export default function ZombieSurvivorGame() {
                 ) : null}
 
                 {activePanel === 'leaderboard' ? (
-                  <LeaderboardPanel isEn={isEn} currentUsername={sessionUser?.username} />
+                  <LeaderboardPanel
+                    isEn={isEn}
+                    currentUsername={sessionUser?.username}
+                    onCopyBuild={handleCopyBuild}
+                  />
                 ) : null}
 
                 {activePanel === 'coop' ? (
@@ -4022,6 +4444,46 @@ export default function ZombieSurvivorGame() {
               </Stack>
             ) : null}
 
+            {hud.activeSynergies && hud.activeSynergies.length > 0 ? (
+              <Stack direction="row" spacing={0.35} useFlexGap sx={{ flexWrap: 'wrap', pointerEvents: 'auto' }}>
+                {hud.activeSynergies.map((syn) => {
+                  const sp = SYNERGY_MAP[syn.id];
+                  if (!sp) return null;
+                  const activeTier = syn.tier > 0 ? sp.tiers[syn.tier - 1] : null;
+                  const nextTier = syn.tier === 0 ? sp.tiers[0] : syn.tier === 1 ? sp.tiers[1] : syn.tier === 2 ? sp.tiers[2] : null;
+                  return (
+                    <Tooltip
+                      key={syn.id}
+                      placement="right"
+                      title={
+                        `${sp.icon} ${isEn ? sp.nameEn : sp.nameZh} (${syn.count}) — ` +
+                        (activeTier ? (isEn ? activeTier.en : activeTier.zh) : isEn ? 'Need 2 to activate' : '凑齐 2 件激活羁绊') +
+                        (nextTier ? ` | Next(${nextTier.count}): ${isEn ? nextTier.en : nextTier.zh}` : '')
+                      }
+                    >
+                      <Box
+                        sx={{
+                          px: 0.5,
+                          py: 0.1,
+                          borderRadius: 0.75,
+                          bgcolor: syn.tier > 0 ? 'rgba(15, 23, 42, 0.92)' : 'rgba(15, 23, 42, 0.55)',
+                          border: `1.5px solid ${syn.tier > 0 ? sp.color : 'rgba(148,163,184,0.3)'}`,
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '0.54rem',
+                          fontWeight: 900,
+                          color: syn.tier > 0 ? sp.color : '#94A3B8',
+                        }}
+                      >
+                        {sp.icon}
+                        {syn.count}
+                        {syn.tier > 0 ? `★${syn.tier}` : ''}
+                      </Box>
+                    </Tooltip>
+                  );
+                })}
+              </Stack>
+            ) : null}
+
             {hud.inRunRelics.length > 0 ? (
               <Stack direction="row" spacing={0.4} useFlexGap sx={{ flexWrap: 'wrap', pointerEvents: 'auto' }}>
                 {hud.inRunRelics.map((rid) => {
@@ -4217,6 +4679,24 @@ export default function ZombieSurvivorGame() {
                         : `距通关 ${formatTimer(Math.max(0, hud.dailyTargetSec - hud.elapsedSec))} · 第 ${hud.wave} 波`}
                     </Typography>
                   </>
+                ) : hud.gameMode === 'defense' ? (
+                  <>
+                    <Typography
+                      sx={{
+                        fontFamily: 'var(--font-mono)',
+                        fontWeight: 900,
+                        fontSize: { xs: '0.86rem', sm: '1.02rem' },
+                        lineHeight: 1.15,
+                        color: '#67E8F9',
+                        textShadow: BRAWL_TEXT_OUTLINE_SM,
+                      }}
+                    >
+                      🛡 {isEn ? `EXTRACT ${formatTimer(hud.defenseRemainingSec)}` : `撤离守卫 · 剩余 ${formatTimer(hud.defenseRemainingSec)}`}
+                    </Typography>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: hud.defenseTowerHp < hud.defenseTowerMaxHp * 0.35 ? '#FCA5A5' : '#A7F3D0', fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                      {isEn ? 'TOWER HP' : '信号塔耐久'} {hud.defenseTowerHp}/{hud.defenseTowerMaxHp}
+                    </Typography>
+                  </>
                 ) : hud.gameMode === 'training' ? (
                   <>
                     <Typography
@@ -4270,6 +4750,98 @@ export default function ZombieSurvivorGame() {
                 </Typography>
               </Box>
             </Box>
+
+            {/* Defense Mode Quick Gold Actions (Repair Tower / Deploy Defense Turret) */}
+            {hud.gameMode === 'defense' && !hud.downed && phase === 'playing' ? (
+              <Stack direction="row" spacing={0.55} sx={{ pointerEvents: 'auto' }}>
+                <Button
+                  size="small"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    engineRef.current?.repairDefenseTower();
+                  }}
+                  sx={{
+                    ...brawlBtnSx('#4ADE80', '#16A34A', BRAWL_GREEN_LIP, '#FFFFFF'),
+                    height: 26,
+                    px: 0.85,
+                    fontSize: '0.62rem',
+                  }}
+                >
+                  🔧 {isEn ? 'Repair 120G' : '修塔 120G'}
+                </Button>
+                <Button
+                  size="small"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    engineRef.current?.deployDefenseTurret();
+                  }}
+                  sx={{
+                    ...brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF'),
+                    height: 26,
+                    px: 0.85,
+                    fontSize: '0.62rem',
+                  }}
+                >
+                  🗼 {isEn ? 'Turret 160G' : '架炮 160G'}
+                </Button>
+              </Stack>
+            ) : null}
+
+            {/* Dynamic Weather / Blackout Night / Timed Bomb Event Pills */}
+            {hud.weatherKind === 'storm' || hud.blackoutTimer > 0 || hud.bombEventTimer > 0 ? (
+              <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', justifyContent: 'center' }}>
+                {hud.weatherKind === 'storm' ? (
+                  <Box
+                    sx={{
+                      px: 0.9,
+                      py: 0.18,
+                      borderRadius: 1,
+                      bgcolor: 'rgba(14, 116, 144, 0.88)',
+                      border: `1.5px solid #67E8F9`,
+                      fontSize: '0.6rem',
+                      fontWeight: 900,
+                      color: '#E0F2FE',
+                    }}
+                  >
+                    ⛈ {isEn ? 'STORM · +20% Lightning DMG' : '暴雨雷鸣 · 雷电伤害 +20%'}
+                  </Box>
+                ) : null}
+                {hud.blackoutTimer > 0 ? (
+                  <Box
+                    sx={{
+                      px: 0.9,
+                      py: 0.18,
+                      borderRadius: 1,
+                      bgcolor: 'rgba(30, 27, 75, 0.92)',
+                      border: `1.5px solid #FACC15`,
+                      fontSize: '0.6rem',
+                      fontWeight: 900,
+                      color: '#FEF08A',
+                    }}
+                  >
+                    🔦 {isEn ? `BLACKOUT ${Math.ceil(hud.blackoutTimer)}s · 2.5× GOLD` : `断电夜战 ${Math.ceil(hud.blackoutTimer)}s · 金币 2.5×`}
+                  </Box>
+                ) : null}
+                {hud.bombEventTimer > 0 ? (
+                  <Box
+                    sx={{
+                      px: 0.9,
+                      py: 0.18,
+                      borderRadius: 1,
+                      bgcolor: 'rgba(153, 27, 27, 0.92)',
+                      border: `1.5px solid #FB923C`,
+                      fontSize: '0.6rem',
+                      fontWeight: 900,
+                      color: '#FFEDD5',
+                    }}
+                  >
+                    💣 {isEn ? `DEFUSE ${Math.ceil(hud.bombEventTimer)}s (${Math.round(hud.bombEventProgress * 100)}%)` : `限时拆弹 ${Math.ceil(hud.bombEventTimer)}s (${Math.round(hud.bombEventProgress * 100)}%)`}
+                  </Box>
+                ) : null}
+              </Stack>
+            ) : null}
 
             {hud.synergyBuffTimer > 0 ? (
               <Box
@@ -4332,6 +4904,14 @@ export default function ZombieSurvivorGame() {
                     }}
                   />
                 </Box>
+                <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', mt: 0.35 }}>
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', fontWeight: 900, color: hud.bossLeftPartPct > 0 ? '#FDA4AF' : '#64748B' }}>
+                    {isEn ? 'L-Mortar' : '左迫击炮'}: {hud.bossLeftPartPct > 0 ? `${hud.bossLeftPartPct}%` : isEn ? 'BROKEN' : '已破坏'}
+                  </Typography>
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', fontWeight: 900, color: hud.bossRightPartPct > 0 ? '#7DD3FC' : '#64748B' }}>
+                    {isEn ? 'R-Laser' : '右激光臂'}: {hud.bossRightPartPct > 0 ? `${hud.bossRightPartPct}%` : isEn ? 'BROKEN' : '已破坏'}
+                  </Typography>
+                </Stack>
                 {hud.bossSkillCallout ? (
                   <Typography
                     sx={{
@@ -4814,6 +5394,64 @@ export default function ZombieSurvivorGame() {
                   </Box>
                 </Tooltip>
               ))}
+              {!hud.downed ? (
+                <>
+                  <Tooltip title={isEn ? 'Throw Medkit to Nearest Ally (Heal +35%)' : '向最近队友投掷医疗包（回复35%生命）'}>
+                    <Box
+                      role="button"
+                      tabIndex={0}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        engineRef.current?.shareCoopAid('medkit');
+                      }}
+                      sx={{
+                        px: 0.7,
+                        py: 0.35,
+                        borderRadius: 1.25,
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        touchAction: 'none',
+                        bgcolor: 'rgba(20, 83, 45, 0.92)',
+                        border: `2px solid #4ADE80`,
+                        boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                        fontSize: '0.6rem',
+                        fontWeight: 900,
+                        color: '#DCFCE7',
+                      }}
+                    >
+                      🩹{isEn ? 'Heal' : '赠血'}
+                    </Box>
+                  </Tooltip>
+                  <Tooltip title={isEn ? 'Share 100G with Teammate' : '向最近队友转账 100G 支援发育'}>
+                    <Box
+                      role="button"
+                      tabIndex={0}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        engineRef.current?.shareCoopAid('gold');
+                      }}
+                      sx={{
+                        px: 0.7,
+                        py: 0.35,
+                        borderRadius: 1.25,
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        touchAction: 'none',
+                        bgcolor: 'rgba(113, 63, 18, 0.92)',
+                        border: `2px solid ${BRAWL_YELLOW}`,
+                        boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                        fontSize: '0.6rem',
+                        fontWeight: 900,
+                        color: '#FEF08A',
+                      }}
+                    >
+                      💰100G
+                    </Box>
+                  </Tooltip>
+                </>
+              ) : null}
             </Stack>
           ) : null}
 
@@ -4875,7 +5513,8 @@ export default function ZombieSurvivorGame() {
                 ) : null}
               </Stack>
               <Typography sx={{ fontSize: '0.68rem', color: '#BAE6FD', fontWeight: 800 }}>
-                {isEn ? activeWeapon.nameEn : activeWeapon.nameZh}
+                {isEn ? (WEAPON_MAP[hud.activeWeapon]?.nameEn ?? activeWeapon.nameEn) : (WEAPON_MAP[hud.activeWeapon]?.nameZh ?? activeWeapon.nameZh)}
+                {hud.swapBuffTimer > 0 ? ' ⚡' : ''}
               </Typography>
             </Stack>
             <Box sx={{ height: 9, borderRadius: 99, bgcolor: BRAWL_INK, p: '1.5px', overflow: 'hidden' }}>
@@ -4894,6 +5533,53 @@ export default function ZombieSurvivorGame() {
               />
             </Box>
           </Box>
+
+          {/* Dual-Weapon Hot-Swap Button (Q / Mouse Wheel / Tap) */}
+          {!hud.downed && phase === 'playing' && hud.secondaryWeapon ? (
+            <Box
+              role="button"
+              tabIndex={0}
+              aria-label={isEn ? 'Swap Weapon' : '热切副武器'}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                engineRef.current?.swapWeapon();
+              }}
+              sx={{
+                position: 'absolute',
+                right: { xs: 88, sm: 188 },
+                bottom: { xs: 14, sm: 16 },
+                zIndex: 14,
+                minWidth: { xs: 58, sm: 76 },
+                height: { xs: 52, sm: 54 },
+                px: 0.75,
+                borderRadius: 1.6,
+                background:
+                  hud.swapBuffTimer > 0
+                    ? 'linear-gradient(180deg, #FFE14D 0%, #EA580C 100%)'
+                    : 'linear-gradient(180deg, #7E22CE 0%, #4C1D95 100%)',
+                border: `2.5px solid ${hud.swapBuffTimer > 0 ? '#FFFFFF' : BRAWL_INK}`,
+                boxShadow: `0 4px 0 ${BRAWL_INK}`,
+                cursor: 'pointer',
+                userSelect: 'none',
+                touchAction: 'none',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: settings.mobileBtnOpacity,
+                transform: `scale(${settings.mobileBtnScale})`,
+                transformOrigin: 'bottom right',
+              }}
+            >
+              <Typography sx={{ fontSize: '0.66rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                {hud.swapBuffTimer > 0 ? '⚡奇袭' : isEn ? 'SWAP' : '切枪'}
+              </Typography>
+              <Typography noWrap sx={{ maxWidth: 66, fontFamily: 'var(--font-mono)', fontSize: '0.52rem', fontWeight: 800, color: '#FEF08A', lineHeight: 1.15 }}>
+                [{formatKeybindLabel(settings.keybinds.swap)}] {isEn ? WEAPON_MAP[hud.secondaryWeapon]?.nameEn.slice(0, 6) : WEAPON_MAP[hud.secondaryWeapon]?.nameZh.slice(0, 4)}
+              </Typography>
+            </Box>
+          ) : null}
 
           {/* Bottom-Right Arc: Multi-Touch Circular Ultimate Skill Button (Time 40% + XP Pickups 60%) */}
           {!hud.downed && phase === 'playing'
@@ -4925,6 +5611,9 @@ export default function ZombieSurvivorGame() {
                       zIndex: 14,
                       width: { xs: 66, sm: 68 },
                       height: { xs: 66, sm: 68 },
+                      opacity: settings.mobileBtnOpacity,
+                      transform: `scale(${settings.mobileBtnScale})`,
+                      transformOrigin: 'bottom right',
                       borderRadius: '50%',
                       bgcolor: ultReady
                         ? 'rgba(30, 24, 14, 0.92)'
@@ -5044,6 +5733,9 @@ export default function ZombieSurvivorGame() {
                 zIndex: 14,
                 width: { xs: 66, sm: 84 },
                 height: { xs: 66, sm: 58 },
+                opacity: settings.mobileBtnOpacity,
+                transform: `scale(${settings.mobileBtnScale})`,
+                transformOrigin: 'bottom right',
                 borderRadius: { xs: '50%', sm: 1.75 },
                 overflow: 'hidden',
                 background:
@@ -5656,7 +6348,9 @@ export default function ZombieSurvivorGame() {
                       ? '⚡ Boss 车轮战 · 通关！'
                       : runSummary.gameMode === 'daily'
                         ? '📅 每日挑战 · 通关！'
-                        : '★ 闯关制霸 · 胜利！★'
+                        : runSummary.gameMode === 'defense'
+                          ? '🛡 据点守卫 · 撤离成功！'
+                          : '★ 闯关制霸 · 胜利！★'
                   : isEn
                     ? 'DEFEAT'
                     : runSummary.gameMode === 'training'
@@ -6312,6 +7006,117 @@ export default function ZombieSurvivorGame() {
                 </Stack>
               </Box>
 
+              {/* PC Custom Keybinds & Mobile Button Scale/Opacity */}
+              <Box
+                sx={{
+                  p: 1.1,
+                  borderRadius: 1,
+                  bgcolor: SURFACE_BG,
+                }}
+              >
+                <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.7 }}>
+                  <Typography sx={{ fontSize: '0.72rem', fontWeight: 900, color: '#BAE6FD' }}>
+                    {isEn ? 'PC Keybinds (Click to Rebind)' : 'PC 快捷键自定义（点击后按键绑定）'}
+                  </Typography>
+                  <Button
+                    size="small"
+                    onClick={() => updateSettings({ ...settings, keybinds: { ...DEFAULT_KEYBINDS } })}
+                    sx={{ minWidth: 0, px: 0.7, height: 22, fontSize: '0.6rem', color: '#94A3B8' }}
+                  >
+                    {isEn ? 'Reset' : '恢复默认'}
+                  </Button>
+                </Stack>
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 0.65, mb: 1.0 }}>
+                  {(
+                    [
+                      { k: 'dash' as const, zh: '冲刺闪避', en: 'Dash' },
+                      { k: 'ult' as const, zh: '释放大招', en: 'Ultimate' },
+                      { k: 'swap' as const, zh: '双枪热切', en: 'Swap Gun' },
+                      { k: 'shop' as const, zh: '战地黑市', en: 'Field Shop' },
+                    ] as const
+                  ).map((item) => {
+                    const listening = rebindingKey === item.k;
+                    return (
+                      <Stack key={item.k} direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Typography sx={{ fontSize: '0.68rem', color: '#E5E7EB' }}>{isEn ? item.en : item.zh}</Typography>
+                        <Button
+                          size="small"
+                          onClick={() => setRebindingKey(listening ? null : item.k)}
+                          sx={{
+                            minWidth: 58,
+                            height: 24,
+                            px: 0.65,
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: '0.64rem',
+                            fontWeight: 900,
+                            color: listening ? BRAWL_INK : '#FFFFFF',
+                            bgcolor: listening ? BRAWL_YELLOW : '#1E293B',
+                            border: `1.5px solid ${listening ? '#FFFFFF' : BRAWL_INK}`,
+                          }}
+                        >
+                          {listening ? '...' : formatKeybindLabel(settings.keybinds[item.k])}
+                        </Button>
+                      </Stack>
+                    );
+                  })}
+                </Box>
+
+                <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+                  <Box>
+                    <Typography sx={{ fontSize: '0.66rem', color: '#9CA3AF', mb: 0.4 }}>
+                      {isEn ? 'HUD Btn Scale' : '触控按钮缩放'}
+                    </Typography>
+                    <Stack direction="row" spacing={0.4}>
+                      {[0.85, 1, 1.15, 1.3].map((sc) => (
+                        <Button
+                          key={sc}
+                          size="small"
+                          onClick={() => updateSettings({ ...settings, mobileBtnScale: sc })}
+                          sx={{
+                            flex: 1,
+                            minWidth: 0,
+                            height: 24,
+                            fontSize: '0.62rem',
+                            fontFamily: 'var(--font-mono)',
+                            fontWeight: 800,
+                            color: Math.abs(settings.mobileBtnScale - sc) < 0.04 ? ACCENT_DARK : '#CBD5E1',
+                            bgcolor: Math.abs(settings.mobileBtnScale - sc) < 0.04 ? ACCENT : '#1E293B',
+                          }}
+                        >
+                          {Math.round(sc * 100)}%
+                        </Button>
+                      ))}
+                    </Stack>
+                  </Box>
+                  <Box>
+                    <Typography sx={{ fontSize: '0.66rem', color: '#9CA3AF', mb: 0.4 }}>
+                      {isEn ? 'HUD Btn Opacity' : '触控按钮透明度'}
+                    </Typography>
+                    <Stack direction="row" spacing={0.4}>
+                      {[0.55, 0.75, 0.95, 1].map((op) => (
+                        <Button
+                          key={op}
+                          size="small"
+                          onClick={() => updateSettings({ ...settings, mobileBtnOpacity: op })}
+                          sx={{
+                            flex: 1,
+                            minWidth: 0,
+                            height: 24,
+                            fontSize: '0.62rem',
+                            fontFamily: 'var(--font-mono)',
+                            fontWeight: 800,
+                            color: Math.abs(settings.mobileBtnOpacity - op) < 0.04 ? ACCENT_DARK : '#CBD5E1',
+                            bgcolor: Math.abs(settings.mobileBtnOpacity - op) < 0.04 ? ACCENT : '#1E293B',
+                          }}
+                        >
+                          {Math.round(op * 100)}%
+                        </Button>
+                      ))}
+                    </Stack>
+                  </Box>
+                </Box>
+              </Box>
+
               <Stack direction="row" spacing={0.8}>
                 <Button
                   fullWidth
@@ -6373,8 +7178,18 @@ export default function ZombieSurvivorGame() {
         onClose={() => setActivePanel(null)}
         onWeaponAction={handleWeaponAction}
         onWeaponUpgrade={handleWeaponUpgrade}
+        onSetSecondaryWeapon={handleSetSecondaryWeapon}
+        onSelectWeaponSkin={handleSelectWeaponSkin}
         onSavePreset={handleSaveLoadoutPreset}
         onApplyPreset={handleApplyLoadoutPreset}
+      />
+      <CareerModal
+        open={careerOpen}
+        isEn={isEn}
+        progress={progress}
+        onClaimPassLevel={handleClaimPassLevel}
+        onEquipTitle={handleEquipTitle}
+        onClose={() => setCareerOpen(false)}
       />
       <HeroesModal
         open={activePanel === 'outfits'}

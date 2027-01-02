@@ -14,7 +14,367 @@ export type OutfitId = 'agent' | 'hazmat' | 'cowboy' | 'ninja' | 'riot' | 'marin
 
 export type AuraId = 'none' | 'gold_halo' | 'cyber_ring' | 'crimson_flame' | 'frost_crown' | 'void_galaxy';
 
-export type GameModeId = 'endless' | 'stage' | 'boss_rush' | 'daily' | 'training';
+export type GameModeId = 'endless' | 'stage' | 'boss_rush' | 'daily' | 'training' | 'defense';
+
+export type MapId = 'city' | 'subway' | 'harbor';
+
+export type MapSpec = {
+  id: MapId;
+  nameZh: string;
+  nameEn: string;
+  tagZh: string;
+  tagEn: string;
+  descZh: string;
+  descEn: string;
+  color: string;
+  icon: string;
+};
+
+export const MAP_SPECS: MapSpec[] = [
+  {
+    id: 'city',
+    nameZh: '霓虹废都',
+    nameEn: 'Neon City',
+    tagZh: '高压电网 · 自动堡垒',
+    tagEn: 'Shock Grid · Bunker',
+    descZh: '经典都市十字大道，含可通电高压电网开关与自动机枪掩体',
+    descEn: 'Urban avenues with interactive Electric Grid Switch & Auto-Turret Bunker',
+    color: '#38BDF8',
+    icon: '🏙',
+  },
+  {
+    id: 'subway',
+    nameZh: '地下地铁枢纽',
+    nameEn: 'Subway Hub',
+    tagZh: '疾驰列车碾压尸潮',
+    tagEn: 'Passing Subway Train',
+    descZh: '双轨地下站台，每 16 秒呼啸驶过的地铁列车直接碾碎轨道尸群！',
+    descEn: 'Dual-track metro concourse with passing trains that crush entire hordes!',
+    color: '#A855F7',
+    icon: '🚇',
+  },
+  {
+    id: 'harbor',
+    nameZh: '集装箱码头',
+    nameEn: 'Cargo Harbor',
+    tagZh: '龙门吊车砸落清屏',
+    tagEn: 'Gantry Crane Drop',
+    descZh: '集装箱战术迷宫，踩下吊车终端召唤巨型集装箱轰砸清场！',
+    descEn: 'Container maze with interactive Gantry Crane drops that flatten 7m zones!',
+    color: '#F97316',
+    icon: '⚓',
+  },
+];
+
+export const MAP_SPEC_MAP: Record<MapId, MapSpec> = Object.fromEntries(
+  MAP_SPECS.map((m) => [m.id, m]),
+) as Record<MapId, MapSpec>;
+
+const MAP_STORAGE_KEY = 'anton-zombie-survivor-map-v1';
+
+export function loadZombieMap(): MapId {
+  try {
+    const raw = localStorage.getItem(MAP_STORAGE_KEY);
+    if (raw === 'city' || raw === 'subway' || raw === 'harbor') return raw;
+  } catch {
+    /* ignore */
+  }
+  return 'city';
+}
+
+export function saveZombieMap(mapId: MapId) {
+  try {
+    localStorage.setItem(MAP_STORAGE_KEY, mapId);
+  } catch {
+    /* ignore */
+  }
+}
+
+export type SynergyTagId = 'fire' | 'ice' | 'lightning' | 'mech' | 'fury';
+
+export type SynergyTierBonus = {
+  count: number;
+  zh: string;
+  en: string;
+};
+
+export type SynergySpec = {
+  id: SynergyTagId;
+  nameZh: string;
+  nameEn: string;
+  icon: string;
+  color: string;
+  tiers: [SynergyTierBonus, SynergyTierBonus, SynergyTierBonus];
+};
+
+export const SYNERGY_SPECS: SynergySpec[] = [
+  {
+    id: 'fire',
+    nameZh: '烈焰',
+    nameEn: 'Pyro',
+    icon: '🔥',
+    color: '#F97316',
+    tiers: [
+      { count: 2, zh: '灼烧伤害 +35%', en: '+35% Burn DMG' },
+      { count: 4, zh: '灼烧怪死亡传染周围尸群', en: 'Burn spreads on death' },
+      { count: 6, zh: '烈焰暴击 +25% · 融化/过载 +30%', en: '+25% Fire Crit & Reaction DMG' },
+    ],
+  },
+  {
+    id: 'ice',
+    nameZh: '极寒',
+    nameEn: 'Cryo',
+    icon: '❄',
+    color: '#38BDF8',
+    tiers: [
+      { count: 2, zh: '冰缓易伤额外 +15%', en: '+15% Brittle bonus' },
+      { count: 4, zh: '冰冻怪死亡触发冰爆清杂', en: 'Chilled foes shatter on death' },
+      { count: 6, zh: '极寒领域射速与冷却 -20%', en: '-20% Cryo & Gadget CD' },
+    ],
+  },
+  {
+    id: 'lightning',
+    nameZh: '雷暴',
+    nameEn: 'Volt',
+    icon: '⚡',
+    color: '#C084FC',
+    tiers: [
+      { count: 2, zh: '感电暴击率 +10%', en: '+10% Crit Chance' },
+      { count: 4, zh: '电链跳跃 +2 · 暴伤 +30%', en: '+2 Chains & +30% Crit DMG' },
+      { count: 6, zh: '全武器攻击附带感电雷击', en: 'Attacks apply Shock arcs' },
+    ],
+  },
+  {
+    id: 'mech',
+    nameZh: '机械',
+    nameEn: 'Mech',
+    icon: '⚙',
+    color: '#22D3EE',
+    tiers: [
+      { count: 2, zh: '炮台/无人机/光锯伤害 +22%', en: '+22% Gadget DMG' },
+      { count: 4, zh: '炮台与无人机射速 +35% 且可暴击', en: '+35% Turret/Drone RoF & Crit' },
+      { count: 6, zh: '所有机械装置冷却 -30% · 伤害 +45%', en: '-30% Mech CD & +45% DMG' },
+    ],
+  },
+  {
+    id: 'fury',
+    nameZh: '狂战',
+    nameEn: 'Fury',
+    icon: '🩸',
+    color: '#F43F5E',
+    tiers: [
+      { count: 2, zh: '主武器伤害 +15% · 移速 +8%', en: '+15% Gun DMG & +8% Speed' },
+      { count: 4, zh: '残血(<50%)伤害 +35% · 击杀回血', en: '+35% Low-HP DMG & Lifesteal' },
+      { count: 6, zh: '全伤 +30% · 射速 +25%', en: '+30% Total DMG & +25% RoF' },
+    ],
+  },
+];
+
+export const SYNERGY_MAP: Record<SynergyTagId, SynergySpec> = Object.fromEntries(
+  SYNERGY_SPECS.map((s) => [s.id, s]),
+) as Record<SynergyTagId, SynergySpec>;
+
+export const SKILL_SYNERGY_TAGS: Partial<Record<RunSkillId, SynergyTagId[]>> = {
+  molotov: ['fire'],
+  evo_molotov: ['fire'],
+  cryo: ['ice'],
+  evo_cryo: ['ice'],
+  tesla: ['lightning'],
+  evo_tesla: ['lightning'],
+  orbital: ['lightning', 'mech'],
+  evo_orbital: ['lightning', 'mech'],
+  drone: ['mech'],
+  evo_drone: ['mech'],
+  turret: ['mech'],
+  evo_turret: ['mech'],
+  sawblade: ['mech', 'fury'],
+  evo_sawblade: ['mech', 'fury'],
+  shield: ['ice', 'mech'],
+  multishot: ['fury'],
+  rapidfire: ['fury'],
+  pierce: ['fury'],
+  damage: ['fury', 'fire'],
+  crit: ['lightning', 'fury'],
+  boots: ['lightning'],
+  vitality: ['fury'],
+};
+
+export const WEAPON_SYNERGY_TAGS: Record<WeaponId, SynergyTagId[]> = {
+  rifle: ['fury'],
+  shotgun: ['fury', 'fire'],
+  dual_smg: ['fury', 'lightning'],
+  minigun: ['mech', 'fury'],
+  flamethrower: ['fire'],
+  railgun: ['lightning', 'mech'],
+  plasma: ['fire', 'ice'],
+  arc_chainsaw: ['lightning'],
+  swarm_missile: ['mech', 'fire'],
+  singularity: ['ice', 'lightning'],
+};
+
+export type ActiveSynergyState = {
+  id: SynergyTagId;
+  count: number;
+  tier: 0 | 1 | 2 | 3; // 0=inactive, 1=2pc, 2=4pc, 3=6pc
+};
+
+export function computeActiveSynergies(
+  skills: Partial<Record<RunSkillId, number>>,
+  weapon: WeaponId,
+  secondaryWeapon?: WeaponId | null,
+): ActiveSynergyState[] {
+  const counts: Record<SynergyTagId, number> = { fire: 0, ice: 0, lightning: 0, mech: 0, fury: 0 };
+  for (const tag of WEAPON_SYNERGY_TAGS[weapon] ?? []) counts[tag] += 1;
+  if (secondaryWeapon && secondaryWeapon !== weapon) {
+    for (const tag of WEAPON_SYNERGY_TAGS[secondaryWeapon] ?? []) counts[tag] += 1;
+  }
+  for (const [sid, lv] of Object.entries(skills) as [RunSkillId, number][]) {
+    if (!lv || lv <= 0) continue;
+    const tags = SKILL_SYNERGY_TAGS[sid];
+    if (!tags) continue;
+    const weight = lv >= 3 ? 2 : 1;
+    for (const tag of tags) counts[tag] += weight;
+  }
+  return SYNERGY_SPECS.map((sp) => {
+    const c = counts[sp.id];
+    const tier: 0 | 1 | 2 | 3 = c >= 6 ? 3 : c >= 4 ? 2 : c >= 2 ? 1 : 0;
+    return { id: sp.id, count: c, tier };
+  }).filter((s) => s.count > 0);
+}
+
+export type EliteAffixId = 'splitter' | 'shielder_aura' | 'vortex' | 'vampiric';
+
+export const ELITE_AFFIX_META: Record<
+  EliteAffixId,
+  { nameZh: string; nameEn: string; color: string; icon: string }
+> = {
+  splitter: { nameZh: '分裂', nameEn: 'Splitter', color: '#4ADE80', icon: '🧬' },
+  shielder_aura: { nameZh: '护盾光环', nameEn: 'Aegis Aura', color: '#38BDF8', icon: '🛡' },
+  vortex: { nameZh: '引力漩涡', nameEn: 'Vortex', color: '#C084FC', icon: '🌀' },
+  vampiric: { nameZh: '狂暴吸血', nameEn: 'Vampiric', color: '#F43F5E', icon: '🩸' },
+};
+
+export const ELITE_AFFIXES: EliteAffixId[] = ['splitter', 'shielder_aura', 'vortex', 'vampiric'];
+
+export type WeaponSkinId = 'default' | 'neon' | 'magma' | 'frost' | 'void';
+
+export type WeaponSkinSpec = {
+  id: WeaponSkinId;
+  nameZh: string;
+  nameEn: string;
+  color: string;
+  emissive: string;
+  bodyHex: string;
+  metalHex: string;
+  cost: number;
+  passLevel?: number;
+};
+
+export const WEAPON_SKINS: WeaponSkinSpec[] = [
+  { id: 'default', nameZh: '战术原厂', nameEn: 'Tactical', color: '#94A3B8', emissive: '#38BDF8', bodyHex: '', metalHex: '', cost: 0 },
+  { id: 'neon', nameZh: '赛博霓虹', nameEn: 'Cyber Neon', color: '#22D3EE', emissive: '#EC4899', bodyHex: '#0F172A', metalHex: '#22D3EE', cost: 450, passLevel: 5 },
+  { id: 'magma', nameZh: '熔岩裂纹', nameEn: 'Magma Core', color: '#F97316', emissive: '#EF4444', bodyHex: '#291512', metalHex: '#FB923C', cost: 680, passLevel: 12 },
+  { id: 'frost', nameZh: '冰晶霜华', nameEn: 'Glacial Frost', color: '#7DD3FC', emissive: '#38BDF8', bodyHex: '#0C4A6E', metalHex: '#E0F2FE', cost: 820, passLevel: 20 },
+  { id: 'void', nameZh: '暗影虚空', nameEn: 'Void Eclipse', color: '#C084FC', emissive: '#A855F7', bodyHex: '#1E1B4B', metalHex: '#E879F9', cost: 1100, passLevel: 28 },
+];
+
+export const WEAPON_SKIN_MAP: Record<WeaponSkinId, WeaponSkinSpec> = Object.fromEntries(
+  WEAPON_SKINS.map((s) => [s.id, s]),
+) as Record<WeaponSkinId, WeaponSkinSpec>;
+
+export type SeasonPassReward = {
+  level: number;
+  kind: 'gold' | 'skin' | 'title' | 'legendary_chip';
+  labelZh: string;
+  labelEn: string;
+  gold?: number;
+  skinId?: WeaponSkinId;
+  titleZh?: string;
+  titleEn?: string;
+};
+
+export const SEASON_PASS_MAX_LEVEL = 30;
+
+export function getSeasonLevelFromXp(xp: number): { level: number; curXp: number; nextXp: number; pct: number } {
+  let rem = Math.max(0, Math.floor(xp));
+  let level = 1;
+  while (level < SEASON_PASS_MAX_LEVEL) {
+    const need = 180 + (level - 1) * 65;
+    if (rem < need) {
+      return { level, curXp: rem, nextXp: need, pct: Math.min(100, Math.round((rem / need) * 100)) };
+    }
+    rem -= need;
+    level += 1;
+  }
+  return { level: SEASON_PASS_MAX_LEVEL, curXp: rem, nextXp: 1, pct: 100 };
+}
+
+export const SEASON_PASS_REWARDS: SeasonPassReward[] = Array.from({ length: SEASON_PASS_MAX_LEVEL }, (_, idx) => {
+  const lv = idx + 1;
+  if (lv === 3) return { level: lv, kind: 'title', labelZh: '称号【尸潮清道夫】', labelEn: 'Title: Horde Sweeper', titleZh: '尸潮清道夫', titleEn: 'Horde Sweeper' };
+  if (lv === 5) return { level: lv, kind: 'skin', labelZh: '涂装【赛博霓虹】', labelEn: 'Skin: Cyber Neon', skinId: 'neon' };
+  if (lv === 10) return { level: lv, kind: 'legendary_chip', labelZh: '传说芯片保底盲盒', labelEn: 'Guaranteed Legendary Chip' };
+  if (lv === 12) return { level: lv, kind: 'skin', labelZh: '涂装【熔岩裂纹】', labelEn: 'Skin: Magma Core', skinId: 'magma' };
+  if (lv === 15) return { level: lv, kind: 'title', labelZh: '称号【元素主宰】', labelEn: 'Title: Elemental Lord', titleZh: '元素主宰', titleEn: 'Elemental Lord' };
+  if (lv === 20) return { level: lv, kind: 'skin', labelZh: '涂装【冰晶霜华】', labelEn: 'Skin: Glacial Frost', skinId: 'frost' };
+  if (lv === 25) return { level: lv, kind: 'legendary_chip', labelZh: '传说芯片保底盲盒', labelEn: 'Guaranteed Legendary Chip' };
+  if (lv === 28) return { level: lv, kind: 'skin', labelZh: '涂装【暗影虚空】', labelEn: 'Skin: Void Eclipse', skinId: 'void' };
+  if (lv === 30) return { level: lv, kind: 'title', labelZh: '终极称号【末日传奇】', labelEn: 'Title: Apocalypse Legend', titleZh: '末日传奇', titleEn: 'Apocalypse Legend' };
+  const gold = 140 + lv * 35;
+  return { level: lv, kind: 'gold', labelZh: `补给金币 +${gold}G`, labelEn: `+${gold} Gold`, gold };
+});
+
+export type ZombieBuildSnapshot = {
+  weapon: WeaponId;
+  secondaryWeapon?: WeaponId;
+  outfit: OutfitId;
+  aura?: AuraId;
+  starPower?: StarPowerId;
+  skills: Partial<Record<RunSkillId, number>>;
+  chips: Array<{ rarity: ChipRarity; stat: ChipStatId; value: number; perk?: ChipPerkId }>;
+  mode: GameModeId;
+  difficulty: DifficultyId;
+  timeSec: number;
+  kills: number;
+  wave: number;
+};
+
+export type ZombieRunHistoryItem = {
+  at: string;
+  mode: GameModeId;
+  difficulty: DifficultyId;
+  mapId?: MapId;
+  weapon: WeaponId;
+  outfit: OutfitId;
+  timeSec: number;
+  kills: number;
+  wave: number;
+  gold: number;
+  victory: boolean;
+  peakDps?: number;
+};
+
+export type ZombieKeybinds = {
+  dash: string;
+  ult: string;
+  swap: string;
+  shop: string;
+};
+
+export const DEFAULT_KEYBINDS: ZombieKeybinds = {
+  dash: 'Space',
+  ult: 'KeyF',
+  swap: 'KeyQ',
+  shop: 'KeyB',
+};
+
+export function formatKeybindLabel(code: string): string {
+  if (code === 'Space') return 'SPACE';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code === 'ShiftLeft' || code === 'ShiftRight') return 'SHIFT';
+  return code.toUpperCase().slice(0, 6);
+}
 
 export type RunSkillId =
   | 'multishot'
@@ -927,8 +1287,18 @@ export type ZombieMetaProgress = {
   unlockedWeapons: WeaponId[];
   unlockedOutfits: OutfitId[];
   selectedWeapon: WeaponId;
+  secondaryWeapon?: WeaponId;
   selectedOutfit: OutfitId;
   weaponLevels: Partial<Record<WeaponId, number>>;
+  weaponKills: Partial<Record<WeaponId, number>>;
+  unlockedWeaponSkins: WeaponSkinId[];
+  selectedWeaponSkins: Partial<Record<WeaponId, WeaponSkinId>>;
+  seasonXp: number;
+  claimedPassLevels: number[];
+  equippedTitle: string;
+  bestBuildSnapshot?: ZombieBuildSnapshot;
+  runHistory: ZombieRunHistoryItem[];
+  defenseClears: number;
   unlockedAuras: AuraId[];
   selectedAura: AuraId;
   unlockedStarPowers: StarPowerId[];
@@ -1048,7 +1418,8 @@ export function loadZombieGameMode(): GameModeId {
       raw === 'stage' ||
       raw === 'boss_rush' ||
       raw === 'daily' ||
-      raw === 'training'
+      raw === 'training' ||
+      raw === 'defense'
     ) {
       return raw;
     }
@@ -2607,6 +2978,7 @@ const VALID_STAR_POWERS = new Set<string>(STAR_POWERS.map((s) => s.id));
 const VALID_CHIP_RARITIES = new Set<string>(['common', 'rare', 'epic', 'legendary']);
 const VALID_CHIP_STATS = new Set<string>(['damage', 'crit', 'ult', 'gadget', 'hp', 'vamp']);
 const VALID_CHIP_PERKS = new Set<string>(CHIP_PERKS);
+const VALID_WEAPON_SKINS = new Set<string>(WEAPON_SKINS.map((s) => s.id));
 
 export function makeDefaultZombieProgress(): ZombieMetaProgress {
   return {
@@ -2616,6 +2988,14 @@ export function makeDefaultZombieProgress(): ZombieMetaProgress {
     selectedWeapon: 'rifle',
     selectedOutfit: 'agent',
     weaponLevels: {},
+    weaponKills: {},
+    unlockedWeaponSkins: ['default'],
+    selectedWeaponSkins: {},
+    seasonXp: 0,
+    claimedPassLevels: [],
+    equippedTitle: '',
+    runHistory: [],
+    defenseClears: 0,
     unlockedAuras: ['none'],
     selectedAura: 'none',
     unlockedStarPowers: [],
@@ -2681,6 +3061,12 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
     typeof r.selectedWeapon === 'string' && unlockedWeapons.includes(r.selectedWeapon as WeaponId)
       ? (r.selectedWeapon as WeaponId)
       : 'rifle';
+  const secondaryWeapon =
+    typeof r.secondaryWeapon === 'string' &&
+    unlockedWeapons.includes(r.secondaryWeapon as WeaponId) &&
+    r.secondaryWeapon !== selectedWeapon
+      ? (r.secondaryWeapon as WeaponId)
+      : undefined;
   const selectedOutfit =
     typeof r.selectedOutfit === 'string' && unlockedOutfits.includes(r.selectedOutfit as OutfitId)
       ? (r.selectedOutfit as OutfitId)
@@ -2698,6 +3084,82 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
       if (lv > 0) weaponLevels[k as WeaponId] = lv;
     }
   }
+
+  const wkRaw = (r.weaponKills && typeof r.weaponKills === 'object' ? r.weaponKills : {}) as Record<string, unknown>;
+  const weaponKills: Partial<Record<WeaponId, number>> = {};
+  for (const [k, v] of Object.entries(wkRaw)) {
+    if (VALID_WEAPONS.has(k)) {
+      const cnt = num(v);
+      if (cnt > 0) weaponKills[k as WeaponId] = cnt;
+    }
+  }
+  const unlockedWeaponSkins: WeaponSkinId[] = Array.isArray(r.unlockedWeaponSkins)
+    ? [...new Set(['default', ...r.unlockedWeaponSkins.filter((x): x is WeaponSkinId => typeof x === 'string' && VALID_WEAPON_SKINS.has(x))])] as WeaponSkinId[]
+    : ['default'];
+  const swsRaw = (r.selectedWeaponSkins && typeof r.selectedWeaponSkins === 'object' ? r.selectedWeaponSkins : {}) as Record<string, unknown>;
+  const selectedWeaponSkins: Partial<Record<WeaponId, WeaponSkinId>> = {};
+  for (const [k, v] of Object.entries(swsRaw)) {
+    if (VALID_WEAPONS.has(k) && typeof v === 'string' && unlockedWeaponSkins.includes(v as WeaponSkinId)) {
+      selectedWeaponSkins[k as WeaponId] = v as WeaponSkinId;
+    }
+  }
+  const claimedPassLevels = Array.isArray(r.claimedPassLevels)
+    ? [...new Set(r.claimedPassLevels.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= SEASON_PASS_MAX_LEVEL))].sort((a, b) => a - b)
+    : [];
+  const equippedTitle = typeof r.equippedTitle === 'string' ? r.equippedTitle.slice(0, 24) : '';
+  const bestBuildSnapshot: ZombieBuildSnapshot | undefined =
+    r.bestBuildSnapshot && typeof r.bestBuildSnapshot === 'object'
+      ? (() => {
+          const b = r.bestBuildSnapshot as Record<string, unknown>;
+          if (typeof b.weapon !== 'string' || !VALID_WEAPONS.has(b.weapon)) return undefined;
+          if (typeof b.outfit !== 'string' || !VALID_OUTFITS.has(b.outfit)) return undefined;
+          const skObj = b.skills && typeof b.skills === 'object' ? (b.skills as Record<string, unknown>) : {};
+          const cleanSkills: Partial<Record<RunSkillId, number>> = {};
+          for (const [skKey, skVal] of Object.entries(skObj)) {
+            if (typeof skVal === 'number' && skVal > 0) cleanSkills[skKey as RunSkillId] = Math.floor(skVal);
+          }
+          const cleanChips = Array.isArray(b.chips)
+            ? b.chips
+                .filter((c): c is { rarity: ChipRarity; stat: ChipStatId; value: number; perk?: ChipPerkId } =>
+                  Boolean(c && typeof c === 'object' && VALID_CHIP_RARITIES.has((c as { rarity: string }).rarity) && VALID_CHIP_STATS.has((c as { stat: string }).stat)),
+                )
+                .slice(0, 3)
+            : [];
+          return {
+            weapon: b.weapon as WeaponId,
+            ...(typeof b.secondaryWeapon === 'string' && VALID_WEAPONS.has(b.secondaryWeapon) ? { secondaryWeapon: b.secondaryWeapon as WeaponId } : {}),
+            outfit: b.outfit as OutfitId,
+            ...(typeof b.aura === 'string' && VALID_AURAS.has(b.aura) ? { aura: b.aura as AuraId } : {}),
+            ...(typeof b.starPower === 'string' && VALID_STAR_POWERS.has(b.starPower) ? { starPower: b.starPower as StarPowerId } : {}),
+            skills: cleanSkills,
+            chips: cleanChips,
+            mode: (typeof b.mode === 'string' ? b.mode : 'endless') as GameModeId,
+            difficulty: (b.difficulty === 'hard' || b.difficulty === 'nightmare' ? b.difficulty : 'normal') as DifficultyId,
+            timeSec: num(b.timeSec, 86400),
+            kills: num(b.kills),
+            wave: num(b.wave, 999),
+          };
+        })()
+      : undefined;
+  const runHistory: ZombieRunHistoryItem[] = Array.isArray(r.runHistory)
+    ? r.runHistory
+        .filter((it): it is ZombieRunHistoryItem => Boolean(it && typeof it === 'object' && typeof (it as ZombieRunHistoryItem).at === 'string'))
+        .slice(0, 20)
+        .map((it) => ({
+          at: it.at,
+          mode: (it.mode || 'endless') as GameModeId,
+          difficulty: (it.difficulty === 'hard' || it.difficulty === 'nightmare' ? it.difficulty : 'normal') as DifficultyId,
+          ...(it.mapId === 'city' || it.mapId === 'subway' || it.mapId === 'harbor' ? { mapId: it.mapId } : {}),
+          weapon: VALID_WEAPONS.has(it.weapon) ? it.weapon : 'rifle',
+          outfit: VALID_OUTFITS.has(it.outfit) ? it.outfit : 'agent',
+          timeSec: num(it.timeSec, 86400),
+          kills: num(it.kills),
+          wave: num(it.wave, 999),
+          gold: num(it.gold),
+          victory: Boolean(it.victory),
+          ...(typeof it.peakDps === 'number' && it.peakDps > 0 ? { peakDps: Math.floor(it.peakDps) } : {}),
+        }))
+    : [];
 
   const chips: TacticalChip[] = Array.isArray(r.chips)
     ? r.chips
@@ -2833,8 +3295,18 @@ export function sanitizeZombieProgress(raw: unknown): ZombieMetaProgress {
     unlockedWeapons: unlockedWeapons as WeaponId[],
     unlockedOutfits: unlockedOutfits as OutfitId[],
     selectedWeapon,
+    ...(secondaryWeapon ? { secondaryWeapon } : {}),
     selectedOutfit,
     weaponLevels,
+    weaponKills,
+    unlockedWeaponSkins,
+    selectedWeaponSkins,
+    seasonXp: num(r.seasonXp),
+    claimedPassLevels,
+    equippedTitle,
+    ...(bestBuildSnapshot ? { bestBuildSnapshot } : {}),
+    runHistory,
+    defenseClears: num(r.defenseClears, 100000),
     unlockedAuras: unlockedAuras as AuraId[],
     selectedAura,
     unlockedStarPowers,
@@ -2976,6 +3448,9 @@ export type ZombieGraphicsSettings = {
   hapticsEnabled: boolean;
   aimPriority: AimPriority;
   joystickMode: JoystickMode;
+  keybinds: ZombieKeybinds;
+  mobileBtnScale: number; // 0.8 .. 1.3
+  mobileBtnOpacity: number; // 0.45 .. 1.0
 };
 
 const SETTINGS_KEY = 'anton-zombie-survivor-settings-v2';
@@ -2998,6 +3473,9 @@ export function presetToSettings(
     hapticsEnabled: prev?.hapticsEnabled ?? true,
     aimPriority: prev?.aimPriority ?? ('nearest' as AimPriority),
     joystickMode: prev?.joystickMode ?? ('dynamic' as JoystickMode),
+    keybinds: prev?.keybinds ?? { ...DEFAULT_KEYBINDS },
+    mobileBtnScale: prev?.mobileBtnScale ?? 1.0,
+    mobileBtnOpacity: prev?.mobileBtnOpacity ?? 0.95,
   };
   if (preset === 'low') {
     return { ...base, preset, shadows: 'off', renderScale: 0.85, vfxDensity: 'low' };
@@ -3033,6 +3511,14 @@ export function loadZombieSettings(): ZombieGraphicsSettings {
         hapticsEnabled: typeof parsed.hapticsEnabled === 'boolean' ? parsed.hapticsEnabled : true,
         aimPriority: parsed.aimPriority === 'nearest' || parsed.aimPriority === 'boss' || parsed.aimPriority === 'manual' ? parsed.aimPriority : 'nearest',
         joystickMode: parsed.joystickMode === 'fixed' ? 'fixed' : 'dynamic',
+        keybinds: {
+          dash: typeof parsed.keybinds?.dash === 'string' ? parsed.keybinds.dash : DEFAULT_KEYBINDS.dash,
+          ult: typeof parsed.keybinds?.ult === 'string' ? parsed.keybinds.ult : DEFAULT_KEYBINDS.ult,
+          swap: typeof parsed.keybinds?.swap === 'string' ? parsed.keybinds.swap : DEFAULT_KEYBINDS.swap,
+          shop: typeof parsed.keybinds?.shop === 'string' ? parsed.keybinds.shop : DEFAULT_KEYBINDS.shop,
+        },
+        mobileBtnScale: typeof parsed.mobileBtnScale === 'number' && parsed.mobileBtnScale >= 0.75 && parsed.mobileBtnScale <= 1.35 ? parsed.mobileBtnScale : 1.0,
+        mobileBtnOpacity: typeof parsed.mobileBtnOpacity === 'number' && parsed.mobileBtnOpacity >= 0.4 && parsed.mobileBtnOpacity <= 1.0 ? parsed.mobileBtnOpacity : 0.95,
       };
     }
     // Migrate non-mood preferences from v1 while adopting the new 'night' default lighting mood
@@ -3056,6 +3542,9 @@ export function loadZombieSettings(): ZombieGraphicsSettings {
         hapticsEnabled: true,
         aimPriority: 'nearest',
         joystickMode: 'dynamic',
+        keybinds: { ...DEFAULT_KEYBINDS },
+        mobileBtnScale: 1.0,
+        mobileBtnOpacity: 0.95,
       };
     }
     return presetToSettings('high');

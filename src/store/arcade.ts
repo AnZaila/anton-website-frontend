@@ -4,7 +4,10 @@ import { api, getJson } from '../api/client';
 import {
   makeDefaultZombieProgress,
   sanitizeZombieProgress,
+  type WeaponId,
+  type ZombieBuildSnapshot,
   type ZombieMetaProgress,
+  type ZombieRunHistoryItem,
 } from '../games/zombie-survivor/data/config';
 import { getToken } from '../store/auth';
 import { formatLapTime } from '../utils/dawnBay';
@@ -342,6 +345,11 @@ type ArcadeStore = ArcadeData & {
       bestiaryKills?: Partial<Record<string, number>>;
       bossRushClearSec?: number;
       dailyChallenge?: { dateKey: string; score: number; kills: number; timeSec: number; cleared: boolean };
+      weaponKills?: Partial<Record<WeaponId, number>>;
+      seasonXpGain?: number;
+      buildSnapshot?: ZombieBuildSnapshot;
+      historyEntry?: ZombieRunHistoryItem;
+      defenseCleared?: boolean;
     },
   ) => boolean;
   recordDawnBayLap: (seconds: number) => boolean;
@@ -600,6 +608,28 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
         nextDaily[dc.dateKey] = dc;
       }
     }
+    const nextWeaponKills: Partial<Record<WeaponId, number>> = { ...(prev.weaponKills ?? {}) };
+    if (extra?.weaponKills) {
+      for (const [wk, cnt] of Object.entries(extra.weaponKills) as [WeaponId, number][]) {
+        if (typeof cnt === 'number' && cnt > 0) {
+          nextWeaponKills[wk] = (nextWeaponKills[wk] ?? 0) + Math.floor(cnt);
+        }
+      }
+    }
+    const nextSeasonXp = (prev.seasonXp ?? 0) + Math.max(0, Math.floor(extra?.seasonXpGain ?? 0));
+    const prevSnap = prev.bestBuildSnapshot;
+    const nextBuildSnapshot =
+      extra?.buildSnapshot &&
+      (!prevSnap ||
+        extra.buildSnapshot.kills >= prevSnap.kills ||
+        extra.buildSnapshot.timeSec >= prevSnap.timeSec)
+        ? extra.buildSnapshot
+        : prevSnap;
+    const nextRunHistory = extra?.historyEntry
+      ? [extra.historyEntry, ...(prev.runHistory ?? [])].slice(0, 20)
+      : prev.runHistory ?? [];
+    const nextDefenseClears = (prev.defenseClears ?? 0) + (extra?.defenseCleared ? 1 : 0);
+
     const nextProg: ZombieMetaProgress = {
       ...prev,
       gold: prev.gold + g,
@@ -610,6 +640,11 @@ export const useArcadeStore = create<ArcadeStore>((set, get) => ({
       bossRushBestSec: nextBossRushBest,
       bossRushClears: nextBossRushClears,
       dailyChallengeBest: nextDaily,
+      weaponKills: nextWeaponKills,
+      seasonXp: nextSeasonXp,
+      ...(nextBuildSnapshot ? { bestBuildSnapshot: nextBuildSnapshot } : {}),
+      runHistory: nextRunHistory,
+      defenseClears: nextDefenseClears,
     };
     const mm = String(Math.floor(sec / 60)).padStart(2, '0');
     const ss = String(sec % 60).padStart(2, '0');

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { AURA_MAP, OUTFIT_MAP, type AuraId, type OutfitId, type WeaponId } from '../data/config';
+import { AURA_MAP, OUTFIT_MAP, type AuraId, type OutfitId, type WeaponId, type WeaponSkinId } from '../data/config';
 import { getContactShadowTexture, getOutfitTorsoTexture } from './TextureFactory';
 import { buildWeapon3D, type Weapon3DModel } from './WeaponBuilder';
 
@@ -43,11 +43,12 @@ function mat(color: string, opts: { rough?: number; metal?: number; emissive?: s
 export function buildSurvivor3D(
   outfitId: OutfitId,
   weaponId: WeaponId,
-  opts?: { auraId?: AuraId; masterwork?: boolean },
+  opts?: { auraId?: AuraId; masterwork?: boolean; weaponSkin?: WeaponSkinId },
 ): SurvivorRig3D {
   const spec = OUTFIT_MAP[outfitId];
   const auraId: AuraId = opts?.auraId ?? 'none';
   const masterwork = Boolean(opts?.masterwork);
+  const weaponSkin: WeaponSkinId = opts?.weaponSkin ?? 'default';
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -306,7 +307,7 @@ export function buildSurvivor3D(
   if (weaponId === 'dual_smg') {
     offhandMount = new THREE.Group();
     offhandMount.position.set(0.08, -0.08, 0.34);
-    offhandModel = buildWeapon3D('dual_smg', masterwork);
+    offhandModel = buildWeapon3D('dual_smg', masterwork, weaponSkin);
     offhandMount.add(offhandModel.group);
     leftArm.add(offhandMount);
   }
@@ -323,7 +324,7 @@ export function buildSurvivor3D(
   // Weapon attached to right hand/mount pointing along +Z
   const weaponMount = new THREE.Group();
   weaponMount.position.set(-0.08, -0.08, 0.34);
-  const weaponModel = buildWeapon3D(weaponId, masterwork);
+  const weaponModel = buildWeapon3D(weaponId, masterwork, weaponSkin);
   weaponMount.add(weaponModel.group);
   rightArm.add(weaponMount);
   body.add(rightArm);

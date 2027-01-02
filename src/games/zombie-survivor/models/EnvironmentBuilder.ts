@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import type { MapId } from '../data/config';
 import {
   getAsphaltBumpTexture,
   getAsphaltTexture,
@@ -55,7 +56,47 @@ export type ExplosiveBarrel3D = {
   mesh: THREE.Group;
 };
 
+export type BuildingOccluder3D = {
+  x: number;
+  z: number;
+  hx: number;
+  hz: number;
+  h: number;
+  materials: THREE.MeshStandardMaterial[];
+  faded: boolean;
+};
+
+export type InteractiveTrapKind = 'electric_grid' | 'crane_drop' | 'turret_bunker';
+
+export type InteractiveTrap3D = {
+  id: string;
+  kind: InteractiveTrapKind;
+  x: number;
+  z: number;
+  targetX: number;
+  targetZ: number;
+  radius: number;
+  cd: number;
+  maxCd: number;
+  activeTimer: number;
+  ring: THREE.Mesh;
+  beacon: THREE.Mesh;
+  group: THREE.Group;
+};
+
+export type SubwayTrain3D = {
+  group: THREE.Group;
+  trackZ: number;
+  dir: 1 | -1;
+  x: number;
+  active: boolean;
+  warnTimer: number;
+  cd: number;
+  warnStrip: THREE.Mesh;
+};
+
 export type CityArena3D = {
+  mapId: MapId;
   group: THREE.Group;
   obstacles: StaticObstacle[];
   grassZones: GrassZone[];
@@ -63,6 +104,9 @@ export type CityArena3D = {
   blinkers: THREE.Mesh[];
   lampPools: THREE.MeshBasicMaterial[];
   lampBulbs: THREE.MeshBasicMaterial[];
+  buildingOccluders: BuildingOccluder3D[];
+  traps: InteractiveTrap3D[];
+  subwayTrain?: SubwayTrain3D;
 };
 
 /**
@@ -549,6 +593,8 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
   const blinkers: THREE.Mesh[] = [];
   const lampPools: THREE.MeshBasicMaterial[] = [];
   const lampBulbs: THREE.MeshBasicMaterial[] = [];
+  const buildingOccluders: BuildingOccluder3D[] = [];
+  const traps: InteractiveTrap3D[] = [];
   const size = arenaHalf * 2;
 
   // 1. Textured Sun-Weathered Urban Asphalt Ground with subtle Bump Relief!
@@ -735,13 +781,16 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     bldg.rotation.y = b.rotY;
     group.add(bldg);
     const swap = Math.abs(Math.sin(b.rotY)) > 0.7;
-    obstacles.push({
-      x: b.x,
-      z: b.z,
-      hx: (swap ? b.d : b.w) / 2 + 0.1,
-      hz: (swap ? b.w : b.d) / 2 + 0.1,
-      kind: 'building',
+    const hx = (swap ? b.d : b.w) / 2 + 0.1;
+    const hz = (swap ? b.w : b.d) / 2 + 0.1;
+    obstacles.push({ x: b.x, z: b.z, hx, hz, kind: 'building' });
+    const mats: THREE.MeshStandardMaterial[] = [];
+    bldg.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+        if (!mats.includes(obj.material)) mats.push(obj.material);
+      }
     });
+    buildingOccluders.push({ x: b.x, z: b.z, hx, hz, h: b.h, materials: mats, faded: false });
   }
 
   // 4 Roadside Bus Shelters along the main crossroad
@@ -1199,7 +1248,446 @@ export function buildCityArena3D(arenaHalf: number): CityArena3D {
     });
   });
 
-  return { group, obstacles, grassZones, barrels, blinkers, lampPools, lampBulbs };
+  // 12. Interactive Tactical Traps (High-Voltage Shock Grid Switch & Heavy Auto-Turret Bunker!)
+  const makeTrapTerminal = (
+    id: string,
+    kind: InteractiveTrapKind,
+    x: number,
+    z: number,
+    targetX: number,
+    targetZ: number,
+    radius: number,
+    maxCd: number,
+    colHex: string,
+  ): InteractiveTrap3D => {
+    const tg = new THREE.Group();
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.8, 0.9, 8),
+      new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.72, roughness: 0.28 }),
+    );
+    plinth.position.y = 0.45;
+    plinth.castShadow = true;
+    tg.add(plinth);
+    const beacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.32, 0),
+      new THREE.MeshStandardMaterial({ color: colHex, emissive: colHex, emissiveIntensity: 2.0, roughness: 0.15 }),
+    );
+    beacon.position.y = 1.38;
+    tg.add(beacon);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(2.0, 2.35, 28),
+      new THREE.MeshBasicMaterial({
+        color: colHex,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    tg.add(ring);
+    tg.position.set(x, 0, z);
+    group.add(tg);
+    return { id, kind, x, z, targetX, targetZ, radius, cd: 0, maxCd, activeTimer: 0, ring, beacon, group: tg };
+  };
+
+  traps.push(
+    makeTrapTerminal('city_grid_w', 'electric_grid', -16, 0, -16, 0, 9.5, 18, '#38BDF8'),
+    makeTrapTerminal('city_bunker_e', 'turret_bunker', 16, 0, 16, 0, 14.0, 20, '#FACC15'),
+  );
+
+  return {
+    mapId: 'city',
+    group,
+    obstacles,
+    grassZones,
+    barrels,
+    blinkers,
+    lampPools,
+    lampBulbs,
+    buildingOccluders,
+    traps,
+  };
+}
+
+/**
+ * Builds any of the 3 distinct 3D Battle Maps:
+ * - 'city': Neon Wasteland City (crossroad avenues, parks, buildings, Electric Grid + Turret Bunker)
+ * - 'subway': Underground Metro Hub (dual rail tracks, support pillars, passing 3D Subway Train!)
+ * - 'harbor': Cargo Container Harbor (colorful corrugated container maze + Gantry Crane Drop!)
+ */
+export function buildArena3D(arenaHalf: number, mapId: MapId = 'city'): CityArena3D {
+  if (mapId === 'city') return buildCityArena3D(arenaHalf);
+
+  const group = new THREE.Group();
+  const obstacles: StaticObstacle[] = [];
+  const grassZones: GrassZone[] = [];
+  const barrels: ExplosiveBarrel3D[] = [];
+  const blinkers: THREE.Mesh[] = [];
+  const lampPools: THREE.MeshBasicMaterial[] = [];
+  const lampBulbs: THREE.MeshBasicMaterial[] = [];
+  const buildingOccluders: BuildingOccluder3D[] = [];
+  const traps: InteractiveTrap3D[] = [];
+  const size = arenaHalf * 2;
+
+  const isSubway = mapId === 'subway';
+
+  // Base floor
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: isSubway ? getSidewalkTexture() : getAsphaltTexture(),
+    color: isSubway ? '#475569' : '#64748B',
+    roughness: isSubway ? 0.62 : 0.86,
+    metalness: isSubway ? 0.18 : 0.1,
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(size + 40, size + 40), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  // Outer perimeter walls
+  const borderMat = new THREE.MeshStandardMaterial({
+    color: isSubway ? '#1E293B' : '#0F172A',
+    roughness: 0.75,
+    metalness: 0.35,
+  });
+  const wallN = new THREE.Mesh(new THREE.BoxGeometry(size + 6, 4.5, 2.2), borderMat);
+  wallN.position.set(0, 2.25, -arenaHalf - 1.1);
+  const wallS = wallN.clone();
+  wallS.position.set(0, 2.25, arenaHalf + 1.1);
+  const wallE = new THREE.Mesh(new THREE.BoxGeometry(2.2, 4.5, size + 6), borderMat);
+  wallE.position.set(arenaHalf + 1.1, 2.25, 0);
+  const wallW = wallE.clone();
+  wallW.position.set(-arenaHalf - 1.1, 2.25, 0);
+  group.add(wallN, wallS, wallE, wallW);
+
+  const makeTrap = (
+    id: string,
+    kind: InteractiveTrapKind,
+    x: number,
+    z: number,
+    targetX: number,
+    targetZ: number,
+    radius: number,
+    maxCd: number,
+    colHex: string,
+  ): InteractiveTrap3D => {
+    const tg = new THREE.Group();
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.65, 0.82, 0.95, 8),
+      new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.75, roughness: 0.25 }),
+    );
+    plinth.position.y = 0.48;
+    plinth.castShadow = true;
+    tg.add(plinth);
+    const beacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.34, 0),
+      new THREE.MeshStandardMaterial({ color: colHex, emissive: colHex, emissiveIntensity: 2.1, roughness: 0.15 }),
+    );
+    beacon.position.y = 1.42;
+    tg.add(beacon);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(2.1, 2.45, 28),
+      new THREE.MeshBasicMaterial({
+        color: colHex,
+        transparent: true,
+        opacity: 0.76,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    tg.add(ring);
+    tg.position.set(x, 0, z);
+    group.add(tg);
+    return { id, kind, x, z, targetX, targetZ, radius, cd: 0, maxCd, activeTimer: 0, ring, beacon, group: tg };
+  };
+
+  let subwayTrain: SubwayTrain3D | undefined;
+
+  if (isSubway) {
+    // SUBWAY HUB: Dual East-West recessed rail corridor at z = -12 and z = +12 + yellow platform safety edges + tiled support pillars!
+    const railBedMat = new THREE.MeshStandardMaterial({ color: '#0B1120', roughness: 0.95 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.9, roughness: 0.22 });
+    const warnYellowMat = new THREE.MeshBasicMaterial({ color: '#FACC15' });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.55, metalness: 0.25 });
+    const neonStripMat = new THREE.MeshBasicMaterial({ color: '#A855F7' });
+
+    for (const tz of [-12, 12]) {
+      const bed = new THREE.Mesh(new THREE.PlaneGeometry(size, 5.2), railBedMat);
+      bed.rotation.x = -Math.PI / 2;
+      bed.position.set(0, 0.025, tz);
+      group.add(bed);
+      for (const roff of [-1.2, 1.2]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(size, 0.12, 0.18), steelMat);
+        rail.position.set(0, 0.06, tz + roff);
+        group.add(rail);
+      }
+      for (const soff of [-2.85, 2.85]) {
+        const line = new THREE.Mesh(new THREE.PlaneGeometry(size, 0.34), warnYellowMat);
+        line.rotation.x = -Math.PI / 2;
+        line.position.set(0, 0.04, tz + soff);
+        group.add(line);
+      }
+    }
+
+    // Concrete Metro Support Pillars along platform edges
+    const pillarXs = [-48, -32, -16, 16, 32, 48];
+    const pillarZs = [-24, -4.5, 4.5, 24];
+    for (const px of pillarXs) {
+      for (const pz of pillarZs) {
+        if (Math.abs(px) < 18 && Math.abs(pz) < 6) continue;
+        const pMat = pillarMat.clone();
+        const pg = new THREE.Group();
+        const col = new THREE.Mesh(new THREE.BoxGeometry(2.1, 5.4, 2.1), pMat);
+        col.position.y = 2.7;
+        col.castShadow = true;
+        col.receiveShadow = true;
+        const band = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.24, 2.2), neonStripMat);
+        band.position.y = 3.6;
+        pg.add(col, band);
+        pg.position.set(px, 0, pz);
+        group.add(pg);
+        obstacles.push({ x: px, z: pz, hx: 1.15, hz: 1.15, kind: 'building' });
+        buildingOccluders.push({ x: px, z: pz, hx: 1.15, hz: 1.15, h: 5.4, materials: [pMat], faded: false });
+      }
+    }
+
+    // Passing 3-Car Illuminated 3D Subway Train!
+    const trainGroup = new THREE.Group();
+    const carMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.72, roughness: 0.25 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: '#7C3AED', emissive: '#A855F7', emissiveIntensity: 0.9 });
+    const winMat = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
+    for (let c = -1; c <= 1; c += 1) {
+      const car = new THREE.Mesh(new THREE.BoxGeometry(11.5, 3.1, 3.3), carMat);
+      car.position.set(c * 12.2, 1.65, 0);
+      car.castShadow = true;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.42, 3.38), stripeMat);
+      stripe.position.set(c * 12.2, 1.25, 0);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.85, 3.36), winMat);
+      win.position.set(c * 12.2, 2.15, 0);
+      trainGroup.add(car, stripe, win);
+    }
+    trainGroup.visible = false;
+    group.add(trainGroup);
+
+    const warnStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, 4.8),
+      new THREE.MeshBasicMaterial({
+        color: '#EF4444',
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    warnStrip.rotation.x = -Math.PI / 2;
+    warnStrip.position.set(0, 0.09, -12);
+    warnStrip.visible = false;
+    group.add(warnStrip);
+
+    subwayTrain = {
+      group: trainGroup,
+      trackZ: -12,
+      dir: 1,
+      x: -arenaHalf - 25,
+      active: false,
+      warnTimer: 0,
+      cd: 11,
+      warnStrip,
+    };
+
+    traps.push(
+      makeTrap('sub_grid_n', 'electric_grid', 0, -20, 0, -12, 10.5, 16, '#C084FC'),
+      makeTrap('sub_grid_s', 'electric_grid', 0, 20, 0, 12, 10.5, 16, '#38BDF8'),
+    );
+  } else {
+    // CARGO HARBOR: Waterfront water strip + Colorful 3D Shipping Containers + Gantry Crane Drop Terminals!
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: '#0369A1',
+      emissive: '#0C4A6E',
+      emissiveIntensity: 0.45,
+      roughness: 0.14,
+      metalness: 0.72,
+    });
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(size + 60, 24), waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(0, -0.05, -arenaHalf - 12);
+    group.add(water);
+
+    const containerColors = ['#DC2626', '#0284C7', '#D97706', '#16A34A', '#4F46E5', '#EA580C'];
+    const containerSpots: { x: number; z: number; rotY: number; h: number }[] = [
+      { x: -24, z: -18, rotY: 0, h: 3.4 },
+      { x: 24, z: -18, rotY: 0, h: 3.4 },
+      { x: -24, z: 18, rotY: 0, h: 3.4 },
+      { x: 24, z: 18, rotY: 0, h: 3.4 },
+      { x: -40, z: 0, rotY: Math.PI / 2, h: 4.8 },
+      { x: 40, z: 0, rotY: Math.PI / 2, h: 4.8 },
+      { x: 0, z: -34, rotY: 0, h: 4.6 },
+      { x: 0, z: 34, rotY: 0, h: 4.6 },
+      { x: -46, z: -36, rotY: 0, h: 3.4 },
+      { x: 46, z: -36, rotY: 0, h: 3.4 },
+      { x: -46, z: 36, rotY: 0, h: 3.4 },
+      { x: 46, z: 36, rotY: 0, h: 3.4 },
+      { x: -12, z: -46, rotY: Math.PI / 2, h: 3.4 },
+      { x: 12, z: 46, rotY: Math.PI / 2, h: 3.4 },
+    ];
+    containerSpots.forEach((c, idx) => {
+      const cMat = new THREE.MeshStandardMaterial({
+        color: containerColors[idx % containerColors.length],
+        roughness: 0.52,
+        metalness: 0.45,
+      });
+      const cg = new THREE.Group();
+      const w = 9.2;
+      const d = 3.2;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, c.h, d), cMat);
+      body.position.y = c.h / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      cg.add(body);
+      // Hazard stripe rim
+      const rim = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.08, 0.25, d + 0.08),
+        new THREE.MeshBasicMaterial({ color: '#FACC15' }),
+      );
+      rim.position.y = 0.2;
+      cg.add(rim);
+      cg.position.set(c.x, 0, c.z);
+      cg.rotation.y = c.rotY;
+      group.add(cg);
+      const swap = Math.abs(Math.sin(c.rotY)) > 0.7;
+      const hx = (swap ? d : w) / 2 + 0.15;
+      const hz = (swap ? w : d) / 2 + 0.15;
+      obstacles.push({ x: c.x, z: c.z, hx, hz, kind: 'building' });
+      buildingOccluders.push({ x: c.x, z: c.z, hx, hz, h: c.h, materials: [cMat], faded: false });
+    });
+
+    // Overhead Gantry Crane Drop Terminals + High-Voltage Dock Switch!
+    traps.push(
+      makeTrap('harbor_crane_w', 'crane_drop', -12, -8, -12, -16, 8.2, 16, '#F97316'),
+      makeTrap('harbor_crane_e', 'crane_drop', 12, 8, 12, 16, 8.2, 16, '#FACC15'),
+      makeTrap('harbor_grid_c', 'electric_grid', 0, 16, 0, 16, 9.5, 18, '#38BDF8'),
+    );
+  }
+
+  // Interactive Shootable Barrels across Subway & Harbor
+  const barrelMat = new THREE.MeshStandardMaterial({ map: getBarrelTexture(), roughness: 0.38, metalness: 0.5 });
+  const empMat = new THREE.MeshStandardMaterial({ color: '#1E3A8A', emissive: '#38BDF8', emissiveIntensity: 0.65, metalness: 0.7 });
+  const cryoMat = new THREE.MeshStandardMaterial({ color: '#E0F2FE', emissive: '#0284C7', emissiveIntensity: 0.55, metalness: 0.5 });
+  const barrelPts: [number, number][] = [
+    [-10, -10], [10, -10], [-10, 10], [10, 10],
+    [-26, 0], [26, 0], [0, -26], [0, 26],
+    [-36, -24], [36, 24], [-36, 24], [36, -24],
+  ];
+  barrelPts.forEach(([bx, bz], idx) => {
+    const kind: ExplosiveBarrelKind = idx % 3 === 1 ? 'emp' : idx % 3 === 2 ? 'cryo' : 'fuel';
+    const bg = new THREE.Group();
+    const cyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.46, 0.48, 1.2, 12),
+      kind === 'emp' ? empMat : kind === 'cryo' ? cryoMat : barrelMat,
+    );
+    cyl.position.y = 0.6;
+    cyl.castShadow = true;
+    bg.add(cyl);
+    bg.position.set(bx, 0, bz);
+    group.add(bg);
+    barrels.push({
+      id: idx + 1,
+      kind,
+      x: bx,
+      z: bz,
+      r: 0.65,
+      hp: 30,
+      maxHp: 30,
+      alive: true,
+      respawnTimer: 0,
+      mesh: bg,
+    });
+  });
+
+  return {
+    mapId,
+    group,
+    obstacles,
+    grassZones,
+    barrels,
+    blinkers,
+    lampPools,
+    lampBulbs,
+    buildingOccluders,
+    traps,
+    subwayTrain,
+  };
+}
+
+export type DefenseTower3D = {
+  root: THREE.Group;
+  core: THREE.Mesh;
+  ring: THREE.Mesh;
+  beam: THREE.Mesh;
+};
+
+/** Central 3D Extraction Relay Tower for Defense / Evacuation Mode! */
+export function buildDefenseTower3D(): DefenseTower3D {
+  const root = new THREE.Group();
+  const baseMat = new THREE.MeshStandardMaterial({ color: '#1E293B', metalness: 0.78, roughness: 0.25 });
+  const plateMat = new THREE.MeshStandardMaterial({ color: '#0284C7', metalness: 0.65, roughness: 0.3 });
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: '#7DD3FC',
+    emissive: '#38BDF8',
+    emissiveIntensity: 2.2,
+    roughness: 0.12,
+  });
+
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.2, 1.0, 8), baseMat);
+  plinth.position.y = 0.5;
+  plinth.castShadow = true;
+  root.add(plinth);
+
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, 4.2, 8), plateMat);
+  mast.position.y = 2.8;
+  mast.castShadow = true;
+  root.add(mast);
+
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), coreMat);
+  core.position.y = 5.4;
+  root.add(core);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(3.2, 3.65, 36),
+    new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.7,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.08;
+  root.add(ring);
+
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.35, 0.9, 26, 12, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  beam.position.y = 13;
+  root.add(beam);
+
+  root.visible = false;
+  return { root, core, ring, beam };
 }
 
 export type StagePortal3D = {

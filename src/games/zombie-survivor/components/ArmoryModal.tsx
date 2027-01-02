@@ -14,11 +14,13 @@ import {
   MAX_WEAPON_LEVEL,
   WEAPONS,
   WEAPON_MAP,
+  WEAPON_SKINS,
   getWeaponUpgradeCost,
   type AuraId,
   type LoadoutPreset,
   type OutfitId,
   type WeaponId,
+  type WeaponSkinId,
   type ZombieMetaProgress,
 } from '../data/config';
 import { playWeaponShot } from '../engine/AudioSynth';
@@ -45,6 +47,8 @@ type Props = {
   onClose: () => void;
   onWeaponAction: (id: WeaponId) => void;
   onWeaponUpgrade: (id: WeaponId) => void;
+  onSetSecondaryWeapon?: (id: WeaponId) => void;
+  onSelectWeaponSkin?: (weaponId: WeaponId, skinId: WeaponSkinId) => void;
   onSavePreset: (slotIdx: number) => void;
   onApplyPreset: (preset: LoadoutPreset) => void;
 };
@@ -87,6 +91,8 @@ export function ArmoryModal({
   onClose,
   onWeaponAction,
   onWeaponUpgrade,
+  onSetSecondaryWeapon,
+  onSelectWeaponSkin,
   onSavePreset,
   onApplyPreset,
 }: Props) {
@@ -105,6 +111,9 @@ export function ArmoryModal({
   const spec = WEAPON_MAP[selectedId] ?? WEAPONS[0];
   const unlocked = progress.unlockedWeapons.includes(selectedId);
   const equipped = progress.selectedWeapon === selectedId;
+  const isSecondary = progress.secondaryWeapon === selectedId;
+  const activeSkin: WeaponSkinId = progress.selectedWeaponSkins?.[selectedId] ?? 'default';
+  const weaponKillCount = progress.weaponKills?.[selectedId] ?? 0;
   const wLv = progress.weaponLevels[selectedId] ?? 0;
   const maxed = wLv >= MAX_WEAPON_LEVEL;
   const upgCost = getWeaponUpgradeCost(spec, wLv);
@@ -181,14 +190,14 @@ export function ArmoryModal({
     scene.add(soloHolder);
 
     if (closeup) {
-      soloWeapon = buildWeapon3D(selectedId, maxed);
+      soloWeapon = buildWeapon3D(selectedId, maxed, activeSkin);
       soloWeapon.group.scale.setScalar(2.45);
       soloWeapon.group.position.set(0, 1.15, -0.45);
       soloHolder.add(soloWeapon.group);
       camera.position.set(2.4, 1.85, 3.2);
       camera.lookAt(0, 1.12, 0);
     } else {
-      heroRig = buildSurvivor3D(outfitId, selectedId, { auraId, masterwork: maxed });
+      heroRig = buildSurvivor3D(outfitId, selectedId, { auraId, masterwork: maxed, weaponSkin: activeSkin });
       heroRig.root.position.set(0, 0.16, 0);
       scene.add(heroRig.root);
       camera.position.set(2.6, 2.55, 4.6);
@@ -383,7 +392,7 @@ export function ArmoryModal({
       pedRingMat.dispose();
       renderer.dispose();
     };
-  }, [open, selectedId, outfitId, auraId, maxed, closeup, spec]);
+  }, [open, selectedId, outfitId, auraId, maxed, closeup, spec, activeSkin]);
 
   if (!open) return null;
 
@@ -555,6 +564,21 @@ export function ArmoryModal({
                   >
                     {maxed ? '★ Lv.5 宗师镀金' : unlocked ? `Lv.${wLv}` : isEn ? 'LOCKED' : '未解锁'}
                   </Box>
+                  <Box
+                    sx={{
+                      px: 0.6,
+                      py: 0.1,
+                      borderRadius: 0.7,
+                      bgcolor: 'rgba(15, 23, 42, 0.88)',
+                      border: `1.5px solid ${BRAWL_INK}`,
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '0.58rem',
+                      fontWeight: 900,
+                      color: '#FB923C',
+                    }}
+                  >
+                    ☠ {weaponKillCount.toLocaleString()} {isEn ? 'Kills' : '杀'}
+                  </Box>
                 </Stack>
                 <Typography sx={{ mt: 0.2, fontSize: '0.62rem', fontWeight: 800, color: '#BAE6FD', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                   {firingBadge ? (isEn ? '🔥 Live 2.0s Test Fire Active' : '🔥 正在向靶场深处实景试射...') : isEn ? 'Drag to rotate 360°' : '拖动可 360° 旋转观赏'}
@@ -690,41 +714,97 @@ export function ArmoryModal({
                 </Typography>
               </Box>
 
-              {/* Equip / Unlock + Upgrade Action Buttons */}
-              <Stack direction="row" spacing={0.85}>
+              {/* 3D Weapon Skin Selector Strip */}
+              {onSelectWeaponSkin ? (
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
+                  <Typography sx={{ fontSize: '0.62rem', fontWeight: 900, color: '#94A3B8', mr: 0.25 }}>
+                    {isEn ? 'SKIN:' : '涂装:'}
+                  </Typography>
+                  {WEAPON_SKINS.map((sk) => {
+                    const owned = sk.id === 'default' || (progress.unlockedWeaponSkins ?? ['default']).includes(sk.id);
+                    const isCur = activeSkin === sk.id;
+                    const canBuy = !owned && progress.gold >= sk.cost;
+                    return (
+                      <Button
+                        key={sk.id}
+                        size="small"
+                        disabled={!owned && !canBuy}
+                        onClick={() => onSelectWeaponSkin(selectedId, sk.id)}
+                        sx={{
+                          ...(isCur
+                            ? brawlBtnSx(sk.color, sk.color, BRAWL_INK, BRAWL_INK)
+                            : owned
+                              ? brawlBtnSx('#334155', '#1E293B', '#0F172A', '#E2E8F0')
+                              : brawlBtnSx('#1E293B', '#0F172A', '#020617', '#FB923C')),
+                          height: 24,
+                          minWidth: 0,
+                          px: 0.75,
+                          fontSize: '0.6rem',
+                          borderColor: isCur ? '#FFFFFF' : BRAWL_INK,
+                        }}
+                      >
+                        {isCur ? '✓ ' : !owned ? '🔒 ' : ''}
+                        {isEn ? sk.nameEn : sk.nameZh}
+                        {!owned ? ` ${sk.cost}G` : ''}
+                      </Button>
+                    );
+                  })}
+                </Stack>
+              ) : null}
+
+              {/* Equip / Unlock + Secondary Q-Swap + Upgrade Action Buttons */}
+              <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.65 }}>
                 <Button
-                  fullWidth
-                  disabled={!unlocked && !canAfford}
-                  startIcon={!unlocked ? <LockOutlinedIcon sx={{ fontSize: 15 }} /> : undefined}
-                  onClick={() => onWeaponAction(selectedId)}
                   sx={{
+                    flex: '1 1 130px',
                     ...(equipped
                       ? brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK)
                       : unlocked
                         ? brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF')
                         : brawlBtnSx('#FB923C', '#D97706', '#78350F', '#FFFFFF')),
-                    height: 38,
-                    fontSize: '0.78rem',
+                    height: 36,
+                    fontSize: '0.74rem',
                   }}
+                  disabled={!unlocked && !canAfford}
+                  startIcon={!unlocked ? <LockOutlinedIcon sx={{ fontSize: 15 }} /> : undefined}
+                  onClick={() => onWeaponAction(selectedId)}
                 >
                   {equipped
-                    ? isEn ? '✓ Equipped' : '✓ 当前出战武器'
+                    ? isEn ? '✓ Primary' : '✓ 主武器出战'
                     : unlocked
-                      ? isEn ? 'Equip Weapon' : '装备出战'
+                      ? isEn ? 'Equip Primary' : '设为主武器'
                       : isEn ? `Unlock · ${spec.cost}G` : `解锁武器 · ${spec.cost}G`}
                 </Button>
 
+                {unlocked && !equipped && onSetSecondaryWeapon ? (
+                  <Button
+                    onClick={() => onSetSecondaryWeapon(selectedId)}
+                    sx={{
+                      flex: '1 1 120px',
+                      ...(isSecondary
+                        ? brawlBtnSx('#C084FC', '#9333EA', '#581C87', '#FFFFFF')
+                        : brawlBtnSx('#334155', '#1E293B', '#0F172A', '#E2E8F0')),
+                      height: 36,
+                      fontSize: '0.72rem',
+                    }}
+                  >
+                    {isSecondary
+                      ? isEn ? '✓ 2nd Slot (Q)' : '✓ 已设副武 (Q切)'
+                      : isEn ? 'Set 2nd (Q Swap)' : '设为副武 (Q热切)'}
+                  </Button>
+                ) : null}
+
                 {unlocked ? (
                   <Button
-                    fullWidth
                     disabled={!canUpgrade}
                     onClick={() => onWeaponUpgrade(selectedId)}
                     sx={{
+                      flex: '1 1 130px',
                       ...(maxed
                         ? brawlBtnSx('#FDE047', '#EAB308', '#A16207', BRAWL_INK)
                         : brawlBtnSx('#4ADE80', '#16A34A', BRAWL_GREEN_LIP, '#FFFFFF')),
-                      height: 38,
-                      fontSize: '0.78rem',
+                      height: 36,
+                      fontSize: '0.74rem',
                     }}
                   >
                     {maxed
