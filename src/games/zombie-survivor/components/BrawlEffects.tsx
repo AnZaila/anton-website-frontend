@@ -302,6 +302,7 @@ export function BrawlGachaRevealModal({
         position: 'absolute',
         inset: 0,
         zIndex: 42,
+        pointerEvents: 'auto',
         bgcolor: 'rgba(6, 11, 24, 0.86)',
         backdropFilter: 'blur(6px)',
         display: 'flex',

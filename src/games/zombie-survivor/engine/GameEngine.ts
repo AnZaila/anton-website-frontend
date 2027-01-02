@@ -1023,6 +1023,15 @@ export class ZombieGameEngine3D {
   private statusBanner = '';
   private statusBannerTimer = 0;
   private firingNow = false;
+  private hudScale = 1;
+  private hudIsPortrait = false;
+  private hudOffsetX = 0;
+  private hudOffsetY = 0;
+  private autoBattle = false;
+  private autoBattleOrbitSign = 1;
+  private autoBattleOrbitFlipCd = 7;
+  private autoBattleSwapCd = 5;
+  private autoBattleDefenseCd = 0;
 
   private tmpProj = new THREE.Vector3();
   private tmpMuzzle = new THREE.Vector3();
@@ -1167,14 +1176,14 @@ export class ZombieGameEngine3D {
     this.hordeInstancer = new ZombieHordeInstancer(260);
     this.scene.add(this.hordeInstancer.group);
 
-    // High-Powered Tactical Flashlight Spotlight + Warm Surround Fill
+    // Tactical Flashlight Spotlight + Subtle Surround Fill (Blackout event only)
     this.flashlightTarget = new THREE.Object3D();
     this.scene.add(this.flashlightTarget);
-    this.flashlight = new THREE.SpotLight('#FFFDF2', 0, 42, Math.PI / 3.8, 0.36, 0.52);
+    this.flashlight = new THREE.SpotLight('#FFFDF2', 0, 32, Math.PI / 4.2, 0.48, 0.85);
     this.flashlight.target = this.flashlightTarget;
     this.scene.add(this.flashlight);
 
-    this.flashlightFill = new THREE.PointLight('#FFFBEB', 0, 15, 0.75);
+    this.flashlightFill = new THREE.PointLight('#FFFBEB', 0, 12, 1.0);
     this.scene.add(this.flashlightFill);
 
     // Dynamic Thunderstorm 3D Rain Streaks
@@ -1397,6 +1406,18 @@ export class ZombieGameEngine3D {
 
     this.lastTs = performance.now();
     this.loop(this.lastTs);
+  }
+
+  public setHudMetrics(scale: number, isPortrait: boolean, offsetX = 0, offsetY = 0) {
+    this.hudScale = Math.max(0.35, Math.min(4.0, scale));
+    this.hudIsPortrait = isPortrait;
+    this.hudOffsetX = Math.max(0, offsetX);
+    this.hudOffsetY = Math.max(0, offsetY);
+  }
+
+  /** Admin-granted autonomous AI autopilot (auto kiting, XP/medkit farming, dodge-dashing, ultimates & objectives). */
+  public setAutoBattle(enabled: boolean) {
+    this.autoBattle = enabled;
   }
 
   public applyGraphicsSettings(next: ZombieGraphicsSettings) {
@@ -2023,17 +2044,22 @@ export class ZombieGameEngine3D {
     this.emitHud();
   }
 
-  public triggerDash() {
+  public triggerDash(overrideDirX?: number, overrideDirZ?: number) {
     if (!this.running || this.paused || this.downed || this.dashCd > 0) return;
     let dx = 0;
     let dz = 0;
-    if (this.keys.has('w') || this.keys.has('arrowup')) dz -= 1;
-    if (this.keys.has('s') || this.keys.has('arrowdown')) dz += 1;
-    if (this.keys.has('a') || this.keys.has('arrowleft')) dx -= 1;
-    if (this.keys.has('d') || this.keys.has('arrowright')) dx += 1;
-    if (this.joystick.active && Math.hypot(this.joystick.dx, this.joystick.dy) > 0.1) {
-      dx += this.joystick.dx;
-      dz += this.joystick.dy;
+    if (overrideDirX !== undefined && overrideDirZ !== undefined && Math.hypot(overrideDirX, overrideDirZ) > 0.05) {
+      dx = overrideDirX;
+      dz = overrideDirZ;
+    } else {
+      if (this.keys.has('w') || this.keys.has('arrowup')) dz -= 1;
+      if (this.keys.has('s') || this.keys.has('arrowdown')) dz += 1;
+      if (this.keys.has('a') || this.keys.has('arrowleft')) dx -= 1;
+      if (this.keys.has('d') || this.keys.has('arrowright')) dx += 1;
+      if (this.joystick.active && Math.hypot(this.joystick.dx, this.joystick.dy) > 0.1) {
+        dx += this.joystick.dx;
+        dz += this.joystick.dy;
+      }
     }
     const len = Math.hypot(dx, dz);
     if (len > 0.05) {
@@ -6047,10 +6073,10 @@ export class ZombieGameEngine3D {
       this.keyLight.intensity = 0.24 + this.lightningFlash * 2.2;
       const fx = Math.sin(this.yaw);
       const fz = Math.cos(this.yaw);
-      this.flashlight.intensity = 155;
+      this.flashlight.intensity = 46;
       this.flashlight.position.set(this.px - fx * 0.35, 2.75, this.pz - fz * 0.35);
-      this.flashlightTarget.position.set(this.px + fx * 17, 0.2, this.pz + fz * 17);
-      this.flashlightFill.intensity = 28;
+      this.flashlightTarget.position.set(this.px + fx * 16, 0.2, this.pz + fz * 16);
+      this.flashlightFill.intensity = 7;
       this.flashlightFill.position.set(this.px, 2.6, this.pz);
     } else {
       this.flashlight.intensity = 0;
@@ -6229,21 +6255,21 @@ export class ZombieGameEngine3D {
       }
     }
 
-    // Building / Container Occlusion Auto-Fade — ONLY triggered when the PLAYER is occluded behind a building/container!
+    // Buildings & containers remain 100% solid (no transparency/fading). Track occlusion only for subtle 2D player outline behind tall walls.
     let playerBehindOccluder = false;
     for (const oc of this.arena.buildingOccluders) {
       const zReach = oc.h * 1.55 + 5.0;
-      const shouldFade =
+      const occluded =
         Math.abs(this.px - oc.x) < oc.hx + 4.2 &&
         this.pz < oc.z + oc.hz + 1.0 &&
         this.pz > oc.z - oc.hz - zReach;
-      if (shouldFade) playerBehindOccluder = true;
-      if (shouldFade !== oc.faded) {
-        oc.faded = shouldFade;
+      if (occluded) playerBehindOccluder = true;
+      if (oc.faded) {
+        oc.faded = false;
         for (const m of oc.materials) {
-          m.transparent = shouldFade;
-          m.opacity = shouldFade ? 0.08 : 1.0;
-          m.depthWrite = !shouldFade;
+          m.transparent = false;
+          m.opacity = 1.0;
+          m.depthWrite = true;
           m.needsUpdate = true;
         }
       }
@@ -6447,6 +6473,314 @@ export class ZombieGameEngine3D {
       this.walkPhase += dt * 13.5;
       this.moving = true;
       this.standStillTimer = 0;
+    } else if (this.autoBattle && !this.downed) {
+      // =========================================================================
+      // ADMIN-GRANTED FULL AUTONOMOUS AI AUTOPILOT (Kite, Dodge, Farm XP/Medkits,
+      // Capture Objectives, Defuse Bombs, Warp Portals, Cast Ult & Hot-Swap!)
+      // =========================================================================
+      this.autoBattleOrbitFlipCd -= dt;
+      if (this.autoBattleOrbitFlipCd <= 0) {
+        this.autoBattleOrbitFlipCd = 6.5 + Math.random() * 5.0;
+        this.autoBattleOrbitSign = Math.random() < 0.5 ? 1 : -1;
+      }
+      this.autoBattleSwapCd = Math.max(0, this.autoBattleSwapCd - dt);
+      this.autoBattleDefenseCd = Math.max(0, this.autoBattleDefenseCd - dt);
+
+      let ax = 0;
+      let az = 0;
+      let dangerLevel = 0;
+      let urgentDash = false;
+      let closeEnemies = 0;
+      let bossNearby = false;
+
+      // 1) Evade incoming enemy projectiles (perpendicular + backward dodge!)
+      for (const ep of this.enemyBullets) {
+        const dx = this.px - ep.x;
+        const dz = this.pz - ep.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.05 && d < 8.5) {
+          const w = ((8.5 - d) / 8.5) ** 2 * 3.8;
+          // Perpendicular side-step relative to bullet velocity
+          const bSpd = Math.hypot(ep.vx, ep.vz) || 1;
+          const bnx = ep.vx / bSpd;
+          const bnz = ep.vz / bSpd;
+          const cross = dx * bnz - dz * bnx;
+          const sideSign = cross >= 0 ? 1 : -1;
+          ax += (dx / d) * w * 0.65 + -bnz * sideSign * w * 0.95;
+          az += (dz / d) * w * 0.65 + bnx * sideSign * w * 0.95;
+          dangerLevel += w;
+          if (d < 3.35) urgentDash = true;
+        }
+      }
+
+      // 2) Evade Mortar / Sky-Strike red blast zones
+      for (const mzz of this.mortarZones) {
+        const dx = this.px - mzz.x;
+        const dz = this.pz - mzz.z;
+        const d = Math.hypot(dx, dz);
+        const safeR = mzz.r + 2.6;
+        if (d < safeR) {
+          const ux = d > 0.05 ? dx / d : Math.cos(this.time * 3);
+          const uz = d > 0.05 ? dz / d : Math.sin(this.time * 3);
+          const w = ((safeR - d) / safeR + 0.4) * 5.2;
+          ax += ux * w;
+          az += uz * w;
+          dangerLevel += w;
+          if (mzz.life < 0.48 && d < mzz.r + 1.2) urgentDash = true;
+        }
+      }
+
+      // 3) Evade enemy ground hazard pools (acid / cryo / magma)
+      for (const ac of this.vfx.acidPools) {
+        if (ac.enemyDps <= 0) continue;
+        const dx = this.px - ac.x;
+        const dz = this.pz - ac.z;
+        const d = Math.hypot(dx, dz);
+        if (d < ac.r + 2.2) {
+          const ux = d > 0.05 ? dx / d : 1;
+          const uz = d > 0.05 ? dz / d : 0;
+          ax += ux * 3.4;
+          az += uz * 3.4;
+          dangerLevel += 1.6;
+        }
+      }
+      for (const fr of this.vfx.frostPools) {
+        if ((fr.enemyDps ?? 0) <= 0) continue;
+        const dx = this.px - fr.x;
+        const dz = this.pz - fr.z;
+        const d = Math.hypot(dx, dz);
+        if (d < fr.r + 2.2) {
+          const ux = d > 0.05 ? dx / d : 1;
+          const uz = d > 0.05 ? dz / d : 0;
+          ax += ux * 3.2;
+          az += uz * 3.2;
+          dangerLevel += 1.4;
+        }
+      }
+      for (const fp of this.vfx.firePools) {
+        if ((fp.enemyDps ?? 0) <= 0) continue;
+        const dx = this.px - fp.x;
+        const dz = this.pz - fp.z;
+        const d = Math.hypot(dx, dz);
+        if (d < fp.r + 2.2) {
+          const ux = d > 0.05 ? dx / d : 1;
+          const uz = d > 0.05 ? dz / d : 0;
+          ax += ux * 3.4;
+          az += uz * 3.4;
+          dangerLevel += 1.6;
+        }
+      }
+
+      // 4) Evade Subway Express Train when warning or passing
+      if (this.arena.subwayTrain && (this.arena.subwayTrain.active || this.arena.subwayTrain.warnTimer > 0)) {
+        const trn = this.arena.subwayTrain;
+        const dzTrn = this.pz - trn.trackZ;
+        if (Math.abs(dzTrn) < 5.0) {
+          const sign = dzTrn >= 0 ? 1 : -1;
+          az += sign * 9.0;
+          dangerLevel += 5.0;
+          if (Math.abs(dzTrn) < 3.0) urgentDash = true;
+        }
+      }
+
+      // 5) Repulsion from zombies + Boss telegraphs & smooth tangential kiting
+      let nearestZDist = Infinity;
+      let nearestZX = this.px;
+      let nearestZZ = this.pz;
+      for (const z of this.zombies) {
+        if (z.hp <= 0) continue;
+        const dx = this.px - z.x;
+        const dz = this.pz - z.z;
+        const d = Math.hypot(dx, dz);
+        if (d < nearestZDist) {
+          nearestZDist = d;
+          nearestZX = z.x;
+          nearestZZ = z.z;
+        }
+        if (d < 15) closeEnemies += 1;
+        if (z.kind === 'boss' && d < 24) bossNearby = true;
+
+        const keepDist = z.kind === 'boss' ? 12.5 : z.kind === 'bomber' ? 10.5 : 9.2;
+        if (d > 0.05 && d < keepDist) {
+          const mult =
+            z.kind === 'boss'
+              ? 3.6
+              : z.kind === 'bomber'
+                ? 3.2
+                : z.kind === 'brute' || z.kind === 'pyro_juggernaut'
+                  ? 2.2
+                  : z.kind === 'runner' || z.kind === 'phantom'
+                    ? 1.9
+                    : 1.25;
+          const w = ((keepDist - d) / keepDist) ** 2 * mult;
+          ax += (dx / d) * w;
+          az += (dz / d) * w;
+          // Tangential orbit component so AI circles cleanly around hordes instead of backing into walls
+          ax += (-dz / d) * this.autoBattleOrbitSign * w * 0.42;
+          az += (dx / d) * this.autoBattleOrbitSign * w * 0.42;
+          dangerLevel += w;
+        }
+        if (z.kind === 'boss') {
+          if (z.bossSlamTimer > 0 && z.bossSlamTimer < 0.42 && d < 9.2) urgentDash = true;
+          if (z.bossTelegraph > 0 && z.bossTelegraph < 0.38 && d < 7.2) urgentDash = true;
+          if ((z.bossLaserPhase === 'warn' || z.bossLaserPhase === 'fire') && d < 16) {
+            ax += (-dz / (d || 1)) * 4.0;
+            az += (dx / (d || 1)) * 4.0;
+            dangerLevel += 2.5;
+          }
+        }
+        if (d < z.r + 2.05) urgentDash = true;
+      }
+
+      // 6) Smooth arena edge & obstacle avoidance so autopilot never gets trapped in corners
+      const edgeLimit = ARENA_HALF - 7.0;
+      if (this.px > edgeLimit) ax -= (this.px - edgeLimit) * 0.85;
+      else if (this.px < -edgeLimit) ax += (-edgeLimit - this.px) * 0.85;
+      if (this.pz > edgeLimit) az -= (this.pz - edgeLimit) * 0.85;
+      else if (this.pz < -edgeLimit) az += (-edgeLimit - this.pz) * 0.85;
+
+      for (const ob of this.arena.obstacles) {
+        const ox = this.px - ob.x;
+        const oz = this.pz - ob.z;
+        const rx = ob.hx + 2.1;
+        const rz = ob.hz + 2.1;
+        if (Math.abs(ox) < rx && Math.abs(oz) < rz) {
+          const d = Math.hypot(ox, oz) || 1;
+          ax += (ox / d) * 2.2;
+          az += (oz / d) * 2.2;
+        }
+      }
+
+      // 7) Smart Farming & Objective Seeking (Medkits, Magnets, Chests, XP, Gold, Portal, Bomb, Supply, Traps!)
+      const hpRatio = this.hp / Math.max(1, this.maxHp);
+      const goalScale = dangerLevel > 3.8 ? 0.28 : dangerLevel > 1.8 ? 0.65 : 1.0;
+      let goalX = 0;
+      let goalZ = 0;
+      let goalWeight = 0;
+
+      if (this.gameMode === 'stage' && this.stagePhase === 'clear') {
+        goalX = 0;
+        goalZ = 0;
+        goalWeight = 3.2;
+      } else if (this.bombEvent.active && hpRatio > 0.36) {
+        goalX = this.bombEvent.x;
+        goalZ = this.bombEvent.z;
+        goalWeight = 2.6;
+      } else if (this.gameMode === 'stage' && this.shrineState.active && !this.shrineState.used && hpRatio > 0.4) {
+        goalX = this.shrineState.x;
+        goalZ = this.shrineState.z;
+        goalWeight = 2.2;
+      } else if (this.supplyState.active && hpRatio > 0.42) {
+        goalX = this.supplyState.x;
+        goalZ = this.supplyState.z;
+        goalWeight = 2.0;
+      } else {
+        // Pick best safe pickup: Medkit (if hurt) > Magnet/Chest > nearby XP/Gold
+        let bestPkScore = 0;
+        for (const pk of this.pickups) {
+          const pd = Math.hypot(pk.x - this.px, pk.z - this.pz);
+          if (pd > 24) continue;
+          let val = 0;
+          if (pk.kind === 'medkit') {
+            val = hpRatio < 0.78 ? (1.15 - hpRatio) * 42 : 0;
+          } else if (pk.kind === 'magnet') {
+            val = 34;
+          } else if (pk.kind === 'chest') {
+            val = 32;
+          } else if (pk.kind === 'gold') {
+            val = 14;
+          } else if (pk.kind === 'xp') {
+            val = 11;
+          }
+          if (val <= 0) continue;
+          const sc = val / (pd + 2.5);
+          if (sc > bestPkScore) {
+            bestPkScore = sc;
+            goalX = pk.x;
+            goalZ = pk.z;
+            goalWeight = pk.kind === 'medkit' && hpRatio < 0.55 ? 3.2 : pk.kind === 'magnet' || pk.kind === 'chest' ? 2.4 : 1.55;
+          }
+        }
+        // Trigger ready arena traps when zombies are active
+        if (goalWeight < 1.5 && closeEnemies >= 4) {
+          for (const tr of this.arena.traps) {
+            if (tr.cd <= 0 && Math.hypot(tr.x - this.px, tr.z - this.pz) < 14) {
+              goalX = tr.x;
+              goalZ = tr.z;
+              goalWeight = 1.8;
+              break;
+            }
+          }
+        }
+      }
+
+      if (goalWeight > 0) {
+        const gx = goalX - this.px;
+        const gz = goalZ - this.pz;
+        const gd = Math.hypot(gx, gz);
+        if (gd > 0.6) {
+          ax += (gx / gd) * goalWeight * goalScale;
+          az += (gz / gd) * goalWeight * goalScale;
+        }
+      } else if (this.gameMode === 'defense') {
+        // Orbit around the central Extraction Tower so zombies stay focused and cleared
+        const distCenter = Math.hypot(this.px, this.pz);
+        if (distCenter > 12.5) {
+          ax += (-this.px / distCenter) * 1.6;
+          az += (-this.pz / distCenter) * 1.6;
+        }
+      } else if (nearestZDist > 14 && nearestZDist < Infinity) {
+        // Approach distant zombies so auto-fire stays in range and keeps farming XP!
+        const zx = nearestZX - this.px;
+        const zz = nearestZZ - this.pz;
+        ax += (zx / nearestZDist) * 1.15;
+        az += (zz / nearestZDist) * 1.15;
+      }
+
+      // 8) Auto-Dash / Perfect Dodge on imminent threat
+      const aLen = Math.hypot(ax, az);
+      if (urgentDash && this.dashCd <= 0) {
+        const dashX = aLen > 0.1 ? ax / aLen : Math.cos(this.time * 4);
+        const dashZ = aLen > 0.1 ? az / aLen : Math.sin(this.time * 4);
+        this.triggerDash(dashX, dashZ);
+      }
+
+      // 9) Apply smooth full-speed autonomous movement
+      if (aLen > 0.08) {
+        const autoSpd = 8.4 * speedMult * hazardSlowMult * 0.96;
+        const [nx, nz] = this.moveWithObstacles(this.px, this.pz, this.px + (ax / aLen) * autoSpd * dt, this.pz + (az / aLen) * autoSpd * dt, 0.65);
+        this.px = nx;
+        this.pz = nz;
+        this.walkPhase += dt * 13.0;
+        this.moving = true;
+        this.standStillTimer = 0;
+      } else {
+        this.moving = false;
+        this.standStillTimer += dt;
+      }
+
+      // 10) Smart Auto-Ultimate, Dual-Weapon Hot-Swap & Defense Tower upkeep
+      if (
+        this.ultCharge >= 100 &&
+        this.ultBuffTimer <= 0 &&
+        this.ultTasks.length === 0 &&
+        (bossNearby || closeEnemies >= 5 || (hpRatio < 0.55 && closeEnemies >= 2))
+      ) {
+        this.triggerUltimate();
+      }
+      if (this.secondaryWeapon && this.swapBuffTimer <= 0 && this.autoBattleSwapCd <= 0 && closeEnemies >= 2) {
+        this.autoBattleSwapCd = 9.5;
+        this.swapWeapon();
+      }
+      if (this.gameMode === 'defense' && this.autoBattleDefenseCd <= 0) {
+        if (this.defenseTowerHp < this.defenseTowerMaxHp * 0.65 && this.goldEarned >= 120) {
+          this.autoBattleDefenseCd = 5.0;
+          this.repairDefenseTower();
+        } else if (this.goldEarned >= 260 && this.turrets.length < 4) {
+          this.autoBattleDefenseCd = 7.0;
+          this.deployDefenseTurret();
+        }
+      }
     } else if (this.settings.autoAvoid && !this.downed) {
       // Unified Smart Auto-Avoid (toggleable in Settings): automatically kites away from nearby
       // zombies and incoming enemy projectiles whenever manual movement input is released!
@@ -7053,7 +7387,7 @@ export class ZombieGameEngine3D {
       }
     }
     const nearestDist = nearest ? Math.hypot(nearest.x - this.px, nearest.z - this.pz) : Infinity;
-    if (aimMode === 'manual' && this.manualAimActive && !this.downed) {
+    if (!this.autoBattle && aimMode === 'manual' && this.manualAimActive && !this.downed) {
       const targetYaw = Math.atan2(this.manualAimWorldX - this.px, this.manualAimWorldZ - this.pz);
       let diff = targetYaw - this.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -9637,29 +9971,21 @@ export class ZombieGameEngine3D {
     }
 
     // 7. Boss Incoming / Co-op Status Banner (offset cleanly below Boss bar & hidden while Skill Dock is open!)
-    const bannerY = this.zombies.some((z) => z.kind === 'boss' && z.hp > 0) ? 116 : 68;
-    if (this.bossBannerTimer > 0 && !this.choosingSkill) {
-      const pulse = 0.74 + 0.26 * Math.sin(this.time * 14);
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, this.bossBannerTimer) * pulse;
-      ctx.fillStyle = 'rgba(127, 29, 29, 0.9)';
-      ctx.fillRect(0, bannerY, w, 34);
-      ctx.fillStyle = '#FEF08A';
-      ctx.font = '900 15px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('⚠ 尸潮领主降临 · BOSS ⚠', w / 2, bannerY + 17);
-      ctx.restore();
-    } else if (this.statusBannerTimer > 0 && this.statusBanner && !this.choosingSkill) {
+    const hs = this.hudScale;
+    const hasBoss = this.zombies.some((z) => z.kind === 'boss' && z.hp > 0);
+    const bannerY = this.hudOffsetY + (hasBoss ? (this.hudIsPortrait ? 196 : 162) : this.hudIsPortrait ? 94 : 78) * hs;
+    if (this.statusBannerTimer > 0 && this.statusBanner && !this.choosingSkill) {
+      const bw = Math.min(w - 24, 330 * hs);
+      const bh = 30 * hs;
       ctx.save();
       ctx.globalAlpha = Math.min(1, this.statusBannerTimer);
       ctx.fillStyle = 'rgba(13, 24, 52, 0.9)';
-      ctx.fillRect(w / 2 - 165, bannerY, 330, 30);
+      ctx.fillRect(w / 2 - bw / 2, bannerY, bw, bh);
       ctx.fillStyle = '#FFD028';
-      ctx.font = '800 13px sans-serif';
+      ctx.font = `800 ${Math.max(10, Math.round(13 * hs))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(this.statusBanner, w / 2, bannerY + 15);
+      ctx.fillText(this.statusBanner, w / 2, bannerY + bh / 2);
       ctx.restore();
     }
 
@@ -9667,43 +9993,41 @@ export class ZombieGameEngine3D {
     if (this.joystick.active) {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(this.joystick.ox, this.joystick.oy, 44, 0, Math.PI * 2);
+      ctx.arc(this.joystick.ox, this.joystick.oy, 44 * hs, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.34)';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(1.5, 2 * hs);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(this.joystick.cx, this.joystick.cy, 17, 0, Math.PI * 2);
+      ctx.arc(this.joystick.cx, this.joystick.cy, 17 * hs, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(229, 169, 60, 0.78)';
       ctx.fill();
       ctx.restore();
     } else if (this.settings.joystickMode === 'fixed' && !this.downed) {
-      const fx = Math.min(82, w * 0.18);
-      const fy = h - 134;
+      const fx = this.hudOffsetX + (this.hudIsPortrait ? 78 : 96) * hs;
+      const fy = h - (this.hudIsPortrait ? 148 : 142) * hs;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(fx, fy, 42, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 42 * hs, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,255,255,0.04)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = Math.max(1.2, 1.6 * hs);
+      ctx.setLineDash([5 * hs, 5 * hs]);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(fx, fy, 14, 0, Math.PI * 2);
+      ctx.arc(fx, fy, 14 * hs, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(229, 169, 60, 0.34)';
       ctx.fill();
       ctx.restore();
     }
 
-    // 9. Top-Left Circular Tactical Radar Minimap (圆形小地图 — toggleable in Settings!)
+    // 9. Top-Left Circular Tactical Radar Minimap (圆形小地图 — proportionally synced 1:1 with HUD scale!)
     if (this.settings.showMinimap) {
-      const veryNarrow = w < 520;
-      const narrow = w < 640;
-      const rad = veryNarrow ? 34 : narrow ? 40 : 52;
-      const cx = (veryNarrow ? 10 : narrow ? 12 : 16) + rad;
-      const cy = (veryNarrow ? 12 : narrow ? 14 : 16) + rad;
+      const rad = (this.hudIsPortrait ? 33 : 46) * hs;
+      const cx = this.hudOffsetX + (this.hudIsPortrait ? 10 : 14) * hs + rad;
+      const cy = this.hudOffsetY + (this.hudIsPortrait ? 10 : 12) * hs + rad;
       const range = 52; // meters visible from center to rim
       const scale = rad / range;
       const specPeer = this.resolveSpectatePeer();
@@ -9878,9 +10202,11 @@ export class ZombieGameEngine3D {
 
       // Center Player Directional Chevron Arrow
       const aimAngle = specPeer ? specPeer.yaw : this.yaw;
+      const arrowS = Math.max(0.75, hs);
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(-aimAngle + Math.PI);
+      ctx.scale(arrowS, arrowS);
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
       ctx.moveTo(0, -5.5);
@@ -9901,23 +10227,24 @@ export class ZombieGameEngine3D {
       ctx.beginPath();
       ctx.arc(cx, cy, rad, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(1.5, 2 * hs);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(cx, cy, rad + 2.5, 0, Math.PI * 2);
+      ctx.arc(cx, cy, rad + 2.5 * hs, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = Math.max(1.2, 1.5 * hs);
       ctx.stroke();
       // Crisp 'N' North badge
+      const nBadgeR = Math.max(6, 7.5 * hs);
       ctx.fillStyle = 'rgba(15, 20, 28, 0.92)';
       ctx.beginPath();
-      ctx.arc(cx, cy - rad, 7.5, 0, Math.PI * 2);
+      ctx.arc(cx, cy - rad, nBadgeR, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#E5A93C';
-      ctx.font = '900 8px sans-serif';
+      ctx.font = `900 ${Math.max(7, Math.round(8.5 * hs))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('N', cx, cy - rad + 0.5);
+      ctx.fillText('N', cx, cy - rad + 0.5 * hs);
       ctx.restore();
     }
 

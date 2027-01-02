@@ -17,6 +17,7 @@ export type AuthUser = {
   bio?: string;
   avatarConfig?: string;
   roleCode: string;
+  zombieAutoAssist?: boolean;
 };
 
 export type Session = {
@@ -38,6 +39,7 @@ export type AdminUserRow = {
   avatarConfig?: string;
   roleCode: string;
   active: boolean;
+  zombieAutoAssist?: boolean;
   createdAt: string;
   pinyinXp: number;
   pinyinLessons: number;

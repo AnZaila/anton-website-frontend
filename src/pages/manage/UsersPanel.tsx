@@ -93,7 +93,7 @@ export function UsersPanel() {
       body,
     }: {
       id: string;
-      body: { roleCode?: string; active?: boolean; password?: string };
+      body: { roleCode?: string; active?: boolean; zombieAutoAssist?: boolean; password?: string };
     }) => {
       const { data } = await api.patch<AdminUserRow>(`/users/${id}`, body);
       return data;
@@ -103,6 +103,7 @@ export function UsersPanel() {
       setResetTarget(null);
       setNewPassword('');
       void client.invalidateQueries({ queryKey: ['manage-users'] });
+      void client.invalidateQueries({ queryKey: ['session'] });
       showNotice(t.saved);
     },
     onError: (err) => setError(errorText(err)),
@@ -249,6 +250,14 @@ export function UsersPanel() {
                         {!user.active ? (
                           <Chip size="small" color="warning" label={isEn ? 'Disabled' : '已停用'} />
                         ) : null}
+                        {user.zombieAutoAssist ? (
+                          <Chip
+                            size="small"
+                            color="info"
+                            variant="outlined"
+                            label={isEn ? '🤖 Auto-Combat' : '🤖 自动打怪'}
+                          />
+                        ) : null}
                       </Stack>
                       <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', color: 'text.secondary' }}>
                         {user.email ? (
@@ -281,6 +290,34 @@ export function UsersPanel() {
                         </MenuItem>
                       ))}
                     </Select>
+
+                    <Tooltip
+                      title={
+                        isEn
+                          ? 'Grant full Auto-Combat AI (auto kite, farm XP, cast skills & dodge) in Zombie Survivor 3D'
+                          : '授权该用户在《丧尸围城 3D》中启用全自动打怪辅助（自动走位/刷经验/选技能/放大招/闪避）'
+                      }
+                    >
+                      <FormControlLabel
+                        sx={{ ml: 0.5, mr: 0 }}
+                        control={
+                          <Switch
+                            size="small"
+                            color="info"
+                            checked={Boolean(user.zombieAutoAssist)}
+                            disabled={!canWrite || patchUser.isPending}
+                            onChange={(_e, checked) =>
+                              patchUser.mutate({ id: user.id, body: { zombieAutoAssist: checked } })
+                            }
+                          />
+                        }
+                        label={
+                          <Typography variant="caption" color="text.secondary">
+                            {isEn ? 'Auto-Combat' : '自动打怪'}
+                          </Typography>
+                        }
+                      />
+                    </Tooltip>
 
                     <FormControlLabel
                       sx={{ ml: 0.5, mr: 0 }}

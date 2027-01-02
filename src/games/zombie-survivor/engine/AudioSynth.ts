@@ -267,17 +267,17 @@ export function playHitImpact(isCrit: boolean, heavy = false) {
   thud.start(now);
   thud.stop(now + 0.056);
 
-  // 2. Crisp tactical hitmarker tick (higher & harmonic on crits!)
+  // 2. Subtle tactical hitmarker tick (softened high-freq so rapid-fire mid-late combat never pierces ears)
   const tick = ctx.createOscillator();
-  tick.type = isCrit ? 'triangle' : 'sine';
-  tick.frequency.setValueAtTime(isCrit ? 2150 : 2750, now);
-  tick.frequency.exponentialRampToValueAtTime(isCrit ? 3200 : 1550, now + (isCrit ? 0.042 : 0.02));
+  tick.type = 'triangle';
+  tick.frequency.setValueAtTime(isCrit ? 1580 : 1850, now);
+  tick.frequency.exponentialRampToValueAtTime(isCrit ? 2150 : 1100, now + (isCrit ? 0.036 : 0.018));
   const kg = ctx.createGain();
-  kg.gain.setValueAtTime(isCrit ? 0.14 : 0.075, now);
-  kg.gain.exponentialRampToValueAtTime(0.001, now + (isCrit ? 0.052 : 0.024));
+  kg.gain.setValueAtTime(isCrit ? 0.08 : 0.042, now);
+  kg.gain.exponentialRampToValueAtTime(0.001, now + (isCrit ? 0.044 : 0.022));
   tick.connect(kg).connect(ctx.destination);
   tick.start(now);
-  tick.stop(now + 0.056);
+  tick.stop(now + 0.048);
 
   // 3. Bone-crunch noise snap on critical hits
   if (isCrit) {
@@ -509,21 +509,38 @@ export function playExplosionSound() {
 }
 
 export function playTeslaSound() {
-  if (throttled('tesla', 130)) return;
+  if (throttled('tesla', 220)) return;
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
+  // Crisp electric arc crackle (bandpass noise snap + low-passed buzz, no harsh 8-bit beep-boop)
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoiseBuffer(ctx);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(2200, now);
+  bp.frequency.exponentialRampToValueAtTime(750, now + 0.11);
+  bp.Q.value = 1.6;
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.11, now);
+  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+  noise.connect(bp).connect(ng).connect(ctx.destination);
+  noise.start(now, Math.random() * 0.25);
+  noise.stop(now + 0.13);
+
   const osc = ctx.createOscillator();
-  osc.type = 'square';
-  osc.frequency.setValueAtTime(980, now);
-  osc.frequency.setValueAtTime(620, now + 0.04);
-  osc.frequency.setValueAtTime(1260, now + 0.08);
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(420, now);
+  osc.frequency.exponentialRampToValueAtTime(160, now + 0.1);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 980;
   const g = ctx.createGain();
-  g.gain.setValueAtTime(0.11, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-  osc.connect(g).connect(ctx.destination);
+  g.gain.setValueAtTime(0.065, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+  osc.connect(lp).connect(g).connect(ctx.destination);
   osc.start(now);
-  osc.stop(now + 0.15);
+  osc.stop(now + 0.12);
 }
 
 export function playPickupSound(kind: 'xp' | 'gold' | 'medkit' | 'magnet' | 'chest') {
@@ -1303,22 +1320,25 @@ export function playShamanHealSound() {
   osc.stop(now + 0.27);
 }
 
-/** High-pitched optic lock warning beep for Cyber Sniper zombies. */
+/** Subtle mechanical scope-focus click for Cyber Sniper zombies (heavily throttled, zero countdown-beep spam!). */
 export function playSniperLockSound() {
-  if (throttled('sniper-lock', 320)) return;
+  if (throttled('sniper-lock', 2200)) return;
   const ctx = getCtx();
   if (!ctx) return;
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(1680, now);
-  osc.frequency.exponentialRampToValueAtTime(2240, now + 0.08);
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(640, now);
+  osc.frequency.exponentialRampToValueAtTime(860, now + 0.055);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 1100;
   const g = ctx.createGain();
-  g.gain.setValueAtTime(0.11, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-  osc.connect(g).connect(ctx.destination);
+  g.gain.setValueAtTime(0.045, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+  osc.connect(lp).connect(g).connect(ctx.destination);
   osc.start(now);
-  osc.stop(now + 0.12);
+  osc.stop(now + 0.08);
 }
 
 /** Playful comic pop for Co-op Tactical Pins & Lobby Hero Emotes! */

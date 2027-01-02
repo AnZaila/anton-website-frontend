@@ -186,6 +186,55 @@ function formatTimer(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
+function formatCompactGold(g: number): string {
+  if (g >= 1_000_000) return `${(g / 1_000_000).toFixed(1)}M`;
+  if (g >= 10_000) return `${(g / 1_000).toFixed(1)}k`;
+  return `${g}`;
+}
+
+// Unified Proportional Game UI Scaler Reference Frames
+// - Landscape (PC Desktop + Mobile Landscape unified): smoothly adapts reference frame
+//   from 1240×698 on desktop/2K/4K down to 960×508 on mobile landscape so phone touch targets stay generous!
+// - Portrait (Mobile Portrait): 380×680 virtual design canvas
+const DESIGN_LAND_W = 1240;
+const DESIGN_LAND_H = 698;
+const DESIGN_PORT_W = 380;
+const DESIGN_PORT_H = 680;
+
+interface UiViewportMetrics {
+  scale: number;
+  isPortrait: boolean;
+  virtW: number;
+  virtH: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+function computeUiViewportMetrics(sw: number, sh: number, offsetX = 0, offsetY = 0): UiViewportMetrics {
+  const safeW = Math.max(280, sw);
+  const safeH = Math.max(240, sh);
+  const isPortrait = safeH > safeW * 1.03;
+  let rawScale: number;
+  if (isPortrait) {
+    rawScale = Math.min(safeW / DESIGN_PORT_W, safeH / DESIGN_PORT_H);
+  } else {
+    // Smoothly boost mobile landscape scale (~+40% vs raw 720p) while keeping PC 1080p/2K/4K crisp & balanced
+    const tMobile = Math.max(0, Math.min(1, (640 - safeH) / 200));
+    const refW = DESIGN_LAND_W - tMobile * 280; // 1240 -> 960
+    const refH = DESIGN_LAND_H - tMobile * 190; // 698 -> 508
+    rawScale = Math.min(safeW / refW, safeH / refH);
+  }
+  const scale = Math.max(0.45, Math.min(3.5, rawScale));
+  return {
+    scale,
+    isPortrait,
+    virtW: safeW / scale,
+    virtH: safeH / scale,
+    offsetX,
+    offsetY,
+  };
+}
+
 function readOutfit(raw: unknown): OutfitId {
   return typeof raw === 'string' && raw in OUTFIT_MAP ? (raw as OutfitId) : 'agent';
 }
@@ -421,7 +470,54 @@ export default function ZombieSurvivorGame() {
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
   const isFullscreen = nativeFullscreen || pseudoFullscreen;
+  const uiFrameRef = useRef<HTMLDivElement | null>(null);
+  const [uiMetrics, setUiMetrics] = useState<UiViewportMetrics>(() =>
+    typeof window !== 'undefined'
+      ? computeUiViewportMetrics(window.innerWidth, window.innerHeight)
+      : computeUiViewportMetrics(DESIGN_LAND_W, DESIGN_LAND_H),
+  );
+  const uiMetricsRef = useRef<UiViewportMetrics>(uiMetrics);
+  uiMetricsRef.current = uiMetrics;
+  const isPortrait = uiMetrics.isPortrait;
+
+  useEffect(() => {
+    const el = uiFrameRef.current;
+    const syncMetrics = () => {
+      const target = uiFrameRef.current;
+      const w = target ? target.clientWidth : window.innerWidth;
+      const h = target ? target.clientHeight : window.innerHeight;
+      const ox = target ? target.offsetLeft : 0;
+      const oy = target ? target.offsetTop : 0;
+      const next = computeUiViewportMetrics(w, h, ox, oy);
+      uiMetricsRef.current = next;
+      engineRef.current?.setHudMetrics(next.scale, next.isPortrait, next.offsetX, next.offsetY);
+      setUiMetrics((prev) =>
+        Math.abs(prev.scale - next.scale) < 0.002 &&
+        prev.isPortrait === next.isPortrait &&
+        Math.abs(prev.virtW - next.virtW) < 1 &&
+        Math.abs(prev.virtH - next.virtH) < 1 &&
+        prev.offsetX === next.offsetX &&
+        prev.offsetY === next.offsetY
+          ? prev
+          : next,
+      );
+    };
+    syncMetrics();
+    const ro = el ? new ResizeObserver(syncMetrics) : null;
+    if (el && ro) ro.observe(el);
+    window.addEventListener('resize', syncMetrics);
+    window.addEventListener('orientationchange', syncMetrics);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncMetrics);
+      window.removeEventListener('orientationchange', syncMetrics);
+    };
+  }, []);
   const [freeView, setFreeView] = useState(false);
+  const canAutoBattle = Boolean(sessionUser?.zombieAutoAssist);
+  const [autoBattleEnabled, setAutoBattleEnabled] = useState(false);
+  const autoBattleRef = useRef(false);
+  autoBattleRef.current = canAutoBattle && autoBattleEnabled;
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [levelChoices, setLevelChoices] = useState<RunSkillSpec[]>([]);
   const [skillBarCollapsed, setSkillBarCollapsed] = useState(false);
@@ -805,6 +901,9 @@ export default function ZombieSurvivorGame() {
       },
     );
     engineRef.current = engine;
+    const m = uiMetricsRef.current;
+    engine.setHudMetrics(m.scale, m.isPortrait, m.offsetX, m.offsetY);
+    engine.setAutoBattle(autoBattleRef.current);
     if (mapIdRef.current !== 'city') {
       engine.setMapId(mapIdRef.current);
     }
@@ -1259,6 +1358,62 @@ export default function ZombieSurvivorGame() {
     [isEn, triggerCelebration],
   );
 
+  // Sync Admin-granted Auto-Battle AI Autopilot strictly with user DB permission
+  useEffect(() => {
+    if (!canAutoBattle && autoBattleEnabled) {
+      setAutoBattleEnabled(false);
+    }
+    engineRef.current?.setAutoBattle(canAutoBattle && autoBattleEnabled);
+  }, [canAutoBattle, autoBattleEnabled]);
+
+  // Autonomous AI Skill Drafting: when Autopilot is ON, automatically pick the highest-value skill
+  // (Evolutions > Evolution Partners > Low-HP Survival > S-tier AoE/DPS) after a brief readable delay!
+  useEffect(() => {
+    if (!canAutoBattle || !autoBattleEnabled || phase !== 'playing' || hud.downed || levelChoices.length === 0) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const hpRatio = hud.hp / Math.max(1, hud.maxHp);
+      const tierBonus: Partial<Record<RunSkillId, number>> = {
+        sawblade: 92,
+        tesla: 88,
+        orbital: 86,
+        drone: 82,
+        cryo: 78,
+        multishot: 84,
+        rapidfire: 80,
+        damage: 76,
+        crit: 74,
+        pierce: 72,
+        turret: 70,
+        molotov: 68,
+        shield: 66,
+        magnet: 64,
+        boots: 60,
+        vitality: 56,
+        oc_rof: 70,
+        oc_crit: 68,
+      };
+      let best = levelChoices[0];
+      let bestScore = -Infinity;
+      for (const sk of levelChoices) {
+        const cur = hud.skills[sk.id] ?? 0;
+        const evoHint = !sk.isEvolution ? getSkillEvolutionHint(sk.id, hud.skills) : null;
+        let sc = tierBonus[sk.id] ?? 50;
+        if (sk.isEvolution) sc += 1000;
+        if (evoHint?.hasPartner) sc += 420;
+        if (hpRatio < 0.65 && (sk.id === 'vitality' || sk.id === 'shield')) sc += 320;
+        if (cur > 0) sc += 45 + cur * 18;
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = sk;
+        }
+      }
+      if (best) chooseSkill(best.id);
+    }, 520);
+    return () => window.clearTimeout(timer);
+  }, [canAutoBattle, autoBattleEnabled, phase, hud.downed, hud.hp, hud.maxHp, hud.skills, levelChoices, chooseSkill]);
+
   const saveAndPause = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
@@ -1575,12 +1730,14 @@ export default function ZombieSurvivorGame() {
       e.currentTarget.setPointerCapture(e.pointerId);
       joystickPtrIdRef.current = e.pointerId;
       if (settingsRef.current.joystickMode === 'fixed') {
-        const ox = Math.min(82, rect.width * 0.18);
-        const oy = rect.height - 134;
+        const m = uiMetricsRef.current;
+        const ox = m.offsetX + (m.isPortrait ? 78 : 96) * m.scale;
+        const oy = rect.height - (m.isPortrait ? 148 : 142) * m.scale;
+        const maxR = 44 * m.scale;
         const vx = x - ox;
         const vy = y - oy;
         const dist = Math.hypot(vx, vy);
-        const clamped = Math.min(dist, 44);
+        const clamped = Math.min(dist, maxR);
         engine.joystick = {
           active: true,
           ox,
@@ -1618,7 +1775,7 @@ export default function ZombieSurvivorGame() {
       const vy = y - j.oy;
       const dist = Math.hypot(vx, vy);
       if (dist > 4) {
-        const clamped = Math.min(dist, 44);
+        const clamped = Math.min(dist, 44 * uiMetricsRef.current.scale);
         j.cx = j.ox + (vx / dist) * clamped;
         j.cy = j.oy + (vy / dist) * clamped;
         j.dx = vx / dist;
@@ -2356,223 +2513,459 @@ export default function ZombieSurvivorGame() {
         }}
       />
 
+      {/* Layer 2: Safe-Area Proportionally Scaled Game UI Canvas (Unified Landscape 1280×720 + Portrait 420×760) */}
+      <Box
+        ref={uiFrameRef}
+        sx={{
+          position: 'absolute',
+          top: 'env(safe-area-inset-top, 0px)',
+          left: 'env(safe-area-inset-left, 0px)',
+          right: 'env(safe-area-inset-right, 0px)',
+          bottom: 'env(safe-area-inset-bottom, 0px)',
+          zIndex: 10,
+          pointerEvents: 'none',
+          overflow: 'hidden',
+        }}
+      >
+        <Box
+          sx={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: `${uiMetrics.virtW}px`,
+            height: `${uiMetrics.virtH}px`,
+            transform: `scale(${uiMetrics.scale})`,
+            transformOrigin: 'top left',
+            pointerEvents: 'none',
+          }}
+        >
       {/* =====================================================================
-          AAA LIVE-3D GAME LOBBY (INSPIRED BY RACING MASTER SHOWCASE LAYOUT)
+          AAA LIVE-3D GAME LOBBY (UNIFIED LANDSCAPE 1280×720 & PORTRAIT 420×760)
       ===================================================================== */}
       {phase === 'hangar' ? (
         <>
-          {/* TOP BAR: Left Profile Badge + Mode Chip | Right Resource Pills + Utility Strip */}
+          {/* TOP BAR: Unified Landscape (single row) | Portrait (clean 2-row header with zero overlap) */}
           <Stack
-            direction="row"
+            direction={isPortrait ? 'column' : 'row'}
+            spacing={isPortrait ? 0.65 : 0}
             sx={{
               position: 'absolute',
               top: 0,
               left: 0,
               right: 0,
-              px: { xs: 1, sm: 2 },
-              py: { xs: 1, sm: 1.35 },
+              px: isPortrait ? 1.25 : 2,
+              py: isPortrait ? 1.1 : 1.35,
               zIndex: 10,
-              alignItems: 'flex-start',
+              alignItems: isPortrait ? 'stretch' : 'flex-start',
               justifyContent: 'space-between',
-              gap: 0.75,
+              gap: isPortrait ? 0.65 : 0.75,
               pointerEvents: 'none',
             }}
           >
-            {/* Top-Left: Back + Avatar Profile Card + Mode Toggle Chip */}
-            <Stack direction="row" spacing={{ xs: 0.65, sm: 1 }} sx={{ alignItems: 'center', pointerEvents: 'auto', minWidth: 0 }}>
-              <Tooltip title={isEn ? 'Back to Arcade' : '返回游乐场'}>
-                <IconButton component={Link} to={path('/arcade')} size="small" aria-label={isEn ? 'Back' : '返回'} sx={iconBtnSx}>
-                  <ArrowBackRoundedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
+            {/* Row 1 (or Left Group in Landscape): Back + Avatar Profile Card (+ Quick Chips in Landscape) */}
+            <Stack
+              direction="row"
+              spacing={isPortrait ? 0.6 : 1}
+              sx={{
+                alignItems: 'center',
+                justifyContent: isPortrait ? 'space-between' : 'flex-start',
+                pointerEvents: 'auto',
+                minWidth: 0,
+              }}
+            >
+              <Stack direction="row" spacing={isPortrait ? 0.6 : 1} sx={{ alignItems: 'center', minWidth: 0 }}>
+                <Tooltip title={isEn ? 'Back to Arcade' : '返回游乐场'}>
+                  <IconButton component={Link} to={path('/arcade')} size="small" aria-label={isEn ? 'Back' : '返回'} sx={iconBtnSx}>
+                    <ArrowBackRoundedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
 
-              {/* Brawl Stars–Style Chunky Trophy Profile Card */}
-              <Stack
-                direction="row"
-                spacing={{ xs: 0.75, sm: 1 }}
-                sx={{
-                  alignItems: 'center',
-                  pr: { xs: 1.15, sm: 1.65 },
-                  pl: 0.5,
-                  py: 0.45,
-                  borderRadius: 1.75,
-                  background: 'linear-gradient(180deg, #1E40AF 0%, #172554 100%)',
-                  border: `2.5px solid ${BRAWL_INK}`,
-                  boxShadow: `inset 0 2px 0 rgba(255,255,255,0.28), 0 4px 0 ${BRAWL_INK}, 0 6px 14px rgba(0,0,0,0.45)`,
-                  minWidth: 0,
-                }}
-              >
-                <Box
+                {/* Brawl Stars–Style Chunky Trophy Profile Card */}
+                <Stack
+                  direction="row"
+                  spacing={isPortrait ? 0.7 : 1}
                   sx={{
-                    position: 'relative',
-                    width: { xs: 36, sm: 42 },
-                    height: { xs: 36, sm: 42 },
-                    borderRadius: 1.25,
-                    overflow: 'hidden',
-                    background: `linear-gradient(180deg, ${activeOutfit.accent} 0%, ${activeOutfit.primary} 100%)`,
+                    alignItems: 'center',
+                    pr: isPortrait ? 1.1 : 1.65,
+                    pl: 0.5,
+                    py: 0.45,
+                    borderRadius: 1.75,
+                    background: 'linear-gradient(180deg, #1E40AF 0%, #172554 100%)',
                     border: `2.5px solid ${BRAWL_INK}`,
-                    boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.35)',
+                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.28), 0 4px 0 ${BRAWL_INK}, 0 6px 14px rgba(0,0,0,0.45)`,
+                    minWidth: 0,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      position: 'relative',
+                      width: isPortrait ? 34 : 42,
+                      height: isPortrait ? 34 : 42,
+                      borderRadius: 1.25,
+                      overflow: 'hidden',
+                      background: `linear-gradient(180deg, ${activeOutfit.accent} 0%, ${activeOutfit.primary} 100%)`,
+                      border: `2.5px solid ${BRAWL_INK}`,
+                      boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.35)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.86rem' : '1rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, mb: 0.65 }}>
+                      {effectiveName.slice(0, 1).toUpperCase()}
+                    </Typography>
+                    <Box
+                      sx={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        bgcolor: BRAWL_YELLOW,
+                        borderTop: `1.5px solid ${BRAWL_INK}`,
+                        textAlign: 'center',
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '0.52rem',
+                        fontWeight: 900,
+                        color: BRAWL_INK,
+                        lineHeight: 1.3,
+                      }}
+                    >
+                      LV.{survivorRankLv}
+                    </Box>
+                  </Box>
+
+                  <Box sx={{ minWidth: isPortrait ? 72 : 136, maxWidth: isPortrait ? 112 : 186 }}>
+                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                      <Typography sx={{ fontSize: isPortrait ? '0.74rem' : '0.84rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.15 }} noWrap>
+                        {effectiveName}
+                      </Typography>
+                      {!isPortrait ? (
+                        <Typography sx={{ fontSize: '0.64rem', fontWeight: 900, color: progress.equippedTitle ? '#E9D5FF' : BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM }} noWrap>
+                          {progress.equippedTitle ? `【${progress.equippedTitle}】` : survivorTitle}
+                        </Typography>
+                      ) : null}
+                    </Stack>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: isPortrait ? '0.56rem' : '0.64rem', fontWeight: 800, color: '#BAE6FD', mt: 0.15 }} noWrap>
+                      {progress.bestTimeSec > 0
+                        ? isEn
+                          ? `🏆 ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}K`
+                          : `🏆 ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}杀`
+                        : isEn
+                          ? 'BRAWL SURVIVOR 3D'
+                          : '丧尸乱斗 3D'}
+                    </Typography>
+                    <Box sx={{ mt: 0.3, height: 6, borderRadius: 99, bgcolor: BRAWL_INK, p: '1px', overflow: 'hidden' }}>
+                      <Box
+                        sx={{
+                          height: '100%',
+                          borderRadius: 99,
+                          width: `${rankProgressPct}%`,
+                          background: 'linear-gradient(90deg, #38BDF8 0%, #FFD028 100%)',
+                        }}
+                      />
+                    </Box>
+                  </Box>
+                </Stack>
+              </Stack>
+
+              {/* In Portrait: place Resource/Settings pills cleanly on Row 1 Right! */}
+              {isPortrait ? (
+                <Stack direction="row" spacing={0.55} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                  <Box sx={{ position: 'relative' }}>
+                    <Box
+                      sx={{
+                        height: 34,
+                        px: 1,
+                        borderRadius: 1.5,
+                        background: 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
+                        border: `2.5px solid ${BRAWL_INK}`,
+                        boxShadow: `inset 0 2px 0 rgba(255,255,255,0.18), 0 3px 0 ${BRAWL_INK}`,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.45,
+                        fontFamily: 'var(--font-mono)',
+                        fontSize: '0.74rem',
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        textShadow: BRAWL_TEXT_OUTLINE_SM,
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          width: 17,
+                          height: 17,
+                          borderRadius: '50%',
+                          background: 'radial-gradient(circle at 30% 30%, #FFFBEB 0%, #FFD028 55%, #D97706 100%)',
+                          border: `1.5px solid ${BRAWL_INK}`,
+                          color: BRAWL_INK,
+                          fontSize: '0.6rem',
+                          fontWeight: 900,
+                          textShadow: 'none',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        G
+                      </Box>
+                      <span>{formatCompactGold(progress.gold)}</span>
+                    </Box>
+                    {goldDelta ? (
+                      <Typography
+                        key={goldDelta.id}
+                        sx={{
+                          position: 'absolute',
+                          top: '105%',
+                          right: 4,
+                          pointerEvents: 'none',
+                          fontFamily: 'var(--font-mono)',
+                          fontWeight: 900,
+                          fontSize: '0.84rem',
+                          color: goldDelta.delta > 0 ? '#4ADE80' : '#FB7185',
+                          textShadow: BRAWL_TEXT_OUTLINE,
+                          whiteSpace: 'nowrap',
+                          animation: 'brawlGoldFloat 1.1s ease-out forwards',
+                          '@keyframes brawlGoldFloat': {
+                            '0%': { opacity: 1, transform: 'translateY(0) scale(1.2)' },
+                            '100%': { opacity: 0, transform: 'translateY(22px) scale(0.95)' },
+                          },
+                        }}
+                      >
+                        {goldDelta.delta > 0 ? `+${goldDelta.delta}G` : `${goldDelta.delta}G`}
+                      </Typography>
+                    ) : null}
+                  </Box>
+                  <Tooltip title={isEn ? 'Menu & Settings' : '菜单与设置'}>
+                    <IconButton size="small" onPointerDown={(e) => e.stopPropagation()} onClick={openSettings} aria-label={isEn ? 'Menu & Settings' : '菜单与设置'} sx={iconBtnSx}>
+                      <SettingsRoundedIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}>
+                    <IconButton size="small" onPointerDown={(e) => e.stopPropagation()} onClick={() => void toggleFullscreen()} aria-label={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen} sx={iconBtnSx}>
+                      {isFullscreen ? <FullscreenExitRoundedIcon fontSize="small" /> : <FullscreenRoundedIcon fontSize="small" />}
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
+              ) : null}
+
+              {/* Landscape Quick Chips inline next to Profile Card */}
+              {!isPortrait ? (
+                <>
+                  {/* Quick Co-op Mode Sticker Chip */}
+                  <Box
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => {
+                      setActivePanel(activePanel === 'coop' ? null : 'coop');
+                      playBrawlUiPop(1.05);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') setActivePanel(activePanel === 'coop' ? null : 'coop');
+                    }}
+                    sx={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      px: 1.25,
+                      py: 0.55,
+                      borderRadius: 1.5,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      background: room
+                        ? 'linear-gradient(180deg, #22C55E 0%, #16A34A 100%)'
+                        : 'linear-gradient(180deg, #0EA5E9 0%, #0369A1 100%)',
+                      border: `2.5px solid ${BRAWL_INK}`,
+                      boxShadow: `inset 0 2px 0 rgba(255,255,255,0.35), 0 4px 0 ${room ? '#14532D' : '#0C4A6E'}`,
+                      '&:active': { transform: 'translateY(2px) scale(0.96)' },
+                    }}
+                  >
+                    <GroupsRoundedIcon sx={{ fontSize: 18, color: '#FFFFFF' }} />
+                    <Typography sx={{ fontSize: '0.62rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1, whiteSpace: 'nowrap' }}>
+                      {room ? `${room.players.length}/4人` : isEn ? 'SQUAD' : '多人联机'}
+                    </Typography>
+                  </Box>
+
+                  {/* Update Announcement / Patch Notes Button */}
+                  <Tooltip
+                    title={
+                      latestAnnouncementVer
+                        ? isEn ? `Patch Notes (${latestAnnouncementVer})` : `版本更新公告 (${latestAnnouncementVer})`
+                        : isEn ? 'Patch Notes' : '版本更新公告'
+                    }
+                  >
+                    <Box
+                      role="button"
+                      tabIndex={0}
+                      onClick={openChangelog}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') openChangelog();
+                      }}
+                      sx={{
+                        position: 'relative',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        px: 1.15,
+                        py: 0.55,
+                        borderRadius: 1.5,
+                        cursor: 'pointer',
+                        background: 'linear-gradient(180deg, #F59E0B 0%, #D97706 100%)',
+                        border: `2.5px solid ${BRAWL_INK}`,
+                        boxShadow: `inset 0 2px 0 rgba(255,255,255,0.38), 0 4px 0 #78350F`,
+                        '&:active': { transform: 'translateY(2px) scale(0.96)' },
+                        flexShrink: 0,
+                      }}
+                    >
+                      {hasUnreadPatch ? (
+                        <Box
+                          sx={{
+                            position: 'absolute',
+                            top: -6,
+                            right: -6,
+                            px: 0.45,
+                            py: 0.06,
+                            borderRadius: 99,
+                            bgcolor: '#EF4444',
+                            border: `1.5px solid ${BRAWL_INK}`,
+                            fontSize: '0.5rem',
+                            fontWeight: 900,
+                            color: '#FFFFFF',
+                            lineHeight: 1.2,
+                            boxShadow: '0 0 8px rgba(239, 68, 68, 0.85)',
+                          }}
+                        >
+                          NEW
+                        </Box>
+                      ) : null}
+                      <Typography sx={{ fontSize: '0.96rem', lineHeight: 1 }}>📢</Typography>
+                      <Typography sx={{ fontSize: '0.62rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1 }}>
+                        {isEn ? 'NEWS' : '更新公告'}
+                      </Typography>
+                    </Box>
+                  </Tooltip>
+
+                  {/* Free Survivor Season Pass & Career Stats Button */}
+                  <Tooltip title={isEn ? 'Season Pass (Lv.1-30), Career & History' : '免费赛季通行证 · 枪械击杀榜 · 近期战绩'}>
+                    <Box
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        setCareerOpen(true);
+                        playBrawlUiPop(1.15);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') setCareerOpen(true);
+                      }}
+                      sx={{
+                        position: 'relative',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        px: 1.05,
+                        py: 0.55,
+                        borderRadius: 1.5,
+                        cursor: 'pointer',
+                        background: 'linear-gradient(180deg, #A855F7 0%, #7E22CE 100%)',
+                        border: `2.5px solid ${BRAWL_INK}`,
+                        boxShadow: `inset 0 2px 0 rgba(255,255,255,0.35), 0 4px 0 #4C1D95`,
+                        '&:active': { transform: 'translateY(2px) scale(0.96)' },
+                        flexShrink: 0,
+                      }}
+                    >
+                      {claimablePassCount > 0 ? (
+                        <Box
+                          sx={{
+                            position: 'absolute',
+                            top: -6,
+                            right: -6,
+                            px: 0.45,
+                            py: 0.06,
+                            borderRadius: 99,
+                            bgcolor: '#EF4444',
+                            border: `1.5px solid ${BRAWL_INK}`,
+                            fontSize: '0.5rem',
+                            fontWeight: 900,
+                            color: '#FFFFFF',
+                            lineHeight: 1.2,
+                          }}
+                        >
+                          +{claimablePassCount}
+                        </Box>
+                      ) : null}
+                      <Typography sx={{ fontSize: '0.94rem', lineHeight: 1 }}>🎖</Typography>
+                      <Typography sx={{ fontSize: '0.6rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1, whiteSpace: 'nowrap' }}>
+                        {isEn ? 'PASS' : '赛季·生涯'}
+                      </Typography>
+                    </Box>
+                  </Tooltip>
+                </>
+              ) : null}
+            </Stack>
+
+            {/* Portrait Row 2: Compact 4-Chip Quick Bar (Co-op / News / Season Pass / Armory Count) */}
+            {isPortrait ? (
+              <Stack direction="row" spacing={0.65} sx={{ pointerEvents: 'auto', alignItems: 'center' }}>
+                <Box
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setActivePanel(activePanel === 'coop' ? null : 'coop');
+                    playBrawlUiPop(1.05);
+                  }}
+                  sx={{
+                    flex: 1,
+                    height: 32,
+                    px: 0.75,
+                    borderRadius: 1.25,
+                    cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    flexShrink: 0,
+                    gap: 0.4,
+                    background: room ? 'linear-gradient(180deg, #22C55E 0%, #16A34A 100%)' : 'linear-gradient(180deg, #0EA5E9 0%, #0369A1 100%)',
+                    border: `2px solid ${BRAWL_INK}`,
+                    boxShadow: `0 3px 0 ${room ? '#14532D' : '#0C4A6E'}`,
                   }}
                 >
-                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.9rem', sm: '1rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, mb: 0.65 }}>
-                    {effectiveName.slice(0, 1).toUpperCase()}
+                  <GroupsRoundedIcon sx={{ fontSize: 15, color: '#FFFFFF' }} />
+                  <Typography sx={{ fontSize: '0.6rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, whiteSpace: 'nowrap' }}>
+                    {room ? `${room.players.length}/4人` : isEn ? 'SQUAD' : '多人联机'}
                   </Typography>
-                  <Box
-                    sx={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      bgcolor: BRAWL_YELLOW,
-                      borderTop: `1.5px solid ${BRAWL_INK}`,
-                      textAlign: 'center',
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: '0.52rem',
-                      fontWeight: 900,
-                      color: BRAWL_INK,
-                      lineHeight: 1.3,
-                    }}
-                  >
-                    LV.{survivorRankLv}
-                  </Box>
                 </Box>
-
-                <Box sx={{ minWidth: { xs: 54, sm: 136 }, maxWidth: { xs: 88, sm: 186 } }}>
-                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                    <Typography sx={{ fontSize: { xs: '0.76rem', sm: '0.84rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.15 }} noWrap>
-                      {effectiveName}
-                    </Typography>
-                    <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontSize: '0.64rem', fontWeight: 900, color: progress.equippedTitle ? '#E9D5FF' : BRAWL_YELLOW, textShadow: BRAWL_TEXT_OUTLINE_SM }} noWrap>
-                      {progress.equippedTitle ? `【${progress.equippedTitle}】` : survivorTitle}
-                    </Typography>
-                  </Stack>
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: { xs: '0.58rem', sm: '0.64rem' }, fontWeight: 800, color: '#BAE6FD', mt: 0.15 }} noWrap>
-                    {progress.bestTimeSec > 0
-                      ? isEn
-                        ? `🏆 ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}K`
-                        : `🏆 ${formatTimer(progress.bestTimeSec)} · ${progress.bestKills}杀`
-                      : isEn
-                        ? 'BRAWL SURVIVOR 3D'
-                        : '丧尸乱斗 3D'}
-                  </Typography>
-                  <Box sx={{ mt: 0.3, height: 6, borderRadius: 99, bgcolor: BRAWL_INK, p: '1px', overflow: 'hidden' }}>
-                    <Box
-                      sx={{
-                        height: '100%',
-                        borderRadius: 99,
-                        width: `${rankProgressPct}%`,
-                        background: 'linear-gradient(90deg, #38BDF8 0%, #FFD028 100%)',
-                      }}
-                    />
-                  </Box>
-                </Box>
-              </Stack>
-
-              {/* Quick Co-op Mode Sticker Chip (visible on all screen sizes!) */}
-              <Box
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setActivePanel(activePanel === 'coop' ? null : 'coop');
-                  playBrawlUiPop(1.05);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') setActivePanel(activePanel === 'coop' ? null : 'coop');
-                }}
-                sx={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  px: { xs: 0.72, sm: 1.05, md: 1.3 },
-                  py: { xs: 0.36, sm: 0.55 },
-                  borderRadius: 1.5,
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                  background: room
-                    ? 'linear-gradient(180deg, #22C55E 0%, #16A34A 100%)'
-                    : 'linear-gradient(180deg, #0EA5E9 0%, #0369A1 100%)',
-                  border: `2.5px solid ${BRAWL_INK}`,
-                  boxShadow: `inset 0 2px 0 rgba(255,255,255,0.35), 0 4px 0 ${room ? '#14532D' : '#0C4A6E'}`,
-                  '&:active': { transform: 'translateY(2px) scale(0.96)' },
-                }}
-              >
-                <GroupsRoundedIcon sx={{ fontSize: { xs: 16, sm: 18 }, color: '#FFFFFF' }} />
-                <Typography sx={{ fontSize: { xs: '0.54rem', sm: '0.62rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1, whiteSpace: 'nowrap' }}>
-                  {room ? `${room.players.length}/4人` : isEn ? 'SQUAD' : '多人联机'}
-                </Typography>
-              </Box>
-
-              {/* Brawl Stars–Style Update Announcement / Patch Notes Button (with Unread NEW Badge!) */}
-              <Tooltip
-                title={
-                  latestAnnouncementVer
-                    ? isEn
-                      ? `Patch Notes (${latestAnnouncementVer})`
-                      : `版本更新公告 (${latestAnnouncementVer})`
-                    : isEn
-                      ? 'Patch Notes'
-                      : '版本更新公告'
-                }
-              >
                 <Box
                   role="button"
                   tabIndex={0}
                   onClick={openChangelog}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') openChangelog();
-                  }}
                   sx={{
                     position: 'relative',
+                    flex: 1,
+                    height: 32,
+                    px: 0.75,
+                    borderRadius: 1.25,
+                    cursor: 'pointer',
                     display: 'flex',
-                    flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    px: { xs: 0.9, sm: 1.15 },
-                    py: { xs: 0.4, sm: 0.55 },
-                    borderRadius: 1.5,
-                    cursor: 'pointer',
+                    gap: 0.35,
                     background: 'linear-gradient(180deg, #F59E0B 0%, #D97706 100%)',
-                    border: `2.5px solid ${BRAWL_INK}`,
-                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.38), 0 4px 0 #78350F`,
-                    '&:active': { transform: 'translateY(2px) scale(0.96)' },
-                    flexShrink: 0,
+                    border: `2px solid ${BRAWL_INK}`,
+                    boxShadow: '0 3px 0 #78350F',
                   }}
                 >
                   {hasUnreadPatch ? (
-                    <Box
-                      sx={{
-                        position: 'absolute',
-                        top: -6,
-                        right: -6,
-                        px: 0.45,
-                        py: 0.06,
-                        borderRadius: 99,
-                        bgcolor: '#EF4444',
-                        border: `1.5px solid ${BRAWL_INK}`,
-                        fontSize: '0.5rem',
-                        fontWeight: 900,
-                        color: '#FFFFFF',
-                        lineHeight: 1.2,
-                        boxShadow: '0 0 8px rgba(239, 68, 68, 0.85)',
-                      }}
-                    >
+                    <Box sx={{ position: 'absolute', top: -5, right: -4, px: 0.4, borderRadius: 99, bgcolor: '#EF4444', border: `1.5px solid ${BRAWL_INK}`, fontSize: '0.46rem', fontWeight: 900, color: '#FFFFFF' }}>
                       NEW
                     </Box>
                   ) : null}
-                  <Typography sx={{ fontSize: { xs: '0.88rem', sm: '0.96rem' }, lineHeight: 1 }}>📢</Typography>
-                  <Typography sx={{ fontSize: { xs: '0.56rem', sm: '0.62rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1 }}>
+                  <Typography sx={{ fontSize: '0.78rem', lineHeight: 1 }}>📢</Typography>
+                  <Typography sx={{ fontSize: '0.6rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, whiteSpace: 'nowrap' }}>
                     {isEn ? 'NEWS' : '更新公告'}
                   </Typography>
                 </Box>
-              </Tooltip>
-
-              {/* Free Survivor Season Pass & Career Stats Button */}
-              <Tooltip title={isEn ? 'Season Pass (Lv.1-30), Career & History' : '免费赛季通行证 · 枪械击杀榜 · 近期战绩'}>
                 <Box
                   role="button"
                   tabIndex={0}
@@ -2580,62 +2973,70 @@ export default function ZombieSurvivorGame() {
                     setCareerOpen(true);
                     playBrawlUiPop(1.15);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') setCareerOpen(true);
-                  }}
                   sx={{
                     position: 'relative',
+                    flex: 1,
+                    height: 32,
+                    px: 0.75,
+                    borderRadius: 1.25,
+                    cursor: 'pointer',
                     display: 'flex',
-                    flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    px: { xs: 0.8, sm: 1.05 },
-                    py: { xs: 0.4, sm: 0.55 },
-                    borderRadius: 1.5,
-                    cursor: 'pointer',
+                    gap: 0.35,
                     background: 'linear-gradient(180deg, #A855F7 0%, #7E22CE 100%)',
-                    border: `2.5px solid ${BRAWL_INK}`,
-                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.35), 0 4px 0 #4C1D95`,
-                    '&:active': { transform: 'translateY(2px) scale(0.96)' },
-                    flexShrink: 0,
+                    border: `2px solid ${BRAWL_INK}`,
+                    boxShadow: '0 3px 0 #4C1D95',
                   }}
                 >
                   {claimablePassCount > 0 ? (
-                    <Box
-                      sx={{
-                        position: 'absolute',
-                        top: -6,
-                        right: -6,
-                        px: 0.45,
-                        py: 0.06,
-                        borderRadius: 99,
-                        bgcolor: '#EF4444',
-                        border: `1.5px solid ${BRAWL_INK}`,
-                        fontSize: '0.5rem',
-                        fontWeight: 900,
-                        color: '#FFFFFF',
-                        lineHeight: 1.2,
-                      }}
-                    >
+                    <Box sx={{ position: 'absolute', top: -5, right: -4, px: 0.4, borderRadius: 99, bgcolor: '#EF4444', border: `1.5px solid ${BRAWL_INK}`, fontSize: '0.46rem', fontWeight: 900, color: '#FFFFFF' }}>
                       +{claimablePassCount}
                     </Box>
                   ) : null}
-                  <Typography sx={{ fontSize: { xs: '0.86rem', sm: '0.94rem' }, lineHeight: 1 }}>🎖</Typography>
-                  <Typography sx={{ fontSize: { xs: '0.54rem', sm: '0.6rem' }, fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1, mt: 0.1, whiteSpace: 'nowrap' }}>
+                  <Typography sx={{ fontSize: '0.76rem', lineHeight: 1 }}>🎖</Typography>
+                  <Typography sx={{ fontSize: '0.6rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, whiteSpace: 'nowrap' }}>
                     {isEn ? 'PASS' : '赛季·生涯'}
                   </Typography>
                 </Box>
-              </Tooltip>
-            </Stack>
+                <Box
+                  onClick={() => {
+                    setActivePanel(activePanel === 'weapons' ? null : 'weapons');
+                    playBrawlUiPop(1.05);
+                  }}
+                  sx={{
+                    height: 32,
+                    px: 0.9,
+                    borderRadius: 1.25,
+                    background: 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
+                    border: `2px solid ${BRAWL_INK}`,
+                    boxShadow: `0 3px 0 ${BRAWL_INK}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 0.45,
+                    cursor: 'pointer',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.68rem',
+                    fontWeight: 900,
+                    color: '#38BDF8',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Box sx={{ width: 8, height: 8, borderRadius: '2px', bgcolor: '#38BDF8', border: `1.5px solid ${BRAWL_INK}`, transform: 'rotate(45deg)' }} />
+                  <span>{progress.unlockedWeapons.length}/{WEAPONS.length}</span>
+                </Box>
+              </Stack>
+            ) : null}
 
-            {/* Top-Right: Chunky Brawl Resource Pills + Animated Gold Delta + Beveled Utility Strip */}
-            <Stack direction="row" spacing={{ xs: 0.5, sm: 0.75 }} sx={{ alignItems: 'center', pointerEvents: 'auto', flexShrink: 0 }}>
+            {/* Top-Right (Landscape): Chunky Brawl Resource Pills + Animated Gold Delta + Beveled Utility Strip */}
+            {!isPortrait ? (
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', pointerEvents: 'auto', flexShrink: 0 }}>
               {/* Glossy Gold Coin Pill + Floating Delta Popup */}
               <Box sx={{ position: 'relative' }}>
                 <Box
                   sx={{
-                    height: { xs: 32, sm: 36 },
-                    px: { xs: 1, sm: 1.45 },
+                    height: 36,
+                    px: 1.45,
                     borderRadius: 1.5,
                     background: 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
                     border: `2.5px solid ${BRAWL_INK}`,
@@ -2644,7 +3045,7 @@ export default function ZombieSurvivorGame() {
                     alignItems: 'center',
                     gap: 0.6,
                     fontFamily: 'var(--font-mono)',
-                    fontSize: { xs: '0.78rem', sm: '0.88rem' },
+                    fontSize: '0.88rem',
                     fontWeight: 900,
                     color: '#FFFFFF',
                     textShadow: BRAWL_TEXT_OUTLINE_SM,
@@ -2704,7 +3105,7 @@ export default function ZombieSurvivorGame() {
                   playBrawlUiPop(1.05);
                 }}
                 sx={{
-                  display: { xs: 'none', sm: 'flex' },
+                  display: 'flex',
                   height: 36,
                   px: 1.3,
                   borderRadius: 1.5,
@@ -2752,23 +3153,25 @@ export default function ZombieSurvivorGame() {
                 </IconButton>
               </Tooltip>
             </Stack>
+            ) : null}
           </Stack>
 
-          {/* LEFT BRAWL STARS STICKER SHOWCASE COLUMN (Responsive Desktop & Mobile — ZERO bottom-left duplicate clutter!) */}
+          {/* LEFT BRAWL STARS STICKER SHOWCASE COLUMN (Unified Landscape + Compact Portrait) */}
           {!activePanel ? (
             <Stack
-              spacing={{ xs: 0.65, sm: 0.85 }}
+              spacing={isPortrait ? 0.5 : 0.65}
               sx={{
                 display: 'flex',
                 position: 'absolute',
-                top: { xs: 62, sm: 78 },
-                left: { xs: 10, sm: 18 },
-                width: { xs: 146, sm: 196 },
+                top: isPortrait ? 104 : 72,
+                left: isPortrait ? 10 : 14,
+                width: isPortrait ? 138 : 194,
                 zIndex: 9,
+                pointerEvents: 'auto',
               }}
             >
               {/* Row 1: Outfits & Armory */}
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: { xs: 0.6, sm: 0.8 } }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: isPortrait ? 0.55 : 0.8 }}>
                 <Box
                   role="button"
                   tabIndex={0}
@@ -2779,16 +3182,16 @@ export default function ZombieSurvivorGame() {
                   sx={{
                     ...brawlBtnSx('#38BDF8', '#0284C7', '#075985', '#FFFFFF'),
                     position: 'relative',
-                    p: { xs: 0.7, sm: 0.9 },
-                    height: { xs: 52, sm: 60 },
+                    p: isPortrait ? 0.65 : 0.9,
+                    height: isPortrait ? 48 : 60,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                   }}
                 >
-                  <CheckroomRoundedIcon sx={{ fontSize: { xs: 17, sm: 20 }, color: '#FEF08A' }} />
-                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.68rem', sm: '0.74rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                  <CheckroomRoundedIcon sx={{ fontSize: isPortrait ? 16 : 20, color: '#FEF08A' }} />
+                  <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.64rem' : '0.74rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                     {isEn ? 'HEROES' : '英雄涂装'}
                   </Typography>
                 </Box>
@@ -2803,8 +3206,8 @@ export default function ZombieSurvivorGame() {
                   sx={{
                     ...brawlBtnSx('#FB7185', '#E11D48', '#881337', '#FFFFFF'),
                     position: 'relative',
-                    p: { xs: 0.7, sm: 0.9 },
-                    height: { xs: 52, sm: 60 },
+                    p: isPortrait ? 0.65 : 0.9,
+                    height: isPortrait ? 48 : 60,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
@@ -2829,15 +3232,15 @@ export default function ZombieSurvivorGame() {
                   >
                     {WEAPONS.length}枪
                   </Box>
-                  <GpsFixedRoundedIcon sx={{ fontSize: { xs: 17, sm: 20 }, color: '#FFFBEB' }} />
-                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.68rem', sm: '0.74rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                  <GpsFixedRoundedIcon sx={{ fontSize: isPortrait ? 16 : 20, color: '#FFFBEB' }} />
+                  <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.64rem' : '0.74rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                     {isEn ? 'ARMORY' : '枪械工坊'}
                   </Typography>
                 </Box>
               </Box>
 
               {/* Row 2: Dedicated Talents Block & Dedicated Chip Gacha Block! */}
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: { xs: 0.6, sm: 0.8 } }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: isPortrait ? 0.55 : 0.8 }}>
                 <Box
                   role="button"
                   tabIndex={0}
@@ -2848,20 +3251,20 @@ export default function ZombieSurvivorGame() {
                   sx={{
                     ...brawlBtnSx('#3B82F6', '#1D4ED8', '#172554', '#FFFFFF'),
                     position: 'relative',
-                    p: { xs: 0.7, sm: 0.9 },
-                    height: { xs: 54, sm: 62 },
+                    p: isPortrait ? 0.65 : 0.9,
+                    height: isPortrait ? 50 : 62,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                   }}
                 >
-                  <ShieldRoundedIcon sx={{ fontSize: { xs: 17, sm: 20 }, color: BRAWL_YELLOW }} />
+                  <ShieldRoundedIcon sx={{ fontSize: isPortrait ? 16 : 20, color: BRAWL_YELLOW }} />
                   <Box>
-                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.68rem', sm: '0.74rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                    <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.64rem' : '0.74rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
                       {isEn ? 'TALENTS' : '永久天赋'}
                     </Typography>
-                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.54rem', color: '#BAE6FD', textShadow: 'none' }}>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.52rem', color: '#BAE6FD', textShadow: 'none' }}>
                       Lv.{totalMetaLv}/80
                     </Typography>
                   </Box>
@@ -2877,8 +3280,8 @@ export default function ZombieSurvivorGame() {
                   sx={{
                     ...brawlBtnSx('#E879F9', '#9333EA', '#581C87', '#FFFFFF'),
                     position: 'relative',
-                    p: { xs: 0.7, sm: 0.9 },
-                    height: { xs: 54, sm: 62 },
+                    p: isPortrait ? 0.65 : 0.9,
+                    height: isPortrait ? 50 : 62,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
@@ -2903,14 +3306,14 @@ export default function ZombieSurvivorGame() {
                   >
                     {progress.equippedChipIds.length}/3
                   </Box>
-                  <Typography sx={{ fontSize: { xs: '0.95rem', sm: '1.1rem' }, lineHeight: 1, color: '#FEF08A', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                  <Typography sx={{ fontSize: isPortrait ? '0.9rem' : '1.1rem', lineHeight: 1, color: '#FEF08A', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                     ★
                   </Typography>
                   <Box>
-                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.68rem', sm: '0.74rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                    <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.64rem' : '0.74rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
                       {isEn ? 'CHIPS' : '芯片盲盒'}
                     </Typography>
-                    <Typography sx={{ fontSize: '0.54rem', color: '#F5D0FE', textShadow: 'none' }}>
+                    <Typography sx={{ fontSize: '0.52rem', color: '#F5D0FE', textShadow: 'none' }}>
                       {isEn ? 'Gacha & 3→1' : '抽奖·3合1'}
                     </Typography>
                   </Box>
@@ -2925,7 +3328,7 @@ export default function ZombieSurvivorGame() {
                   onClick={() => launchCombat({ checkpoint, difficulty: checkpoint.difficulty ?? difficulty })}
                   sx={{
                     ...brawlBtnSx('#4ADE80', '#16A34A', '#14532D', '#FFFFFF'),
-                    p: { xs: 0.75, sm: 0.95 },
+                    p: isPortrait ? 0.65 : 0.95,
                     cursor: 'pointer',
                     textAlign: 'left',
                   }}
@@ -2947,14 +3350,14 @@ export default function ZombieSurvivorGame() {
                   >
                     {isEn ? 'RESUME SAVED' : '存档可继续'}
                   </Box>
-                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.72rem', sm: '0.82rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                  <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.7rem' : '0.82rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                     {isEn ? `W${checkpoint.wave} · ${formatTimer(checkpoint.elapsedSec)}` : `第 ${checkpoint.wave} 波 · ${formatTimer(checkpoint.elapsedSec)}`}
                   </Typography>
                 </Box>
               ) : null}
 
               {/* Row 3/4: Dedicated Prep (Supplies/Contracts/Recipes) & Dedicated Missions (Bounties/Achievements)! */}
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: { xs: 0.6, sm: 0.8 } }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: isPortrait ? 0.55 : 0.8 }}>
                 <Box
                   role="button"
                   tabIndex={0}
@@ -2965,8 +3368,8 @@ export default function ZombieSurvivorGame() {
                   sx={{
                     ...brawlBtnSx('#F59E0B', '#D97706', '#78350F', '#FFFFFF'),
                     position: 'relative',
-                    p: { xs: 0.7, sm: 0.85 },
-                    height: { xs: 52, sm: 58 },
+                    p: isPortrait ? 0.65 : 0.85,
+                    height: isPortrait ? 48 : 58,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
@@ -2993,12 +3396,12 @@ export default function ZombieSurvivorGame() {
                       {selectedSupplies.length + selectedContracts.length}
                     </Box>
                   ) : null}
-                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>⚔️</Typography>
+                  <Typography sx={{ fontSize: isPortrait ? '0.85rem' : '1rem', lineHeight: 1 }}>⚔️</Typography>
                   <Box>
-                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                    <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.62rem' : '0.72rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
                       {isEn ? 'PREP' : '战前备战'}
                     </Typography>
-                    <Typography sx={{ fontSize: '0.52rem', color: '#FEF3C7', textShadow: 'none' }} noWrap>
+                    <Typography sx={{ fontSize: '0.5rem', color: '#FEF3C7', textShadow: 'none' }} noWrap>
                       {isEn ? 'Gear · Recipes' : '补给·契约·配方'}
                     </Typography>
                   </Box>
@@ -3014,8 +3417,8 @@ export default function ZombieSurvivorGame() {
                   sx={{
                     ...brawlBtnSx('#FB923C', '#EA580C', '#7C2D12', '#FFFFFF'),
                     position: 'relative',
-                    p: { xs: 0.7, sm: 0.85 },
-                    height: { xs: 52, sm: 58 },
+                    p: isPortrait ? 0.65 : 0.85,
+                    height: isPortrait ? 48 : 58,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
@@ -3042,12 +3445,12 @@ export default function ZombieSurvivorGame() {
                       +{claimableBountyCount + claimableAchCount}
                     </Box>
                   ) : null}
-                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>🎯</Typography>
+                  <Typography sx={{ fontSize: isPortrait ? '0.85rem' : '1rem', lineHeight: 1 }}>🎯</Typography>
                   <Box>
-                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                    <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.62rem' : '0.72rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
                       {isEn ? 'MISSIONS' : '悬赏·成就'}
                     </Typography>
-                    <Typography sx={{ fontSize: '0.52rem', color: '#FFEDD5', textShadow: 'none' }} noWrap>
+                    <Typography sx={{ fontSize: '0.5rem', color: '#FFEDD5', textShadow: 'none' }} noWrap>
                       {isEn ? 'Daily & Medals' : '每日任务·勋章'}
                     </Typography>
                   </Box>
@@ -3055,7 +3458,7 @@ export default function ZombieSurvivorGame() {
               </Box>
 
               {/* Row 5: Standalone 3D Zombie Bestiary & Standalone Global Leaderboard! */}
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: { xs: 0.6, sm: 0.8 } }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: isPortrait ? 0.55 : 0.8 }}>
                 <Box
                   role="button"
                   tabIndex={0}
@@ -3066,8 +3469,8 @@ export default function ZombieSurvivorGame() {
                   sx={{
                     ...brawlBtnSx('#4ADE80', '#16A34A', '#14532D', '#FFFFFF'),
                     position: 'relative',
-                    p: { xs: 0.7, sm: 0.85 },
-                    height: { xs: 52, sm: 58 },
+                    p: isPortrait ? 0.65 : 0.85,
+                    height: isPortrait ? 48 : 58,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
@@ -3092,12 +3495,12 @@ export default function ZombieSurvivorGame() {
                   >
                     {claimableBestiaryCount > 0 ? `+${claimableBestiaryCount}赏金` : `${ZOMBIE_CODEX.length}种`}
                   </Box>
-                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>🧟</Typography>
+                  <Typography sx={{ fontSize: isPortrait ? '0.85rem' : '1rem', lineHeight: 1 }}>🧟</Typography>
                   <Box>
-                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                    <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.62rem' : '0.72rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
                       {isEn ? 'BESTIARY' : '丧尸图鉴'}
                     </Typography>
-                    <Typography sx={{ fontSize: '0.52rem', color: '#DCFCE7', textShadow: 'none' }} noWrap>
+                    <Typography sx={{ fontSize: '0.5rem', color: '#DCFCE7', textShadow: 'none' }} noWrap>
                       {isEn ? '3D Live Demo' : '3D 招式演示'}
                     </Typography>
                   </Box>
@@ -3113,20 +3516,20 @@ export default function ZombieSurvivorGame() {
                   sx={{
                     ...brawlBtnSx('#22D3EE', '#0284C7', '#075985', '#FFFFFF'),
                     position: 'relative',
-                    p: { xs: 0.7, sm: 0.85 },
-                    height: { xs: 52, sm: 58 },
+                    p: isPortrait ? 0.65 : 0.85,
+                    height: isPortrait ? 48 : 58,
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                   }}
                 >
-                  <Typography sx={{ fontSize: { xs: '0.9rem', sm: '1rem' }, lineHeight: 1 }}>🏆</Typography>
+                  <Typography sx={{ fontSize: isPortrait ? '0.85rem' : '1rem', lineHeight: 1 }}>🏆</Typography>
                   <Box>
-                    <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.66rem', sm: '0.72rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
+                    <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.62rem' : '0.72rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.1 }}>
                       {isEn ? 'RANKINGS' : '全服排行'}
                     </Typography>
-                    <Typography sx={{ fontSize: '0.52rem', color: '#E0F2FE', textShadow: 'none' }} noWrap>
+                    <Typography sx={{ fontSize: '0.5rem', color: '#E0F2FE', textShadow: 'none' }} noWrap>
                       {isEn ? 'Top Survivors' : '存活·击杀·闯关'}
                     </Typography>
                   </Box>
@@ -3135,7 +3538,7 @@ export default function ZombieSurvivorGame() {
             </Stack>
           ) : null}
 
-          {/* RIGHT-SIDE FLOATING FREE-VIEW CAMERA TOGGLE PILL (Matches reference's "< 自由模式") */}
+          {/* RIGHT-SIDE FLOATING FREE-VIEW CAMERA TOGGLE PILL */}
           {!activePanel ? (
             <Box
               role="button"
@@ -3147,15 +3550,16 @@ export default function ZombieSurvivorGame() {
                 playArcadeSound('click');
               }}
               sx={{
-                display: { xs: 'none', sm: 'flex' },
+                display: 'flex',
                 position: 'absolute',
                 right: 0,
-                top: '50%',
+                top: isPortrait ? '36%' : '50%',
                 transform: 'translateY(-50%)',
                 zIndex: 9,
-                pl: 1.25,
-                pr: 1.5,
-                py: 0.75,
+                pointerEvents: 'auto',
+                pl: isPortrait ? 0.9 : 1.25,
+                pr: isPortrait ? 1.1 : 1.5,
+                py: isPortrait ? 0.55 : 0.75,
                 borderTopLeftRadius: 999,
                 borderBottomLeftRadius: 999,
                 bgcolor: 'rgba(14, 18, 26, 0.72)',
@@ -3164,84 +3568,52 @@ export default function ZombieSurvivorGame() {
                 borderRight: 'none',
                 cursor: 'pointer',
                 alignItems: 'center',
-                gap: 0.75,
+                gap: 0.65,
                 '&:hover': { borderColor: ACCENT },
               }}
             >
               <ChevronLeftRoundedIcon sx={{ fontSize: 16, color: freeView ? ACCENT : '#CBD5E1' }} />
               <Box sx={{ textAlign: 'center' }}>
-                <Typography sx={{ fontSize: '0.66rem', fontWeight: 800, color: freeView ? ACCENT : '#F1F5F9', lineHeight: 1.1 }}>
+                <Typography sx={{ fontSize: '0.64rem', fontWeight: 800, color: freeView ? ACCENT : '#F1F5F9', lineHeight: 1.1 }}>
                   {freeView ? (isEn ? 'Free Cam' : '自由视角') : isEn ? 'Showcase' : '自动展示'}
                 </Typography>
-                <Typography sx={{ fontSize: '0.54rem', color: '#94A3B8', lineHeight: 1.1 }}>
+                <Typography sx={{ fontSize: '0.52rem', color: '#94A3B8', lineHeight: 1.1 }}>
                   {isEn ? 'Drag 3D' : '可拖拽旋转'}
                 </Typography>
               </Box>
             </Box>
           ) : null}
 
-          {/* MOBILE-ONLY COMPACT RESUME CHECKPOINT CHIP */}
-          {!activePanel && !room && checkpoint ? (
-            <Box
-              role="button"
-              tabIndex={0}
-              onClick={() => launchCombat({ checkpoint, difficulty: checkpoint.difficulty ?? difficulty })}
-              sx={{
-                display: { xs: 'flex', sm: 'none' },
-                position: 'absolute',
-                left: 12,
-                bottom: 132,
-                zIndex: 11,
-                px: 1.25,
-                py: 0.55,
-                borderRadius: 999,
-                bgcolor: 'rgba(22, 101, 52, 0.88)',
-                border: '1px solid rgba(74, 222, 128, 0.65)',
-                alignItems: 'center',
-                gap: 0.6,
-                cursor: 'pointer',
-              }}
-            >
-              <Typography sx={{ fontSize: '0.7rem', fontWeight: 800, color: '#ECFDF5' }}>
-                {checkpoint.gameMode === 'stage' && checkpoint.stageIndex
-                  ? `继续闯关 ${formatStageCode(stageIndexToCoord(checkpoint.stageIndex).chapter, stageIndexToCoord(checkpoint.stageIndex).floor)} →`
-                  : isEn
-                    ? `Resume W${checkpoint.wave}`
-                    : `继续第 ${checkpoint.wave} 波 →`}
-              </Typography>
-            </Box>
-          ) : null}
-
-          {/* BOTTOM SIGNATURE BRAWL ACTION DOCK (Clean right-aligned Play Deck — ZERO redundant bottom-left buttons!) */}
+          {/* BOTTOM SIGNATURE BRAWL ACTION DOCK (Unified Landscape Right-Aligned | Portrait Full-Width Zero-Overlap) */}
           <Box
             sx={{
               position: 'absolute',
               left: 0,
               right: 0,
               bottom: 0,
-              px: { xs: 1, sm: 2.25 },
-              pb: { xs: 1, sm: 1.6 },
-              pt: { xs: 1.5, sm: 2.5 },
+              px: isPortrait ? 1.25 : 2.25,
+              pb: isPortrait ? 1.25 : 1.6,
+              pt: isPortrait ? 1.5 : 2.5,
               zIndex: 12,
               background: 'linear-gradient(0deg, rgba(10,13,20,0.92) 0%, rgba(10,13,20,0.52) 65%, rgba(10,13,20,0) 100%)',
               display: 'flex',
               alignItems: 'flex-end',
-              justifyContent: 'flex-end',
+              justifyContent: isPortrait ? 'stretch' : 'flex-end',
               pointerEvents: 'none',
             }}
           >
-            {/* Bottom-Right: Brawl Stars Mode & Difficulty Event Card + Iconic Giant Yellow Tilted PLAY Button! */}
+            {/* Bottom Play Deck: Landscape horizontal row | Portrait clean vertical stack */}
             <Stack
-              direction="row"
-              spacing={{ xs: 0.8, sm: 1.2 }}
+              direction={isPortrait ? 'column' : 'row'}
+              spacing={isPortrait ? 0.65 : 1.2}
               sx={{
-                alignItems: 'flex-end',
-                justifyContent: { xs: 'space-between', sm: 'flex-end' },
+                width: isPortrait ? '100%' : 'auto',
+                alignItems: isPortrait ? 'stretch' : 'flex-end',
+                justifyContent: 'flex-end',
                 pointerEvents: 'auto',
-                px: { xs: 0.25, sm: 0 },
               }}
             >
-              <Stack spacing={0.5} sx={{ alignItems: 'flex-end', pb: 0.2, maxWidth: { xs: '100%', sm: 460 } }}>
+              <Stack spacing={0.5} sx={{ alignItems: isPortrait ? 'stretch' : 'flex-end', pb: isPortrait ? 0 : 0.2, maxWidth: isPortrait ? '100%' : 480 }}>
                 {/* Mode-specific Contextual Preview Banner (Daily Mutator / Boss Rush Best / Training Info) */}
                 {gameMode === 'daily' ? (
                   <Box
@@ -3313,7 +3685,7 @@ export default function ZombieSurvivorGame() {
                 ) : null}
 
                 {/* 3D Battle Map Selector Strip (Neon Ruins / Subway Hub / Cargo Harbor) */}
-                <Stack direction="row" spacing={0.4} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <Stack direction="row" spacing={0.45} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: isPortrait ? 'flex-start' : 'flex-end' }}>
                   {MAP_SPECS.map((mp) => {
                     const sel = mapId === mp.id;
                     const locked = Boolean(room) && !isHost;
@@ -3326,15 +3698,15 @@ export default function ZombieSurvivorGame() {
                             if (!locked) handleSelectMap(mp.id);
                           }}
                           sx={{
-                            px: 0.72,
-                            py: 0.22,
+                            px: isPortrait ? 0.78 : 0.8,
+                            py: 0.26,
                             borderRadius: 0.9,
                             cursor: locked ? 'not-allowed' : 'pointer',
                             opacity: locked && !sel ? 0.45 : 1,
                             bgcolor: sel ? 'rgba(30, 58, 138, 0.94)' : 'rgba(15, 23, 42, 0.82)',
                             border: `2px solid ${sel ? mp.color : BRAWL_INK}`,
                             boxShadow: `0 2px 0 ${BRAWL_INK}`,
-                            fontSize: { xs: '0.58rem', sm: '0.62rem' },
+                            fontSize: isPortrait ? '0.6rem' : '0.64rem',
                             fontWeight: 900,
                             color: sel ? '#FFFFFF' : '#94A3B8',
                             whiteSpace: 'nowrap',
@@ -3345,10 +3717,48 @@ export default function ZombieSurvivorGame() {
                       </Tooltip>
                     );
                   })}
+                  {canAutoBattle ? (
+                    <Tooltip
+                      title={
+                        isEn
+                          ? 'Admin-Granted AI Autopilot: auto kite, farm XP, cast skills & dodge until defeat'
+                          : '管理员特权 · 开启后全自动打怪、刷经验、自动选技能、放大招与极限闪避，直到阵亡'
+                      }
+                    >
+                      <Box
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          setAutoBattleEnabled((v) => !v);
+                          playBrawlUiPop(1.18);
+                        }}
+                        sx={{
+                          px: 0.8,
+                          py: 0.26,
+                          borderRadius: 0.9,
+                          cursor: 'pointer',
+                          background: autoBattleEnabled
+                            ? 'linear-gradient(180deg, #06B6D4 0%, #0284C7 100%)'
+                            : 'rgba(15, 23, 42, 0.85)',
+                          border: `2px solid ${autoBattleEnabled ? BRAWL_YELLOW : '#38BDF8'}`,
+                          boxShadow: autoBattleEnabled
+                            ? `0 2px 0 ${BRAWL_INK}, 0 0 12px rgba(34, 211, 238, 0.55)`
+                            : `0 2px 0 ${BRAWL_INK}`,
+                          fontSize: isPortrait ? '0.6rem' : '0.64rem',
+                          fontWeight: 900,
+                          color: '#FFFFFF',
+                          textShadow: BRAWL_TEXT_OUTLINE_SM,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        🤖 {isEn ? (autoBattleEnabled ? 'AI: ON' : 'AI: OFF') : autoBattleEnabled ? '自动托管:开' : '自动托管:关'}
+                      </Box>
+                    </Tooltip>
+                  ) : null}
                 </Stack>
 
                 {/* Brawl 6-Mode Switcher Pills (Endless / Stage / Defense / Boss Rush / Daily / Training) */}
-                <Stack direction="row" spacing={0.4} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <Stack direction="row" spacing={0.42} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', justifyContent: isPortrait ? 'flex-start' : 'flex-end' }}>
                   {(
                     [
                       { id: 'endless' as const, zh: '无尽', en: 'ENDLESS', grad: 'linear-gradient(180deg, #38BDF8 0%, #0284C7 100%)' },
@@ -3379,7 +3789,7 @@ export default function ZombieSurvivorGame() {
                           }
                         }}
                         sx={{
-                          px: { xs: 0.75, sm: 0.95 },
+                          px: isPortrait ? 0.72 : 0.95,
                           py: 0.28,
                           borderRadius: 1,
                           transform: 'skewX(-10deg)',
@@ -3388,7 +3798,7 @@ export default function ZombieSurvivorGame() {
                           background: sel ? m.grad : 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
                           border: `2px solid ${sel ? '#FFFFFF' : BRAWL_INK}`,
                           boxShadow: `0 3px 0 ${BRAWL_INK}`,
-                          fontSize: { xs: '0.6rem', sm: '0.66rem' },
+                          fontSize: isPortrait ? '0.6rem' : '0.66rem',
                           fontWeight: 900,
                           color: '#FFFFFF',
                           textShadow: BRAWL_TEXT_OUTLINE_SM,
@@ -3423,8 +3833,9 @@ export default function ZombieSurvivorGame() {
                   ) : null}
                 </Stack>
 
-                {/* Skewed Chunky Difficulty Sticker Deck */}
-                <Stack direction="row" spacing={{ xs: 0.45, sm: 0.6 }} sx={{ alignItems: 'flex-end' }}>
+                {/* Skewed Chunky Difficulty Sticker Deck (+ inline Portrait Play Row!) */}
+                {!isPortrait ? (
+                <Stack direction="row" spacing={0.6} sx={{ alignItems: 'flex-end' }}>
                   {DIFFICULTIES.map((d) => {
                     const selected = difficulty === d.id;
                     const locked = Boolean(room) && !isHost;
@@ -3446,9 +3857,9 @@ export default function ZombieSurvivorGame() {
                             }
                           }}
                           sx={{
-                            minWidth: { xs: 52, sm: 70 },
-                            height: selected ? 42 : 36,
-                            px: { xs: 0.85, sm: 1.2 },
+                            minWidth: 72,
+                            height: selected ? 44 : 38,
+                            px: 1.2,
                             borderRadius: 1,
                             transform: 'skewX(-10deg)',
                             background: selected ? bgGrad : 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
@@ -3465,7 +3876,7 @@ export default function ZombieSurvivorGame() {
                           }}
                         >
                           <Box sx={{ transform: 'skewX(10deg)', textAlign: 'center' }}>
-                            <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.72rem', sm: '0.82rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.05 }}>
+                            <Typography sx={{ fontWeight: 900, fontSize: '0.82rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.05 }}>
                               {isEn ? d.nameEn : d.nameZh}
                             </Typography>
                             <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', fontWeight: 900, color: selected ? '#FEF08A' : '#94A3B8', lineHeight: 1.1 }}>
@@ -3477,7 +3888,70 @@ export default function ZombieSurvivorGame() {
                     );
                   })}
                 </Stack>
+                ) : null}
               </Stack>
+
+              {/* Portrait Row: Difficulty Left + Giant Play Button Right | Landscape: Giant Play Button inline */}
+              <Stack
+                direction="row"
+                spacing={isPortrait ? 0.75 : 0}
+                sx={{
+                  alignItems: 'flex-end',
+                  justifyContent: isPortrait ? 'space-between' : 'flex-end',
+                  width: isPortrait ? '100%' : 'auto',
+                }}
+              >
+                {isPortrait ? (
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'flex-end' }}>
+                    {DIFFICULTIES.map((d) => {
+                      const selected = difficulty === d.id;
+                      const locked = Boolean(room) && !isHost;
+                      const bgGrad =
+                        d.id === 'normal'
+                          ? 'linear-gradient(180deg, #4ADE80 0%, #16A34A 100%)'
+                          : d.id === 'hard'
+                            ? 'linear-gradient(180deg, #FB923C 0%, #D97706 100%)'
+                            : 'linear-gradient(180deg, #FB7185 0%, #DC2626 100%)';
+                      return (
+                        <Box
+                          key={d.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            if (!locked) {
+                              handleSelectDifficulty(d.id);
+                              playBrawlUiPop(1.08);
+                            }
+                          }}
+                          sx={{
+                            minWidth: 56,
+                            height: selected ? 44 : 38,
+                            px: 0.85,
+                            borderRadius: 1,
+                            transform: 'skewX(-10deg)',
+                            background: selected ? bgGrad : 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
+                            border: `2.5px solid ${selected ? '#FFFFFF' : BRAWL_INK}`,
+                            boxShadow: selected ? `inset 0 2px 0 rgba(255,255,255,0.38), 0 4px 0 ${BRAWL_INK}` : `0 3px 0 ${BRAWL_INK}`,
+                            cursor: locked ? 'not-allowed' : 'pointer',
+                            opacity: locked && !selected ? 0.45 : 1,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Box sx={{ transform: 'skewX(10deg)', textAlign: 'center' }}>
+                            <Typography sx={{ fontWeight: 900, fontSize: '0.72rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM, lineHeight: 1.05 }}>
+                              {isEn ? d.nameEn : d.nameZh}
+                            </Typography>
+                            <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.52rem', fontWeight: 900, color: selected ? '#FEF08A' : '#94A3B8', lineHeight: 1.1 }}>
+                              {d.goldMult}×G
+                            </Typography>
+                          </Box>
+                        </Box>
+                      );
+                    })}
+                  </Stack>
+                ) : null}
 
               {/* ICONIC BRAWL STARS GIANT GOLDEN-YELLOW SKEWED "PLAY / 开始战斗" HERO BUTTON! */}
               {(() => {
@@ -3543,9 +4017,9 @@ export default function ZombieSurvivorGame() {
                     sx={{
                       position: 'relative',
                       overflow: 'hidden',
-                      minWidth: { xs: 112, sm: 156 },
-                      height: { xs: 62, sm: 72 },
-                      px: { xs: 1.6, sm: 2.4 },
+                      minWidth: isPortrait ? 136 : 162,
+                      height: isPortrait ? 60 : 74,
+                      px: isPortrait ? 1.8 : 2.5,
                       borderRadius: 2,
                       transform: 'skewX(-10deg)',
                       border: `3px solid ${BRAWL_INK}`,
@@ -3598,8 +4072,8 @@ export default function ZombieSurvivorGame() {
                       <Typography
                         sx={{
                           fontWeight: 900,
-                          fontSize: { xs: '1.05rem', sm: '1.3rem' },
-                          color: isReadyGreen ? '#FFFFFF' : '#FFFFFF',
+                          fontSize: isPortrait ? '1.08rem' : '1.34rem',
+                          color: '#FFFFFF',
                           textShadow: BRAWL_TEXT_OUTLINE,
                           letterSpacing: '0.05em',
                           lineHeight: 1.05,
@@ -3609,7 +4083,7 @@ export default function ZombieSurvivorGame() {
                       </Typography>
                       <Typography
                         sx={{
-                          fontSize: { xs: '0.58rem', sm: '0.66rem' },
+                          fontSize: isPortrait ? '0.56rem' : '0.66rem',
                           fontWeight: 900,
                           color: isReadyGreen ? '#ECFDF5' : '#451A03',
                           mt: 0.2,
@@ -3621,6 +4095,7 @@ export default function ZombieSurvivorGame() {
                   </Box>
                 );
               })()}
+              </Stack>
             </Stack>
           </Box>
 
@@ -3636,12 +4111,13 @@ export default function ZombieSurvivorGame() {
                 position: 'absolute',
                 inset: 0,
                 zIndex: 18,
+                pointerEvents: 'auto',
                 bgcolor: 'rgba(6, 10, 22, 0.56)',
                 backdropFilter: 'blur(3px)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                p: { xs: 1.5, sm: 2.5 },
+                p: isPortrait ? 1.5 : 2.5,
               }}
             >
               <Box
@@ -3650,7 +4126,7 @@ export default function ZombieSurvivorGame() {
                 sx={{
                   width: '100%',
                   maxWidth: activePanel === 'coop' ? 460 : 620,
-                  maxHeight: { xs: '82%', sm: '84%' },
+                  maxHeight: '86%',
                   display: 'flex',
                   flexDirection: 'column',
                   borderRadius: 2.25,
@@ -4360,41 +4836,73 @@ export default function ZombieSurvivorGame() {
             <Box sx={{ height: '100%', width: `${xpPct}%`, bgcolor: '#38BDF8', transition: 'width 0.14s ease-out' }} />
           </Box>
 
-          {/* Top-Left: Below Minimap on xs phones (zero overlap!), right of Minimap on sm+ desktop */}
+          {/* Top-Left: Right of Minimap in Unified Landscape | Compact Horizontal Strip below Minimap in Portrait */}
           <Stack
-            spacing={0.55}
+            spacing={isPortrait ? 0.35 : 0.5}
             sx={{
               position: 'absolute',
-              top: { xs: 88, sm: 14 },
-              left: { xs: 10, sm: 132 },
+              top: isPortrait ? 82 : 12,
+              left: isPortrait ? 10 : 116,
+              right: isPortrait ? 102 : 'auto',
               zIndex: 11,
               pointerEvents: 'none',
-              maxWidth: { xs: 118, sm: 215 },
+              maxWidth: isPortrait ? 'none' : 196,
+              maxHeight: isPortrait ? 54 : 'none',
+              overflowY: isPortrait ? 'auto' : 'visible',
             }}
           >
-            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+            <Stack direction="row" spacing={0.55} sx={{ alignItems: 'center', flexWrap: isPortrait ? 'wrap' : 'nowrap' }}>
               <Box
                 sx={{
-                  px: 1,
-                  py: 0.25,
+                  px: isPortrait ? 0.75 : 1,
+                  py: isPortrait ? 0.15 : 0.25,
                   borderRadius: 0.75,
                   bgcolor: HUD_BG,
                   border: BORDER_SUBTLE,
                   fontFamily: 'var(--font-mono)',
                   fontWeight: 900,
-                  fontSize: '0.78rem',
+                  fontSize: isPortrait ? '0.68rem' : '0.78rem',
                   color: '#38BDF8',
+                  flexShrink: 0,
                 }}
               >
                 LV.{hud.level}
               </Box>
-              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: '#D1D5DB', textShadow: '0 1px 4px #000' }}>
+              <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: isPortrait ? '0.6rem' : '0.68rem', color: '#D1D5DB', textShadow: '0 1px 4px #000', flexShrink: 0 }}>
                 {hud.xp}/{hud.xpNext}
               </Typography>
+              {isPortrait && hud.activeSynergies && hud.activeSynergies.length > 0 ? (
+                <Stack direction="row" spacing={0.3} useFlexGap sx={{ flexWrap: 'wrap', pointerEvents: 'auto' }}>
+                  {hud.activeSynergies.slice(0, 4).map((syn) => {
+                    const sp = SYNERGY_MAP[syn.id];
+                    if (!sp) return null;
+                    return (
+                      <Box
+                        key={syn.id}
+                        sx={{
+                          px: 0.4,
+                          py: 0.05,
+                          borderRadius: 0.65,
+                          bgcolor: syn.tier > 0 ? 'rgba(15, 23, 42, 0.92)' : 'rgba(15, 23, 42, 0.55)',
+                          border: `1.5px solid ${syn.tier > 0 ? sp.color : 'rgba(148,163,184,0.3)'}`,
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '0.48rem',
+                          fontWeight: 900,
+                          color: syn.tier > 0 ? sp.color : '#94A3B8',
+                        }}
+                      >
+                        {sp.icon}
+                        {syn.count}
+                        {syn.tier > 0 ? `★${syn.tier}` : ''}
+                      </Box>
+                    );
+                  })}
+                </Stack>
+              ) : null}
             </Stack>
 
             {acquiredSkills.length > 0 ? (
-              <Stack direction="row" spacing={0.4} useFlexGap sx={{ flexWrap: 'wrap', pointerEvents: 'auto' }}>
+              <Stack direction="row" spacing={isPortrait ? 0.35 : 0.4} useFlexGap sx={{ flexWrap: 'wrap', pointerEvents: 'auto' }}>
                 {acquiredSkills.map(([sid, lv]) => {
                   const sk = RUN_SKILL_MAP[sid];
                   const isMax = Boolean(sk.isEvolution) || lv >= sk.maxLevel;
@@ -4407,8 +4915,8 @@ export default function ZombieSurvivorGame() {
                       <Box
                         sx={{
                           position: 'relative',
-                          width: 26,
-                          height: 26,
+                          width: isPortrait ? 22 : 26,
+                          height: isPortrait ? 22 : 26,
                           borderRadius: 0.9,
                           bgcolor: sk.isEvolution ? 'rgba(146, 64, 14, 0.88)' : 'rgba(13, 24, 52, 0.82)',
                           border: `2px solid ${isMax ? BRAWL_YELLOW : sk.color}`,
@@ -4418,7 +4926,7 @@ export default function ZombieSurvivorGame() {
                           justifyContent: 'center',
                         }}
                       >
-                        <SkillSvgIcon id={sid} size={17} color={sk.isEvolution ? BRAWL_YELLOW : sk.color} />
+                        <SkillSvgIcon id={sid} size={isPortrait ? 14 : 17} color={sk.isEvolution ? BRAWL_YELLOW : sk.color} />
                         <Box
                           sx={{
                             position: 'absolute',
@@ -4429,7 +4937,7 @@ export default function ZombieSurvivorGame() {
                             bgcolor: isMax ? BRAWL_YELLOW : '#0F172A',
                             border: `1px solid ${BRAWL_INK}`,
                             fontFamily: 'var(--font-mono)',
-                            fontSize: '0.48rem',
+                            fontSize: '0.46rem',
                             fontWeight: 900,
                             color: isMax ? BRAWL_INK : '#E2E8F0',
                             lineHeight: 1.15,
@@ -4444,7 +4952,7 @@ export default function ZombieSurvivorGame() {
               </Stack>
             ) : null}
 
-            {hud.activeSynergies && hud.activeSynergies.length > 0 ? (
+            {!isPortrait && hud.activeSynergies && hud.activeSynergies.length > 0 ? (
               <Stack direction="row" spacing={0.35} useFlexGap sx={{ flexWrap: 'wrap', pointerEvents: 'auto' }}>
                 {hud.activeSynergies.map((syn) => {
                   const sp = SYNERGY_MAP[syn.id];
@@ -4579,23 +5087,24 @@ export default function ZombieSurvivorGame() {
             ) : null}
           </Stack>
 
-          {/* Top-Center: Brawl Stars Skewed Stage / Wave Banner + Boss HP Bar */}
+          {/* Top-Center: Wave Banner (+ Portrait-safe separated Event/Boss Stack below LV/Skills!) */}
           <Stack
-            spacing={0.55}
+            spacing={0.5}
             sx={{
               position: 'absolute',
               top: 10,
               left: '50%',
               transform: 'translateX(-50%)',
-              zIndex: 11,
+              zIndex: 20,
               alignItems: 'center',
               pointerEvents: 'none',
+              maxWidth: isPortrait ? 228 : 440,
             }}
           >
             <Box
               sx={{
-                px: 1.8,
-                py: 0.45,
+                px: isPortrait ? 1.4 : 1.85,
+                py: isPortrait ? 0.36 : 0.45,
                 borderRadius: 1.5,
                 transform: 'skewX(-10deg)',
                 background: hud.portalReady
@@ -4613,7 +5122,7 @@ export default function ZombieSurvivorGame() {
                       sx={{
                         fontFamily: 'var(--font-mono)',
                         fontWeight: 900,
-                        fontSize: { xs: '0.88rem', sm: '1.04rem' },
+                        fontSize: isPortrait ? '0.84rem' : '1.04rem',
                         lineHeight: 1.15,
                         color: '#FFFFFF',
                         textShadow: BRAWL_TEXT_OUTLINE_SM,
@@ -4624,7 +5133,7 @@ export default function ZombieSurvivorGame() {
                     <Typography
                       sx={{
                         fontFamily: 'var(--font-mono)',
-                        fontSize: '0.66rem',
+                        fontSize: isPortrait ? '0.6rem' : '0.66rem',
                         color: hud.portalReady ? '#FEF08A' : '#BAE6FD',
                         fontWeight: 900,
                         textShadow: BRAWL_TEXT_OUTLINE_SM,
@@ -4647,7 +5156,7 @@ export default function ZombieSurvivorGame() {
                       sx={{
                         fontFamily: 'var(--font-mono)',
                         fontWeight: 900,
-                        fontSize: { xs: '0.88rem', sm: '1.04rem' },
+                        fontSize: isPortrait ? '0.82rem' : '1.04rem',
                         lineHeight: 1.15,
                         color: '#FDA4AF',
                         textShadow: BRAWL_TEXT_OUTLINE_SM,
@@ -4655,7 +5164,7 @@ export default function ZombieSurvivorGame() {
                     >
                       ⚡ {isEn ? `BOSS RUSH ${hud.bossRushRound}/4` : `Boss 车轮战 · 第 ${hud.bossRushRound}/4 轮`}
                     </Typography>
-                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: BRAWL_YELLOW, fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: isPortrait ? '0.6rem' : '0.66rem', color: BRAWL_YELLOW, fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                       ⏱ {formatTimer(hud.elapsedSec)} · {hudDiff.nameZh}
                     </Typography>
                   </>
@@ -4665,7 +5174,7 @@ export default function ZombieSurvivorGame() {
                       sx={{
                         fontFamily: 'var(--font-mono)',
                         fontWeight: 900,
-                        fontSize: { xs: '0.86rem', sm: '1.02rem' },
+                        fontSize: isPortrait ? '0.8rem' : '1.02rem',
                         lineHeight: 1.15,
                         color: '#FEF08A',
                         textShadow: BRAWL_TEXT_OUTLINE_SM,
@@ -4673,7 +5182,7 @@ export default function ZombieSurvivorGame() {
                     >
                       📅 {hud.dailyChallengeTitle || (isEn ? 'DAILY CHALLENGE' : '每日挑战')}
                     </Typography>
-                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: '#BAE6FD', fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: isPortrait ? '0.6rem' : '0.66rem', color: '#BAE6FD', fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                       {isEn
                         ? `Survive ${formatTimer(Math.max(0, hud.dailyTargetSec - hud.elapsedSec))} · W${hud.wave}`
                         : `距通关 ${formatTimer(Math.max(0, hud.dailyTargetSec - hud.elapsedSec))} · 第 ${hud.wave} 波`}
@@ -4685,7 +5194,7 @@ export default function ZombieSurvivorGame() {
                       sx={{
                         fontFamily: 'var(--font-mono)',
                         fontWeight: 900,
-                        fontSize: { xs: '0.86rem', sm: '1.02rem' },
+                        fontSize: isPortrait ? '0.8rem' : '1.02rem',
                         lineHeight: 1.15,
                         color: '#67E8F9',
                         textShadow: BRAWL_TEXT_OUTLINE_SM,
@@ -4693,7 +5202,7 @@ export default function ZombieSurvivorGame() {
                     >
                       🛡 {isEn ? `EXTRACT ${formatTimer(hud.defenseRemainingSec)}` : `撤离守卫 · 剩余 ${formatTimer(hud.defenseRemainingSec)}`}
                     </Typography>
-                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: hud.defenseTowerHp < hud.defenseTowerMaxHp * 0.35 ? '#FCA5A5' : '#A7F3D0', fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: isPortrait ? '0.6rem' : '0.66rem', color: hud.defenseTowerHp < hud.defenseTowerMaxHp * 0.35 ? '#FCA5A5' : '#A7F3D0', fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                       {isEn ? 'TOWER HP' : '信号塔耐久'} {hud.defenseTowerHp}/{hud.defenseTowerMaxHp}
                     </Typography>
                   </>
@@ -4703,7 +5212,7 @@ export default function ZombieSurvivorGame() {
                       sx={{
                         fontFamily: 'var(--font-mono)',
                         fontWeight: 900,
-                        fontSize: { xs: '0.86rem', sm: '1.02rem' },
+                        fontSize: isPortrait ? '0.8rem' : '1.02rem',
                         lineHeight: 1.15,
                         color: '#6EE7B7',
                         textShadow: BRAWL_TEXT_OUTLINE_SM,
@@ -4711,7 +5220,7 @@ export default function ZombieSurvivorGame() {
                     >
                       🎯 {isEn ? 'TRAINING SANDBOX' : '自由试炼靶场'}
                     </Typography>
-                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: BRAWL_YELLOW, fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: isPortrait ? '0.6rem' : '0.68rem', color: BRAWL_YELLOW, fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                       DPS: {Math.round(hud.liveDps).toLocaleString()} {hud.trainingGodMode ? '· 🛡无敌' : ''}
                     </Typography>
                   </>
@@ -4721,7 +5230,7 @@ export default function ZombieSurvivorGame() {
                       sx={{
                         fontFamily: 'var(--font-mono)',
                         fontWeight: 900,
-                        fontSize: { xs: '0.96rem', sm: '1.15rem' },
+                        fontSize: isPortrait ? '0.96rem' : '1.15rem',
                         lineHeight: 1.1,
                         color: '#FFFFFF',
                         textShadow: BRAWL_TEXT_OUTLINE_SM,
@@ -4730,27 +5239,43 @@ export default function ZombieSurvivorGame() {
                     >
                       {formatTimer(hud.elapsedSec)}
                     </Typography>
-                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: BRAWL_YELLOW, fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: isPortrait ? '0.6rem' : '0.66rem', color: BRAWL_YELLOW, fontWeight: 900, textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                       {isEn ? `W${hud.wave} · ${hudDiff.nameEn}` : `第 ${hud.wave} 波 · ${hudDiff.nameZh}`}
                       {hud.contracts.length > 0 ? ` · ${hud.contractGoldMult.toFixed(1)}×G` : ''}
                     </Typography>
                   </>
                 )}
-                <Typography
-                  sx={{
-                    display: { xs: 'block', sm: 'none' },
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '0.62rem',
-                    color: BRAWL_YELLOW,
-                    fontWeight: 900,
-                    mt: 0.1,
-                  }}
-                >
-                  {hud.kills}杀 · +{hud.goldEarned}G
-                </Typography>
+                {isPortrait ? (
+                  <Typography
+                    sx={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '0.58rem',
+                      color: '#FEF08A',
+                      fontWeight: 900,
+                      mt: 0.1,
+                    }}
+                  >
+                    {hud.kills}杀 · +{formatCompactGold(hud.goldEarned)}G
+                  </Typography>
+                ) : null}
               </Box>
             </Box>
+          </Stack>
 
+          {/* Upper-Center Event & Boss Stack: directly below Wave Banner in Landscape | safely below LV/Skills strip in Portrait! */}
+          <Stack
+            spacing={0.45}
+            sx={{
+              position: 'absolute',
+              top: isPortrait ? 146 : 68,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 19,
+              alignItems: 'center',
+              pointerEvents: 'none',
+              width: isPortrait ? 316 : 400,
+            }}
+          >
             {/* Defense Mode Quick Gold Actions (Repair Tower / Deploy Defense Turret) */}
             {hud.gameMode === 'defense' && !hud.downed && phase === 'playing' ? (
               <Stack direction="row" spacing={0.55} sx={{ pointerEvents: 'auto' }}>
@@ -4790,6 +5315,25 @@ export default function ZombieSurvivorGame() {
             ) : null}
 
             {/* Dynamic Weather / Blackout Night / Timed Bomb Event Pills */}
+            {canAutoBattle && autoBattleEnabled && phase === 'playing' && !hud.downed ? (
+              <Box
+                sx={{
+                  px: 1.0,
+                  py: 0.16,
+                  borderRadius: 99,
+                  background: 'linear-gradient(90deg, rgba(6, 182, 212, 0.92) 0%, rgba(16, 185, 129, 0.92) 100%)',
+                  border: `1.5px solid ${BRAWL_YELLOW}`,
+                  boxShadow: `0 2px 0 ${BRAWL_INK}, 0 0 12px rgba(34, 211, 238, 0.45)`,
+                  fontSize: '0.58rem',
+                  fontWeight: 900,
+                  color: '#FFFFFF',
+                  textShadow: BRAWL_TEXT_OUTLINE_SM,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                🤖 {isEn ? 'AI AUTOPILOT ACTIVE · KITE / FARM / SKILLS / DODGE' : 'AI 全自动托管中 · 自动打怪 / 刷经验 / 选技 / 闪避'}
+              </Box>
+            ) : null}
             {hud.weatherKind === 'storm' || hud.blackoutTimer > 0 || hud.bombEventTimer > 0 ? (
               <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', justifyContent: 'center' }}>
                 {hud.weatherKind === 'storm' ? (
@@ -4855,7 +5399,7 @@ export default function ZombieSurvivorGame() {
                   boxShadow: `0 3px 0 ${BRAWL_INK}, 0 0 18px rgba(250, 204, 21, 0.7)`,
                 }}
               >
-                <Typography sx={{ transform: 'skewX(10deg)', fontSize: '0.7rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                <Typography sx={{ transform: 'skewX(10deg)', fontSize: '0.68rem', fontWeight: 900, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                   ⚡ {isEn ? `TACTICAL SYNERGY +25% DMG (${hud.synergyBuffTimer.toFixed(1)}s)` : `战术连携激活！全队伤害 +25% (${hud.synergyBuffTimer.toFixed(1)}s)`}
                 </Typography>
               </Box>
@@ -4864,21 +5408,21 @@ export default function ZombieSurvivorGame() {
             {hud.bossMaxHp > 0 ? (
               <Box
                 sx={{
-                  width: { xs: 215, sm: 330 },
+                  width: isPortrait ? 300 : 340,
                   px: 1,
-                  py: 0.5,
+                  py: 0.45,
                   borderRadius: 0.9,
                   bgcolor: 'rgba(24, 12, 14, 0.92)',
                   border: `2px solid ${hud.bossEnraged ? '#FACC15' : 'rgba(220, 38, 38, 0.8)'}`,
                   boxShadow: `0 3px 0 ${BRAWL_INK}`,
                 }}
               >
-                <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.35 }}>
+                <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.28 }}>
                   <Typography sx={{ fontSize: '0.68rem', fontWeight: 900, color: hud.bossEnraged ? '#FACC15' : '#FCA5A5' }}>
                     {hud.bossName || (isEn ? 'BOSS' : '尸潮领主')}
                     {hud.bossEnraged ? (isEn ? ' [ENRAGED]' : ' [狂暴二阶段]') : ''}
                   </Typography>
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', color: '#F3F4F6' }}>
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.64rem', color: '#F3F4F6' }}>
                     {hud.bossHp}/{hud.bossMaxHp}
                   </Typography>
                 </Stack>
@@ -4904,19 +5448,19 @@ export default function ZombieSurvivorGame() {
                     }}
                   />
                 </Box>
-                <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', mt: 0.35 }}>
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', fontWeight: 900, color: hud.bossLeftPartPct > 0 ? '#FDA4AF' : '#64748B' }}>
+                <Stack direction="row" spacing={1} sx={{ justifyContent: 'space-between', mt: 0.26 }}>
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.54rem', fontWeight: 900, color: hud.bossLeftPartPct > 0 ? '#FDA4AF' : '#64748B' }}>
                     {isEn ? 'L-Mortar' : '左迫击炮'}: {hud.bossLeftPartPct > 0 ? `${hud.bossLeftPartPct}%` : isEn ? 'BROKEN' : '已破坏'}
                   </Typography>
-                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', fontWeight: 900, color: hud.bossRightPartPct > 0 ? '#7DD3FC' : '#64748B' }}>
+                  <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.54rem', fontWeight: 900, color: hud.bossRightPartPct > 0 ? '#7DD3FC' : '#64748B' }}>
                     {isEn ? 'R-Laser' : '右激光臂'}: {hud.bossRightPartPct > 0 ? `${hud.bossRightPartPct}%` : isEn ? 'BROKEN' : '已破坏'}
                   </Typography>
                 </Stack>
                 {hud.bossSkillCallout ? (
                   <Typography
                     sx={{
-                      mt: 0.35,
-                      fontSize: '0.64rem',
+                      mt: 0.22,
+                      fontSize: '0.62rem',
                       fontWeight: 900,
                       color: '#FEF08A',
                       textAlign: 'center',
@@ -4933,23 +5477,23 @@ export default function ZombieSurvivorGame() {
             {hud.bossBannerTitle ? (
               <Box
                 sx={{
-                  mt: 0.5,
-                  px: 2.2,
-                  py: 0.65,
-                  borderRadius: 1.5,
+                  mt: 0.25,
+                  px: 1.85,
+                  py: 0.42,
+                  borderRadius: 1.4,
                   transform: 'skewX(-10deg)',
                   background: 'linear-gradient(180deg, #DC2626 0%, #7F1D1D 100%)',
-                  border: `3px solid ${BRAWL_YELLOW}`,
-                  boxShadow: `0 5px 0 ${BRAWL_INK}, 0 0 28px rgba(220, 38, 38, 0.75)`,
+                  border: `2.5px solid ${BRAWL_YELLOW}`,
+                  boxShadow: `0 4px 0 ${BRAWL_INK}, 0 0 24px rgba(220, 38, 38, 0.7)`,
                   textAlign: 'center',
                 }}
               >
                 <Box sx={{ transform: 'skewX(10deg)' }}>
-                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.92rem', sm: '1.12rem' }, color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE }}>
+                  <Typography sx={{ fontWeight: 900, fontSize: isPortrait ? '0.86rem' : '0.98rem', color: '#FFFFFF', textShadow: BRAWL_TEXT_OUTLINE }}>
                     ☠ {hud.bossBannerTitle}
                   </Typography>
                   {hud.bossBannerSub ? (
-                    <Typography sx={{ fontSize: '0.64rem', fontWeight: 900, color: '#FEF08A', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
+                    <Typography sx={{ fontSize: '0.58rem', fontWeight: 900, color: '#FEF08A', textShadow: BRAWL_TEXT_OUTLINE_SM }}>
                       {hud.bossBannerSub}
                     </Typography>
                   ) : null}
@@ -4964,15 +5508,15 @@ export default function ZombieSurvivorGame() {
               onPointerDown={(e) => e.stopPropagation()}
               sx={{
                 position: 'absolute',
-                left: 12,
-                bottom: { xs: 118, sm: 92 },
+                left: isPortrait ? 10 : 16,
+                bottom: isPortrait ? 84 : 92,
                 zIndex: 15,
                 p: 0.75,
                 borderRadius: 1.5,
                 bgcolor: 'rgba(11, 18, 33, 0.88)',
                 border: `2px solid #10B981`,
                 boxShadow: `0 4px 0 ${BRAWL_INK}`,
-                maxWidth: { xs: 210, sm: 290 },
+                maxWidth: isPortrait ? 244 : 290,
                 pointerEvents: 'auto',
               }}
             >
@@ -5025,107 +5569,74 @@ export default function ZombieSurvivorGame() {
             </Box>
           ) : null}
 
-          {/* Top-Right: Kills/Gold + Black Market on Top Row, Vertical 4-Button Utility Rail Directly Below! */}
+          {/* Top-Right: Unified Landscape (Kills+Shop top row + vertical rail) | Portrait (Settings+FS row 1, Shop row 2, Aim/Combo below) */}
           <Stack
-            spacing={0.7}
+            spacing={isPortrait ? 0.45 : 0.55}
             sx={{
               position: 'absolute',
               top: 10,
-              right: { xs: 10, sm: 14 },
+              right: isPortrait ? 10 : 16,
               zIndex: 12,
               alignItems: 'flex-end',
               pointerEvents: 'none',
             }}
           >
-            {/* Top Row: Kills/Gold Pill + Black Market Button */}
-            <Stack direction="row" spacing={0.55} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
-              <Stack
-                direction="row"
-                spacing={{ xs: 0.6, sm: 0.9 }}
-                sx={{
-                  height: { xs: 34, sm: 38 },
-                  px: { xs: 0.9, sm: 1.2 },
-                  borderRadius: 1.5,
-                  background: 'linear-gradient(180deg, #1E3A8A 0%, #0F172A 100%)',
-                  border: `2.5px solid ${BRAWL_INK}`,
-                  boxShadow: `inset 0 2px 0 rgba(255,255,255,0.2), 0 3px 0 ${BRAWL_INK}`,
-                  alignItems: 'center',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: { xs: '0.68rem', sm: '0.78rem' },
-                  fontWeight: 900,
-                  textShadow: BRAWL_TEXT_OUTLINE_SM,
-                }}
-              >
-                <span style={{ color: '#FFFFFF' }}>{hud.kills}杀</span>
-                <span style={{ color: '#64748B' }}>|</span>
-                <span style={{ color: BRAWL_YELLOW }}>+{hud.goldEarned}G</span>
-              </Stack>
-
-              {/* In-Run Brawl Field Black Market Sticker Button */}
-              {!hud.downed && phase === 'playing' ? (
-                <Box
-                  role="button"
-                  tabIndex={0}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    setBlackMarketOpen((v) => !v);
-                    playBrawlUiPop(1.1);
-                  }}
-                  sx={{
-                    ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK),
-                    height: { xs: 34, sm: 38 },
-                    px: { xs: 0.9, sm: 1.25 },
-                    cursor: 'pointer',
-                    userSelect: 'none',
-                    touchAction: 'none',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 0.45,
-                    fontSize: { xs: '0.7rem', sm: '0.78rem' },
-                  }}
-                >
-                  <span>{isEn ? 'SHOP' : '黑市'}</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.64rem', color: '#78350F' }}>{progress.gold}G</span>
-                </Box>
-              ) : null}
-            </Stack>
-
-            {/* Right-Aligned Minimal 2-Button Vertical Rail (Unified Menu/Pause/Audio/Settings + Fullscreen!) */}
-            <Stack spacing={0.6} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
-              <Tooltip title={isEn ? 'Menu / Pause / Audio' : '菜单 · 暂停 · 音效设置'} placement="left">
-                <IconButton
-                  size="small"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={openSettings}
-                  aria-label={isEn ? 'Menu & Settings' : '菜单与设置'}
-                  sx={iconBtnSx}
-                >
-                  <SettingsRoundedIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-
-              <Tooltip title={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen} placement="left">
-                <IconButton
-                  size="small"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => void toggleFullscreen()}
-                  aria-label={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}
-                  sx={iconBtnSx}
-                >
-                  {isFullscreen ? <FullscreenExitRoundedIcon fontSize="small" /> : <FullscreenRoundedIcon fontSize="small" />}
-                </IconButton>
-              </Tooltip>
-
-              {/* Quick Aim Priority Pill (Nearest / Boss-First / PC Mouse Manual) */}
-              <Tooltip
-                title={
-                  isEn
-                    ? 'Aim Priority: Nearest / Boss & Elites / Manual Mouse'
-                    : '切换瞄准模式：自动最近 / 优先Boss精英 / 鼠标手动'
-                }
-                placement="left"
-              >
+            {isPortrait ? (
+              <>
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+                  <Tooltip title={isEn ? 'Menu / Pause / Audio' : '菜单 · 暂停 · 音效设置'} placement="left">
+                    <IconButton
+                      size="small"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={openSettings}
+                      aria-label={isEn ? 'Menu & Settings' : '菜单与设置'}
+                      sx={{ ...iconBtnSx, width: 32, height: 32 }}
+                    >
+                      <SettingsRoundedIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen} placement="left">
+                    <IconButton
+                      size="small"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => void toggleFullscreen()}
+                      aria-label={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}
+                      sx={{ ...iconBtnSx, width: 32, height: 32 }}
+                    >
+                      {isFullscreen ? <FullscreenExitRoundedIcon fontSize="small" /> : <FullscreenRoundedIcon fontSize="small" />}
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
+                {!hud.downed && phase === 'playing' ? (
+                  <Box
+                    role="button"
+                    tabIndex={0}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setBlackMarketOpen((v) => !v);
+                      playBrawlUiPop(1.1);
+                    }}
+                    sx={{
+                      ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK),
+                      pointerEvents: 'auto',
+                      height: 28,
+                      px: 0.85,
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                      touchAction: 'none',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 0.35,
+                      fontSize: '0.64rem',
+                    }}
+                  >
+                    <span>{isEn ? 'SHOP' : '黑市'}</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.56rem', color: '#78350F' }}>
+                      {formatCompactGold(progress.gold)}G
+                    </span>
+                  </Box>
+                ) : null}
                 <Box
                   role="button"
                   tabIndex={0}
@@ -5135,9 +5646,10 @@ export default function ZombieSurvivorGame() {
                     cycleAimPriority();
                   }}
                   sx={{
+                    pointerEvents: 'auto',
                     px: 0.65,
-                    py: 0.3,
-                    borderRadius: 1.2,
+                    py: 0.25,
+                    borderRadius: 1.1,
                     cursor: 'pointer',
                     userSelect: 'none',
                     touchAction: 'none',
@@ -5149,30 +5661,236 @@ export default function ZombieSurvivorGame() {
                           : 'linear-gradient(180deg, #334155 0%, #1E293B 100%)',
                     border: `2px solid ${BRAWL_INK}`,
                     boxShadow: `0 2px 0 ${BRAWL_INK}`,
-                    fontSize: '0.58rem',
+                    fontSize: '0.56rem',
                     fontWeight: 900,
                     color: '#FFFFFF',
                     textShadow: BRAWL_TEXT_OUTLINE_SM,
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {settings.aimPriority === 'boss'
-                    ? isEn ? 'BOSS' : '锁首领'
-                    : settings.aimPriority === 'manual'
-                      ? isEn ? 'AIM' : '手动'
-                      : isEn ? 'AUTO' : '最近'}
+                  {settings.aimPriority === 'boss' ? (isEn ? 'BOSS' : '锁首领') : settings.aimPriority === 'manual' ? (isEn ? 'AIM' : '手动') : isEn ? 'AUTO' : '最近'}
                 </Box>
-              </Tooltip>
-            </Stack>
+                {canAutoBattle && phase === 'playing' ? (
+                  <Box
+                    role="button"
+                    tabIndex={0}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      setAutoBattleEnabled((v) => !v);
+                      playBrawlUiPop(1.18);
+                    }}
+                    sx={{
+                      pointerEvents: 'auto',
+                      px: 0.65,
+                      py: 0.25,
+                      borderRadius: 1.1,
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                      touchAction: 'none',
+                      background: autoBattleEnabled
+                        ? 'linear-gradient(180deg, #06B6D4 0%, #059669 100%)'
+                        : 'linear-gradient(180deg, #334155 0%, #1E293B 100%)',
+                      border: `2px solid ${autoBattleEnabled ? BRAWL_YELLOW : BRAWL_INK}`,
+                      boxShadow: autoBattleEnabled
+                        ? `0 2px 0 ${BRAWL_INK}, 0 0 10px rgba(34, 211, 238, 0.6)`
+                        : `0 2px 0 ${BRAWL_INK}`,
+                      fontSize: '0.56rem',
+                      fontWeight: 900,
+                      color: '#FFFFFF',
+                      textShadow: BRAWL_TEXT_OUTLINE_SM,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    🤖{autoBattleEnabled ? (isEn ? 'ON' : '托管') : isEn ? 'AI' : '挂机'}
+                  </Box>
+                ) : null}
+              </>
+            ) : (
+              <>
+                {/* Top Row: Kills/Gold Pill + Black Market Button */}
+                <Stack direction="row" spacing={0.55} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+                  <Stack
+                    direction="row"
+                    spacing={0.8}
+                    sx={{
+                      height: 36,
+                      px: 1.15,
+                      borderRadius: 1.5,
+                      background: 'linear-gradient(180deg, #1E3A8A 0%, #0F172A 100%)',
+                      border: `2.5px solid ${BRAWL_INK}`,
+                      boxShadow: `inset 0 2px 0 rgba(255,255,255,0.2), 0 3px 0 ${BRAWL_INK}`,
+                      alignItems: 'center',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '0.76rem',
+                      fontWeight: 900,
+                      textShadow: BRAWL_TEXT_OUTLINE_SM,
+                    }}
+                  >
+                    <span style={{ color: '#FFFFFF' }}>{hud.kills}杀</span>
+                    <span style={{ color: '#64748B' }}>|</span>
+                    <span style={{ color: BRAWL_YELLOW }}>+{formatCompactGold(hud.goldEarned)}G</span>
+                  </Stack>
+
+                  {/* In-Run Brawl Field Black Market Sticker Button */}
+                  {!hud.downed && phase === 'playing' ? (
+                    <Box
+                      role="button"
+                      tabIndex={0}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        setBlackMarketOpen((v) => !v);
+                        playBrawlUiPop(1.1);
+                      }}
+                      sx={{
+                        ...brawlBtnSx('#FFE14D', '#FFB800', BRAWL_YELLOW_LIP, BRAWL_INK),
+                        height: 36,
+                        px: 1.15,
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        touchAction: 'none',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.45,
+                        fontSize: '0.76rem',
+                      }}
+                    >
+                      <span>{isEn ? 'SHOP' : '黑市'}</span>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.64rem', color: '#78350F' }}>
+                        {formatCompactGold(progress.gold)}G
+                      </span>
+                    </Box>
+                  ) : null}
+                </Stack>
+
+                {/* Right-Aligned Minimal 2-Button Vertical Rail + Aim Priority */}
+                <Stack spacing={0.6} sx={{ alignItems: 'center', pointerEvents: 'auto' }}>
+                  <Tooltip title={isEn ? 'Menu / Pause / Audio' : '菜单 · 暂停 · 音效设置'} placement="left">
+                    <IconButton
+                      size="small"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={openSettings}
+                      aria-label={isEn ? 'Menu & Settings' : '菜单与设置'}
+                      sx={iconBtnSx}
+                    >
+                      <SettingsRoundedIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+
+                  <Tooltip title={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen} placement="left">
+                    <IconButton
+                      size="small"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => void toggleFullscreen()}
+                      aria-label={isFullscreen ? t.arcadeExitFullscreen : t.arcadeFullscreen}
+                      sx={iconBtnSx}
+                    >
+                      {isFullscreen ? <FullscreenExitRoundedIcon fontSize="small" /> : <FullscreenRoundedIcon fontSize="small" />}
+                    </IconButton>
+                  </Tooltip>
+
+                  <Tooltip
+                    title={
+                      isEn
+                        ? 'Aim Priority: Nearest / Boss & Elites / Manual Mouse'
+                        : '切换瞄准模式：自动最近 / 优先Boss精英 / 鼠标手动'
+                    }
+                    placement="left"
+                  >
+                    <Box
+                      role="button"
+                      tabIndex={0}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        cycleAimPriority();
+                      }}
+                      sx={{
+                        px: 0.65,
+                        py: 0.3,
+                        borderRadius: 1.2,
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        touchAction: 'none',
+                        background:
+                          settings.aimPriority === 'boss'
+                            ? 'linear-gradient(180deg, #EF4444 0%, #B91C1C 100%)'
+                            : settings.aimPriority === 'manual'
+                              ? 'linear-gradient(180deg, #A855F7 0%, #7C3AED 100%)'
+                              : 'linear-gradient(180deg, #334155 0%, #1E293B 100%)',
+                        border: `2px solid ${BRAWL_INK}`,
+                        boxShadow: `0 2px 0 ${BRAWL_INK}`,
+                        fontSize: '0.58rem',
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        textShadow: BRAWL_TEXT_OUTLINE_SM,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {settings.aimPriority === 'boss'
+                        ? isEn ? 'BOSS' : '锁首领'
+                        : settings.aimPriority === 'manual'
+                          ? isEn ? 'AIM' : '手动'
+                          : isEn ? 'AUTO' : '最近'}
+                    </Box>
+                  </Tooltip>
+
+                  {canAutoBattle && phase === 'playing' ? (
+                    <Tooltip
+                      title={
+                        isEn
+                          ? 'Admin-Granted AI Autopilot: auto fight, farm XP, draft skills, cast ult & dodge'
+                          : '切换全自动托管辅助：自动打怪、刷经验、自动选技能、释放超技与极限闪避'
+                      }
+                      placement="left"
+                    >
+                      <Box
+                        role="button"
+                        tabIndex={0}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          e.preventDefault();
+                          setAutoBattleEnabled((v) => !v);
+                          playBrawlUiPop(1.18);
+                        }}
+                        sx={{
+                          px: 0.65,
+                          py: 0.3,
+                          borderRadius: 1.2,
+                          cursor: 'pointer',
+                          userSelect: 'none',
+                          touchAction: 'none',
+                          background: autoBattleEnabled
+                            ? 'linear-gradient(180deg, #06B6D4 0%, #059669 100%)'
+                            : 'linear-gradient(180deg, #334155 0%, #1E293B 100%)',
+                          border: `2px solid ${autoBattleEnabled ? BRAWL_YELLOW : BRAWL_INK}`,
+                          boxShadow: autoBattleEnabled
+                            ? `0 2px 0 ${BRAWL_INK}, 0 0 12px rgba(34, 211, 238, 0.65)`
+                            : `0 2px 0 ${BRAWL_INK}`,
+                          fontSize: '0.58rem',
+                          fontWeight: 900,
+                          color: '#FFFFFF',
+                          textShadow: BRAWL_TEXT_OUTLINE_SM,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        🤖 {autoBattleEnabled ? (isEn ? 'AI:ON' : '托管开') : isEn ? 'AI:OFF' : '托管关'}
+                      </Box>
+                    </Tooltip>
+                  ) : null}
+                </Stack>
+              </>
+            )}
 
             {/* Dynamic Kill-Streak Combo Meter + Perfect Dodge Flash Pill */}
             {hud.comboCount >= 5 || hud.perfectDodgeActive ? (
-              <Stack spacing={0.45} sx={{ alignItems: 'flex-end', mt: 0.4, pointerEvents: 'none' }}>
+              <Stack spacing={0.45} sx={{ alignItems: 'flex-end', mt: 0.3, pointerEvents: 'none' }}>
                 {hud.perfectDodgeActive ? (
                   <Box
                     sx={{
-                      px: { xs: 1.35, sm: 1.65 },
-                      py: { xs: 0.45, sm: 0.55 },
+                      px: isPortrait ? 1.15 : 1.65,
+                      py: isPortrait ? 0.35 : 0.55,
                       borderRadius: 1.35,
                       transform: 'skewX(-10deg)',
                       background: 'linear-gradient(180deg, #FFE14D 0%, #F59E0B 100%)',
@@ -5183,19 +5901,19 @@ export default function ZombieSurvivorGame() {
                     <Typography
                       sx={{
                         transform: 'skewX(10deg)',
-                        fontSize: { xs: '0.84rem', sm: '0.96rem' },
+                        fontSize: isPortrait ? '0.78rem' : '0.96rem',
                         fontWeight: 900,
                         color: BRAWL_INK,
                         lineHeight: 1.15,
                         display: 'flex',
                         alignItems: 'baseline',
-                        gap: 0.45,
+                        gap: 0.4,
                       }}
                     >
                       <Box
                         component="span"
                         sx={{
-                          fontSize: { xs: '1.14rem', sm: '1.38rem' },
+                          fontSize: isPortrait ? '1.04rem' : '1.38rem',
                           fontWeight: 900,
                           letterSpacing: '0.04em',
                           color: '#FFFFFF',
@@ -5257,16 +5975,17 @@ export default function ZombieSurvivorGame() {
                   e.stopPropagation();
                   setBlackMarketOpen(false);
                 }}
-                sx={{ position: 'absolute', inset: 0, zIndex: 20 }}
+                sx={{ position: 'absolute', inset: 0, zIndex: 20, pointerEvents: 'auto' }}
               />
               <Box
                 onPointerDown={(e) => e.stopPropagation()}
                 sx={{
                   position: 'absolute',
-                  top: 56,
-                  right: { xs: 52, sm: 62 },
-                  width: { xs: 248, sm: 292 },
+                  top: isPortrait ? 84 : 56,
+                  right: isPortrait ? 10 : 62,
+                  width: isPortrait ? 276 : 300,
                   zIndex: 21,
+                  pointerEvents: 'auto',
                   p: 1.25,
                   borderRadius: 2,
                   background: BRAWL_PANEL_BG,
@@ -5356,9 +6075,10 @@ export default function ZombieSurvivorGame() {
               spacing={0.45}
               sx={{
                 position: 'absolute',
-                left: { xs: 10, sm: 16 },
-                bottom: { xs: 76, sm: 80 },
+                left: isPortrait ? 10 : 16,
+                bottom: isPortrait ? 80 : 88,
                 zIndex: 13,
+                pointerEvents: 'auto',
               }}
             >
               {COOP_PINS.map((pin) => (
@@ -5459,13 +6179,13 @@ export default function ZombieSurvivorGame() {
           <Box
             sx={{
               position: 'absolute',
-              left: { xs: 10, sm: 16 },
-              bottom: { xs: 12, sm: 14 },
+              left: isPortrait ? 10 : 14,
+              bottom: 12,
               zIndex: 11,
               pointerEvents: 'none',
-              width: { xs: 176, sm: 238 },
-              px: { xs: 1.1, sm: 1.3 },
-              py: 0.8,
+              width: isPortrait ? 174 : 238,
+              px: isPortrait ? 0.95 : 1.25,
+              py: isPortrait ? 0.6 : 0.78,
               borderRadius: 1.75,
               background: 'linear-gradient(180deg, #1E3A8A 0%, #0F172A 100%)',
               border: `2.5px solid ${BRAWL_INK}`,
@@ -5547,12 +6267,13 @@ export default function ZombieSurvivorGame() {
               }}
               sx={{
                 position: 'absolute',
-                right: { xs: 88, sm: 188 },
-                bottom: { xs: 14, sm: 16 },
+                right: isPortrait ? 80 : 196,
+                bottom: 14,
                 zIndex: 14,
-                minWidth: { xs: 58, sm: 76 },
-                height: { xs: 52, sm: 54 },
-                px: 0.75,
+                pointerEvents: 'auto',
+                minWidth: isPortrait ? 64 : 78,
+                height: isPortrait ? 46 : 56,
+                px: 0.7,
                 borderRadius: 1.6,
                 background:
                   hud.swapBuffTimer > 0
@@ -5606,11 +6327,12 @@ export default function ZombieSurvivorGame() {
                     }}
                     sx={{
                       position: 'absolute',
-                      right: { xs: 14, sm: 110 },
-                      bottom: { xs: 88, sm: 12 },
+                      right: isPortrait ? 12 : 114,
+                      bottom: isPortrait ? 82 : 12,
                       zIndex: 14,
-                      width: { xs: 66, sm: 68 },
-                      height: { xs: 66, sm: 68 },
+                      pointerEvents: 'auto',
+                      width: isPortrait ? 60 : 72,
+                      height: isPortrait ? 60 : 72,
                       opacity: settings.mobileBtnOpacity,
                       transform: `scale(${settings.mobileBtnScale})`,
                       transformOrigin: 'bottom right',
@@ -5728,15 +6450,16 @@ export default function ZombieSurvivorGame() {
               }}
               sx={{
                 position: 'absolute',
-                right: { xs: 14, sm: 18 },
-                bottom: { xs: 14, sm: 16 },
+                right: isPortrait ? 10 : 14,
+                bottom: 12,
                 zIndex: 14,
-                width: { xs: 66, sm: 84 },
-                height: { xs: 66, sm: 58 },
+                pointerEvents: 'auto',
+                width: isPortrait ? 62 : 90,
+                height: isPortrait ? 62 : 64,
                 opacity: settings.mobileBtnOpacity,
                 transform: `scale(${settings.mobileBtnScale})`,
                 transformOrigin: 'bottom right',
-                borderRadius: { xs: '50%', sm: 1.75 },
+                borderRadius: isPortrait ? '50%' : 1.75,
                 overflow: 'hidden',
                 background:
                   hud.dashCd <= 0
@@ -5788,9 +6511,9 @@ export default function ZombieSurvivorGame() {
                 sx={{
                   position: 'relative',
                   zIndex: 1,
-                  display: { xs: 'none', sm: 'block' },
+                  display: isPortrait ? 'none' : 'block',
                   fontFamily: 'var(--font-mono)',
-                  fontSize: '0.58rem',
+                  fontSize: '0.6rem',
                   fontWeight: 800,
                   color: hud.dashCd <= 0 ? '#E0F2FE' : '#64748B',
                 }}
@@ -5804,15 +6527,17 @@ export default function ZombieSurvivorGame() {
           {hud.isCoop && hud.downed && phase !== 'gameover' ? (
             <Stack
               direction="row"
-              spacing={1.25}
+              spacing={1.1}
               sx={{
                 position: 'absolute',
                 left: '50%',
-                bottom: { xs: 56, sm: 14 },
+                bottom: isPortrait ? 84 : 16,
                 transform: 'translateX(-50%)',
                 zIndex: 13,
-                px: 1.5,
-                py: 0.75,
+                pointerEvents: 'auto',
+                px: 1.4,
+                py: 0.7,
+                maxWidth: isPortrait ? 398 : 540,
                 borderRadius: 1,
                 bgcolor: PANEL_BG,
                 border: BORDER_ACTIVE,
@@ -5895,29 +6620,23 @@ export default function ZombieSurvivorGame() {
         </>
       )}
 
-      {/* =====================================================================
-          ULTRA-SLIM SEMI-TRANSPARENT FLOATING SKILL STRIP (MINIMAL OBSTRUCTION!)
-      ===================================================================== */}
-      {phase === 'playing' && levelChoices.length > 0 ? (
+      {/* Unified Bottom Level-Up Skill Strip (PC + Mobile Landscape: Bottom-Center corridor | Portrait: Full-width above Thumb Controls!) */}
+      {phase === 'playing' && levelChoices.length > 0 && !hud.downed ? (
         <Box
           sx={{
             position: 'absolute',
-            top: hud.bossMaxHp > 0 ? { xs: 106, sm: 104 } : { xs: 60, sm: 56 },
-            left: '50%',
-            transform: 'translateX(-50%)',
+            bottom: isPortrait ? 152 : 12,
+            left: isPortrait ? 10 : 262,
+            right: isPortrait ? 10 : 284,
             zIndex: 20,
-            width: { xs: 'calc(100% - 14px)', sm: 'auto' },
-            maxWidth: 480,
             pointerEvents: 'none',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 0.35,
-            transition: 'top 0.18s ease',
+            gap: 0.32,
           }}
         >
-          {/* Slimmer control pill row */}
-          <Stack direction="row" spacing={0.45} sx={{ alignItems: 'center', pointerEvents: 'none' }}>
+          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', pointerEvents: 'none' }}>
             <Stack
               direction="row"
               spacing={0.45}
@@ -5930,24 +6649,20 @@ export default function ZombieSurvivorGame() {
                 pointerEvents: 'auto',
                 touchAction: 'none',
                 cursor: 'pointer',
-                px: 0.85,
-                py: 0.14,
+                px: 0.9,
+                py: 0.16,
                 borderRadius: 99,
-                bgcolor: 'rgba(13, 24, 52, 0.78)',
-                backdropFilter: 'blur(4px)',
+                bgcolor: 'rgba(13, 24, 52, 0.9)',
                 border: `2px solid ${BRAWL_YELLOW}`,
                 alignItems: 'center',
                 boxShadow: `0 2px 0 ${BRAWL_INK}`,
               }}
             >
-              <Typography sx={{ fontSize: '0.62rem', fontWeight: 900, color: ACCENT }}>
-                LV.{hud.level}
-              </Typography>
+              <Typography sx={{ fontSize: '0.64rem', fontWeight: 900, color: ACCENT }}>LV.{hud.level}</Typography>
               <Typography sx={{ fontSize: '0.58rem', fontWeight: 900, color: '#BAE6FD' }}>
-                {skillBarCollapsed ? (isEn ? 'PICK ▼' : '选技能 ▼') : '▲'}
+                {skillBarCollapsed ? (isEn ? 'PICK ▲' : '选技能 ▲') : '▼'}
               </Typography>
             </Stack>
-
             {!skillBarCollapsed ? (
               <>
                 <Box
@@ -5963,22 +6678,19 @@ export default function ZombieSurvivorGame() {
                     pointerEvents: 'auto',
                     touchAction: 'none',
                     cursor: 'pointer',
-                    px: 0.78,
-                    py: 0.14,
+                    px: 0.8,
+                    py: 0.16,
                     borderRadius: 99,
-                    bgcolor: skillDetailOpen ? 'rgba(56, 189, 248, 0.28)' : 'rgba(13, 24, 52, 0.76)',
-                    backdropFilter: 'blur(4px)',
-                    border: `2px solid ${skillDetailOpen ? '#38BDF8' : 'rgba(148, 163, 184, 0.65)'}`,
+                    bgcolor: skillDetailOpen ? 'rgba(56, 189, 248, 0.3)' : 'rgba(13, 24, 52, 0.88)',
+                    border: `2px solid ${skillDetailOpen ? '#38BDF8' : 'rgba(148,163,184,0.65)'}`,
                     boxShadow: `0 2px 0 ${BRAWL_INK}`,
                     fontSize: '0.58rem',
                     fontWeight: 900,
-                    color: skillDetailOpen ? '#E0F2FE' : '#CBD5E1',
-                    whiteSpace: 'nowrap',
+                    color: '#E0F2FE',
                   }}
                 >
                   {skillDetailOpen ? (isEn ? 'Slim' : '精简') : isEn ? 'ⓘ Info' : 'ⓘ 详情'}
                 </Box>
-
                 <Box
                   role="button"
                   tabIndex={0}
@@ -5993,17 +6705,15 @@ export default function ZombieSurvivorGame() {
                     cursor: progress.gold >= hud.rerollCost ? 'pointer' : 'not-allowed',
                     opacity: progress.gold >= hud.rerollCost ? 1 : 0.45,
                     px: 0.8,
-                    py: 0.14,
+                    py: 0.16,
                     borderRadius: 99,
-                    bgcolor: 'rgba(13, 24, 52, 0.76)',
-                    backdropFilter: 'blur(4px)',
+                    bgcolor: 'rgba(13, 24, 52, 0.88)',
                     border: `2px solid ${BRAWL_YELLOW}`,
                     boxShadow: `0 2px 0 ${BRAWL_INK}`,
                     fontFamily: 'var(--font-mono)',
                     fontSize: '0.58rem',
                     fontWeight: 900,
                     color: '#FDE68A',
-                    whiteSpace: 'nowrap',
                   }}
                 >
                   {isEn ? `↻ ${hud.rerollCost}G` : `重随 ${hud.rerollCost}G`}
@@ -6017,8 +6727,9 @@ export default function ZombieSurvivorGame() {
               sx={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: { xs: 0.45, sm: 0.6 },
+                gap: isPortrait ? 0.45 : 0.6,
                 width: '100%',
+                maxWidth: isPortrait ? 400 : 540,
                 pointerEvents: 'none',
               }}
             >
@@ -6033,7 +6744,7 @@ export default function ZombieSurvivorGame() {
                     : ''
                 }`;
                 return (
-                  <Tooltip key={sk.id} title={fullTip} placement="bottom" enterDelay={260}>
+                  <Tooltip key={sk.id} title={fullTip} placement="top" enterDelay={260}>
                     <Box
                       role="button"
                       tabIndex={0}
@@ -6048,70 +6759,38 @@ export default function ZombieSurvivorGame() {
                       sx={{
                         pointerEvents: 'auto',
                         touchAction: 'none',
-                        userSelect: 'none',
-                        px: { xs: 0.65, sm: 0.8 },
-                        py: { xs: 0.5, sm: 0.6 },
+                        p: isPortrait ? 0.55 : 0.72,
                         borderRadius: 1.35,
                         background: isEvo
-                          ? 'linear-gradient(180deg, rgba(146,64,14,0.88) 0%, rgba(41,17,5,0.84) 100%)'
-                          : 'linear-gradient(180deg, rgba(22,42,92,0.74) 0%, rgba(12,20,40,0.72) 100%)',
-                        backdropFilter: 'blur(5px)',
-                        border: `2px solid ${isEvo ? BRAWL_YELLOW : evoHint?.hasPartner ? '#FACC15' : BRAWL_INK}`,
-                        borderTop: `3px solid ${isEvo ? BRAWL_YELLOW : sk.color}`,
+                          ? 'linear-gradient(180deg, rgba(146, 64, 14, 0.94) 0%, rgba(69, 26, 3, 0.96) 100%)'
+                          : evoHint?.hasPartner
+                            ? 'linear-gradient(180deg, rgba(30, 58, 138, 0.92) 0%, rgba(23, 37, 84, 0.95) 100%)'
+                            : 'rgba(13, 24, 52, 0.92)',
+                        border: `2px solid ${isEvo || evoHint?.hasPartner ? BRAWL_YELLOW : sk.color}`,
+                        boxShadow: `0 3px 0 ${BRAWL_INK}`,
                         cursor: 'pointer',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 0.2,
-                        boxShadow: isEvo
-                          ? `0 3px 0 ${BRAWL_INK}, 0 0 18px rgba(255, 208, 40, 0.5)`
-                          : `0 3px 0 ${BRAWL_INK}`,
-                        animation: `brawlSkillPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) ${idx * 0.04}s both`,
-                        '@keyframes brawlSkillPop': {
-                          '0%': { opacity: 0, transform: 'translateY(-10px) scale(0.9)' },
-                          '100%': { opacity: 1, transform: 'translateY(0) scale(1)' },
-                        },
-                        transition: 'transform 0.08s ease, background 0.12s ease',
-                        '&:hover': {
-                          background: isEvo
-                            ? 'linear-gradient(180deg, rgba(180,83,9,0.94) 0%, rgba(69,26,3,0.92) 100%)'
-                            : 'linear-gradient(180deg, rgba(30,58,138,0.88) 0%, rgba(15,23,42,0.86) 100%)',
-                          borderColor: BRAWL_YELLOW,
-                        },
-                        '&:active': { transform: 'translateY(2px) scale(0.96)' },
+                        transition: 'transform 0.08s ease, filter 0.1s ease',
+                        '&:hover': { filter: 'brightness(1.12)' },
+                        '&:active': { transform: 'translateY(2px) scale(0.97)' },
                       }}
                     >
-                      {/* Row 1: Compact Icon + Skill Name + Level/Hotkey + Tiny Banish X */}
-                      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 0.35 }}>
-                        <Stack direction="row" spacing={0.4} sx={{ alignItems: 'center', minWidth: 0, flex: 1 }}>
-                          <SkillSvgIcon id={sk.id} size={16} color={isEvo ? BRAWL_YELLOW : sk.color} />
-                          <Typography
-                            noWrap
-                            sx={{
-                              fontWeight: 900,
-                              fontSize: { xs: '0.68rem', sm: '0.74rem' },
-                              color: isEvo ? '#FDE68A' : '#FFFFFF',
-                              textShadow: BRAWL_TEXT_OUTLINE_SM,
-                            }}
-                          >
+                      <Stack direction="row" spacing={0.35} sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.2 }}>
+                        <Stack direction="row" spacing={0.35} sx={{ alignItems: 'center', minWidth: 0 }}>
+                          <SkillSvgIcon id={sk.id} size={isPortrait ? 14 : 16} color={isEvo ? BRAWL_YELLOW : sk.color} />
+                          <Typography noWrap sx={{ fontWeight: 900, fontSize: isPortrait ? '0.62rem' : '0.72rem', color: isEvo ? '#FEF08A' : '#FFFFFF', lineHeight: 1.15 }}>
                             {isEn ? sk.nameEn : sk.nameZh}
                           </Typography>
                         </Stack>
-
-                        <Stack direction="row" spacing={0.3} sx={{ alignItems: 'center', flexShrink: 0 }}>
-                          <Typography
-                            sx={{
-                              fontFamily: 'var(--font-mono)',
-                              fontSize: '0.56rem',
-                              fontWeight: 900,
-                              color: isEvo || evoHint?.hasPartner ? BRAWL_YELLOW : '#7DD3FC',
-                            }}
-                          >
-                            {isEvo ? '★超武' : cur === 0 ? 'NEW' : `L${nextLv}`}
+                        <Stack direction="row" spacing={0.28} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                          <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: isPortrait ? '0.52rem' : '0.56rem', fontWeight: 900, color: isEvo ? BRAWL_YELLOW : '#FDE68A' }}>
+                            {isEvo ? '★EVO' : cur === 0 ? 'NEW' : `L${nextLv}`}
                           </Typography>
                           {!isEvo && hud.banishesLeft > 0 ? (
                             <Box
+                              component="span"
                               role="button"
-                              title={isEn ? `Banish (${hud.banishesLeft} left)` : `本局禁用（剩${hud.banishesLeft}次）`}
+                              tabIndex={0}
+                              title={isEn ? `Banish (${hud.banishesLeft} left)` : `本局禁用此技能（余 ${hud.banishesLeft} 次）`}
                               onPointerDown={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
@@ -6121,16 +6800,15 @@ export default function ZombieSurvivorGame() {
                                 width: 15,
                                 height: 15,
                                 borderRadius: '50%',
-                                bgcolor: 'rgba(239, 68, 68, 0.25)',
-                                border: '1px solid rgba(248, 113, 113, 0.6)',
-                                display: 'flex',
+                                bgcolor: 'rgba(239, 68, 68, 0.28)',
+                                border: '1px solid rgba(248, 113, 113, 0.75)',
+                                color: '#FCA5A5',
+                                fontSize: '0.56rem',
+                                fontWeight: 900,
+                                display: 'inline-flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                fontSize: '0.6rem',
-                                fontWeight: 900,
-                                color: '#FCA5A5',
                                 lineHeight: 1,
-                                '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.55)', color: '#FFFFFF' },
                               }}
                             >
                               ×
@@ -6138,67 +6816,35 @@ export default function ZombieSurvivorGame() {
                           ) : null}
                         </Stack>
                       </Stack>
-
-                      {/* Row 2: Ultra-clear short stat in Slim mode, OR full multi-line description + evo recipe when 'ⓘ 详情' is toggled! */}
                       {skillDetailOpen ? (
-                        <Stack spacing={0.3} sx={{ mt: 0.15 }}>
-                          <Typography
-                            sx={{
-                              fontSize: { xs: '0.6rem', sm: '0.64rem' },
-                              color: '#E2E8F0',
-                              lineHeight: 1.32,
-                            }}
-                          >
+                        <Stack spacing={0.22} sx={{ mt: 0.1 }}>
+                          <Typography sx={{ fontSize: isPortrait ? '0.55rem' : '0.6rem', color: '#E2E8F0', lineHeight: 1.26 }}>
                             {isEn ? sk.descEn(nextLv) : sk.descZh(nextLv)}
                           </Typography>
                           {evoHint ? (
-                            <Typography
-                              sx={{
-                                fontSize: '0.56rem',
-                                fontWeight: 900,
-                                color: evoHint.hasPartner ? '#FEF08A' : '#94A3B8',
-                                lineHeight: 1.25,
-                              }}
-                            >
+                            <Typography sx={{ fontSize: '0.54rem', fontWeight: 900, color: evoHint.hasPartner ? '#FEF08A' : '#94A3B8', lineHeight: 1.2 }}>
                               {evoHint.hasPartner
                                 ? isEn
-                                  ? `★ EVO Ready: +${evoHint.partner.nameEn} → ${evoHint.evo.nameEn}`
-                                  : `★ 超武配方：+${evoHint.partner.nameZh} → ${evoHint.evo.nameZh}`
+                                  ? `★ EVO: +${evoHint.partner.nameEn} → ${evoHint.evo.nameEn}`
+                                  : `★ 超武：+${evoHint.partner.nameZh} → ${evoHint.evo.nameZh}`
                                 : isEn
-                                  ? `Pairs w/ ${evoHint.partner.nameEn} → ${evoHint.evo.nameEn}`
-                                  : `可搭配：+${evoHint.partner.nameZh} → ${evoHint.evo.nameZh}`}
+                                  ? `Pairs: +${evoHint.partner.nameEn}`
+                                  : `搭配：+${evoHint.partner.nameZh}`}
                             </Typography>
                           ) : null}
                         </Stack>
                       ) : (
-                        <Stack direction="row" spacing={0.35} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                          <Typography
-                            noWrap
-                            sx={{
-                              fontSize: { xs: '0.58rem', sm: '0.62rem' },
-                              color: evoHint?.hasPartner ? '#FEF08A' : '#CBD5E1',
-                              fontWeight: evoHint?.hasPartner ? 800 : 600,
-                              flex: 1,
-                              minWidth: 0,
-                            }}
-                          >
+                        <Stack direction="row" spacing={0.3} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                          <Typography noWrap sx={{ fontSize: isPortrait ? '0.56rem' : '0.62rem', color: evoHint?.hasPartner ? '#FEF08A' : '#CBD5E1', fontWeight: evoHint?.hasPartner ? 800 : 600, flex: 1, minWidth: 0 }}>
                             {evoHint?.hasPartner
-                              ? isEn
-                                ? `★ ${getSkillShortSummary(sk.id, nextLv, isEn)}`
-                                : `★进化·${getSkillShortSummary(sk.id, nextLv, isEn)}`
+                              ? isEn ? `★ ${getSkillShortSummary(sk.id, nextLv, isEn)}` : `★进化·${getSkillShortSummary(sk.id, nextLv, isEn)}`
                               : getSkillShortSummary(sk.id, nextLv, isEn)}
                           </Typography>
-                          <Typography
-                            sx={{
-                              display: { xs: 'none', sm: 'block' },
-                              fontFamily: 'var(--font-mono)',
-                              fontSize: '0.54rem',
-                              color: '#94A3B8',
-                              flexShrink: 0,
-                            }}
-                          >
-                            [{idx + 1}]
-                          </Typography>
+                          {!isPortrait ? (
+                            <Typography sx={{ fontFamily: 'var(--font-mono)', fontSize: '0.54rem', color: '#94A3B8', flexShrink: 0 }}>
+                              [{idx + 1}]
+                            </Typography>
+                          ) : null}
                         </Stack>
                       )}
                     </Box>
@@ -6219,6 +6865,7 @@ export default function ZombieSurvivorGame() {
             position: 'absolute',
             inset: 0,
             zIndex: 24,
+            pointerEvents: 'auto',
             bgcolor: 'rgba(10, 12, 16, 0.72)',
             display: 'flex',
             alignItems: 'center',
@@ -6299,6 +6946,7 @@ export default function ZombieSurvivorGame() {
             position: 'absolute',
             inset: 0,
             zIndex: 25,
+            pointerEvents: 'auto',
             bgcolor: 'rgba(10, 12, 16, 0.8)',
             display: 'flex',
             alignItems: 'center',
@@ -6311,7 +6959,9 @@ export default function ZombieSurvivorGame() {
               position: 'relative',
               width: '100%',
               maxWidth: 420,
-              p: 2.75,
+              maxHeight: '90%',
+              overflowY: 'auto',
+              p: 2.5,
               borderRadius: 2.5,
               background: BRAWL_PANEL_BG,
               border: `3px solid ${runSummary.victory ? BRAWL_YELLOW : BRAWL_INK}`,
@@ -6562,15 +7212,6 @@ export default function ZombieSurvivorGame() {
         onClose={() => setGachaReveal(null)}
         onRedraw={(count) => handleDrawChips(count)}
       />
-      <ChangelogModal
-        open={changelogOpen}
-        isEn={isEn}
-        notes={announcements}
-        loading={announcementsLoading}
-        canManage={sessionUser?.roleCode === 'admin'}
-        onClose={() => setChangelogOpen(false)}
-        onRefresh={fetchAnnouncements}
-      />
 
       {/* =====================================================================
           UNIFIED BRAWL MENU, PAUSE, AUDIO & GRAPHICS SETTINGS MODAL (LOBBY & COMBAT)
@@ -6582,6 +7223,7 @@ export default function ZombieSurvivorGame() {
             position: 'absolute',
             inset: 0,
             zIndex: 30,
+            pointerEvents: 'auto',
             bgcolor: 'rgba(6, 10, 22, 0.64)',
             backdropFilter: 'blur(3px)',
             display: 'flex',
@@ -7160,8 +7802,19 @@ export default function ZombieSurvivorGame() {
           </Box>
         </Box>
       ) : null}
+        </Box>
+      </Box>
 
-      {/* Standalone 3D Interactive Modals: Bestiary, Armory & Heroes/Auras */}
+      {/* Unscaled Portal / 3D WebGL Modals (Changelog, Bestiary, Armory, Career & Heroes/Auras) */}
+      <ChangelogModal
+        open={changelogOpen}
+        isEn={isEn}
+        notes={announcements}
+        loading={announcementsLoading}
+        canManage={sessionUser?.roleCode === 'admin'}
+        onClose={() => setChangelogOpen(false)}
+        onRefresh={fetchAnnouncements}
+      />
       <BestiaryModal
         open={bestiaryOpen}
         isEn={isEn}
